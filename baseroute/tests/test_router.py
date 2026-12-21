@@ -176,6 +176,12 @@ def test_unknown_app_type():
         apply(Router(), object())
 
 
+def test_quart_is_not_flask():
+    # Quart subclasses flask's sansio App, so the class itself has to win over its bases
+    quart = pytest.importorskip("quart")
+    assert backend_for(quart.Quart(__name__)) == "quart"
+
+
 class FakeWebSocket(WebSocket):
     def __init__(self, *args, messages=(), **kwargs):
         super().__init__(*args, **kwargs)

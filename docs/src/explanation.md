@@ -56,7 +56,7 @@ An unreachable authorization server gives 503 rather than 401. The token may wel
 
 The core of baseroute is async: endpoints, middleware, and body access are coroutines. Each kind of framework runs that core differently.
 
-ASGI frameworks (FastAPI, Starlette, Falcon ASGI), Tornado, and Robyn already run an event loop, and baseroute awaits endpoints on it directly. A sync handler is called on that loop, so a slow sync handler blocks other requests just as a blocking call in an async handler would. Starlette users may expect sync handlers to run in a thread pool; baseroute does not do that, because Flask and Falcon WSGI users would pay for a thread hop they do not need.
+ASGI frameworks (FastAPI, Starlette, Quart, Falcon ASGI), Tornado, and Robyn already run an event loop, and baseroute awaits endpoints on it directly. A sync handler is called on that loop, so a slow sync handler blocks other requests just as a blocking call in an async handler would. Starlette users may expect sync handlers to run in a thread pool; baseroute does not do that, because Flask and Falcon WSGI users would pay for a thread hop they do not need.
 
 WSGI frameworks (Flask, Falcon WSGI) call handlers in a worker thread with no loop. There, each request runs in its own short-lived event loop. For streaming responses the loop stays open while the server pulls chunks, so async generators work on WSGI servers too. Flask websockets run the handler's loop on the connection's thread, and `flask-sock`'s blocking calls are made directly inside it; that is safe because nothing else shares that loop.
 
@@ -69,6 +69,7 @@ baseroute hides most differences, but it cannot add capabilities a framework doe
 - Tornado and Robyn read the whole request body before any handler runs, so `request.stream()` yields one chunk there.
 - Robyn parses multipart bodies itself and keeps neither the raw body nor the field names of files, so uploads are keyed by filename. Robyn websockets also lack path parameters, request headers, and close codes.
 - `falcon.App` speaks WSGI, which has no websocket support at all.
+- Quart cancels a websocket handler when the client disconnects instead of letting `receive` report it, so the handler never sees `WebSocketDisconnect` or the close code.
 - Flask has no built-in websockets; baseroute uses `flask-sock`, which works with the development server and some production servers but not every WSGI server.
 
 The [reference](reference.md#framework-support) lists these per framework. When a difference matters for one route, `request.native` and `ws.native` give access to the framework's own objects.

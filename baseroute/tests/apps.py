@@ -44,7 +44,7 @@ from baseroute import (
 )
 from baseroute.router import _Include, _WebSocketRoute
 
-BACKENDS = ("fastapi", "starlette", "flask", "tornado", "robyn", "falcon", "falcon-asgi")
+BACKENDS = ("fastapi", "starlette", "flask", "quart", "tornado", "robyn", "falcon", "falcon-asgi")
 HERE = Path(__file__)
 
 
@@ -373,6 +373,10 @@ def make_app(backend: str, port: int = 0):
         from flask import Flask
 
         app = Flask(__name__)
+    elif backend == "quart":
+        from quart import Quart
+
+        app = Quart(__name__)
     elif backend == "tornado":
         from tornado.web import Application
 
@@ -405,7 +409,7 @@ def _without_websockets(router: Router) -> Router:
 
 def serve(backend: str, port: int) -> None:
     app = make_app(backend, port)
-    if backend in ("fastapi", "starlette", "falcon-asgi"):
+    if backend in ("fastapi", "starlette", "quart", "falcon-asgi"):
         import uvicorn
 
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

@@ -12,6 +12,7 @@ _BACKENDS = {
     "fastapi": "starlette",
     "starlette": "starlette",
     "flask": "flask",
+    "quart": "quart",
     "tornado": "tornado",
     "robyn": "robyn",
     "falcon": "falcon",
