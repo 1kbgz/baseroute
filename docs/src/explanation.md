@@ -48,6 +48,8 @@ FastAPI and Robyn already publish an OpenAPI document and serve docs pages for i
 
 Caching keys raises the question of key rotation. When a token names a key that is not in the cached set, the server may have rotated keys, so the middleware fetches the set again. Anyone can send a token with a made-up key ID, so that refetch is limited to once every 30 seconds; otherwise each such request would also hit the authorization server.
 
+Browser login uses the same rule for its own state: the login attempt (state, nonce, and PKCE verifier) lives in the session cookie instead of in server memory. A process-wide store would not be shared between workers or survive a restart, and it would need cleaning up after abandoned logins. The cookie is signed, not encrypted, which is enough because none of the three values is secret from the browser that holds them: they only have to match what comes back from the provider. The attempt is removed on the first callback, whatever its outcome, so a leaked callback URL cannot be replayed.
+
 An unreachable authorization server gives 503 rather than 401. The token may well be valid, and telling a client its credentials are wrong would send it to log in again when retrying later is the right response.
 
 ## Sync and async

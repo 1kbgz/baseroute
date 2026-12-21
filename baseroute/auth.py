@@ -23,6 +23,22 @@ def _digest(value: str) -> bytes:
     return hashlib.sha256(value.encode()).digest()
 
 
+async def fetch_json(method: str, url: str, *, timeout: float, **kwargs: Any) -> tuple[int, Any]:
+    """Send one request with a new httpx2 client and return the status and decoded JSON body.
+
+    A new client per call keeps nothing tied to an event loop between requests. Network errors and bodies that
+    are not JSON raise `ServiceUnavailable`.
+    """
+    import httpx2
+
+    try:
+        async with httpx2.AsyncClient(timeout=timeout, headers={"accept": "application/json"}) as client:
+            response = await client.request(method, url, **kwargs)
+            return response.status_code, response.json()
+    except (httpx2.HTTPError, ValueError) as e:
+        raise ServiceUnavailable(f"authorization server unavailable: {e}") from None
+
+
 def _quote(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -187,15 +203,10 @@ class OAuthBearer(Middleware):
         return requires_scopes(*scopes, scheme=self.scheme_name)
 
     async def _request(self, method: str, url: str, **kwargs: Any) -> Any:
-        import httpx2
-
-        try:
-            async with httpx2.AsyncClient(timeout=self.timeout) as client:
-                response = await client.request(method, url, **kwargs)
-                response.raise_for_status()
-                return response.json()
-        except (httpx2.HTTPError, ValueError) as e:
-            raise ServiceUnavailable(f"authorization server unavailable: {e}") from None
+        status, body = await fetch_json(method, url, timeout=self.timeout, **kwargs)
+        if status >= 400:
+            raise ServiceUnavailable(f"authorization server answered {status}")
+        return body
 
     async def _jwks_url(self) -> str:
         if self.jwks_url is None:
@@ -225,7 +236,11 @@ class OAuthBearer(Middleware):
             raise jwt.InvalidTokenError("unknown signing key")
         return self._keys[kid]
 
-    async def _decode(self, token: str) -> Mapping[str, Any]:
+    async def decode(self, token: str) -> Mapping[str, Any]:
+        """Check a JWT's signature, algorithm, expiry, issuer, and audience, and return its claims.
+
+        Raises `Unauthorized` with an `invalid_token` challenge when a check fails.
+        """
         import jwt
 
         try:
@@ -262,7 +277,7 @@ class OAuthBearer(Middleware):
         cached = self._tokens.get(digest)
         if cached is not None and cached[0] > time.time():
             return cached[1]
-        claims = await self._introspect(token, self.introspection_url) if self.introspection_url else await self._decode(token)
+        claims = await self._introspect(token, self.introspection_url) if self.introspection_url else await self.decode(token)
         scope = claims.get("scope", claims.get("scp", ""))
         scopes = frozenset(scope.split() if isinstance(scope, str) else scope)
         identity = Identity(claims.get("sub"), scopes, dict(claims), scheme="bearer")

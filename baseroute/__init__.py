@@ -5,6 +5,7 @@ from .baseroute import PathPattern
 from .connection import Connection, Identity
 from .datastructures import URL, Address, FormData, Headers, QueryParams, UploadFile
 from .exceptions import *
+from .login import OAuthLogin
 from .middleware import CORS, Middleware
 from .openapi import OpenAPI
 from .params import Body, Cookie, Header, Path, Query
@@ -21,6 +22,7 @@ from .responses import (
     StreamingResponse,
 )
 from .router import Router
+from .sessions import Sessions
 from .status import HTTPStatus, Method, WebSocketClose
 from .websocket import WebSocket
 

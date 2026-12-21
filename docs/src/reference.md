@@ -160,6 +160,75 @@ The identity has `scheme="bearer"`, `subject` from `sub`, `claims` with every cl
 
 OpenAPI: `openapi_scheme` if given; otherwise `openIdConnect` with `metadata_url` when `issuer` is set, else `http` `bearer` (with `bearerFormat: JWT` unless introspecting).
 
+### Sessions
+
+`Sessions(secret, *, cookie="session", max_age=1209600, path="/", domain=None, secure=False, samesite="lax")`
+
+Middleware that loads a session into `request.session` and `ws.session` from a signed cookie.
+
+| Parameter                              | Description                                                                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `secret`                               | `str` or `bytes` used to derive the HMAC-SHA256 signing key.                                                                                                 |
+| `cookie`                               | Cookie name.                                                                                                                                                 |
+| `max_age`                              | Seconds a session stays valid after it was last written, and the cookie's `Max-Age`. `None` makes a browser-session cookie that never expires on the server. |
+| `path`, `domain`, `secure`, `samesite` | Cookie attributes. The cookie is always `HttpOnly`.                                                                                                          |
+
+The session is a `dict` whose contents must be JSON-serializable. A missing, malformed, tampered, or expired cookie gives an empty session. After an HTTP request, the cookie is set if the session changed and is not empty, deleted if it changed to empty, and left alone otherwise. Websocket middleware loads the session but never writes it.
+
+| Method           | Description                             |
+| ---------------- | --------------------------------------- |
+| `dumps(session)` | The signed cookie value for a session.  |
+| `loads(value)`   | The session in a cookie value, or `{}`. |
+
+`Connection.session` raises `RuntimeError` when no `Sessions` middleware ran for the connection.
+
+### OAuthLogin
+
+`OAuthLogin(*, client_id, client_secret=None, issuer=None, metadata_url=None, authorization_url=None, token_url=None, userinfo_url=None, jwks_url=None, scopes=("openid", "profile", "email"), redirect_uri=None, prefix="/auth", after_logout="/", token_auth="client_secret_basic", algorithms=("RS256",), timeout=5)`
+
+Browser login with the OAuth 2.0 authorization code flow and PKCE (S256). Requires the `oauth` extra. Pass `issuer`, or both `authorization_url` and `token_url`, otherwise `TypeError`.
+
+| Parameter                                                    | Description                                                                                                                   |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `client_id`, `client_secret`                                 | Client credentials. Without a secret, the client is public and sends only `client_id`.                                        |
+| `issuer`                                                     | Provider issuer. Endpoints are read from its discovery document, and ID tokens are checked against it.                        |
+| `metadata_url`                                               | Discovery document URL. Defaults to `<issuer>/.well-known/openid-configuration`.                                              |
+| `authorization_url`, `token_url`, `userinfo_url`, `jwks_url` | Endpoints, overriding the discovery document.                                                                                 |
+| `scopes`                                                     | Scopes requested at login.                                                                                                    |
+| `redirect_uri`                                               | Callback URL sent to the provider. Defaults to the request's scheme and host followed by `<prefix>/callback`.                 |
+| `prefix`                                                     | Path prefix of the login routes.                                                                                              |
+| `after_logout`                                               | Where `<prefix>/logout` redirects.                                                                                            |
+| `token_auth`                                                 | How the client authenticates to the token endpoint: `client_secret_basic` (HTTP Basic) or `client_secret_post` (form fields). |
+| `algorithms`                                                 | Accepted ID token signing algorithms.                                                                                         |
+| `timeout`                                                    | Seconds before a request to the provider fails.                                                                               |
+
+| Member                        | Description                                                                                                                                                                                                                                          |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `router`                      | A `Router` with the routes below. Include it without a prefix in a router that has `Sessions` middleware.                                                                                                                                            |
+| `required()`                  | Middleware setting `identity` from the session. Without a signed-in user: a `GET` or `HEAD` request whose `Accept` header contains `text/html` gets a 303 redirect to `<prefix>/login?next=<path and query>`; other requests and websockets get 401. |
+| `async access_token(request)` | The user's access token, or `None` without one. When the token expires within 30 seconds and a refresh token is stored, it is refreshed first and the session updated.                                                                               |
+| `login_path`                  | `<prefix>/login`.                                                                                                                                                                                                                                    |
+
+| Route                      | Behavior                                                                                                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET <prefix>/login?next=` | Stores a new state, nonce, PKCE verifier, and `next` in the session, then 303-redirects to the authorization endpoint. `next` must be a path on this site; anything else becomes `/`. |
+| `GET <prefix>/callback`    | Consumes the stored login attempt, exchanges the code for tokens, and signs the user in, then 303-redirects to `next`.                                                                |
+| `GET <prefix>/logout`      | Clears the session and 303-redirects to `after_logout`.                                                                                                                               |
+
+The callback reads claims from the ID token when `issuer` is set and the token response has an `id_token`: the token is checked as by `OAuthBearer` with the issuer and `client_id` as audience, and its `nonce` must match. Otherwise claims come from the userinfo endpoint, called with the access token.
+
+| Callback condition                                            | Response                                  |
+| ------------------------------------------------------------- | ----------------------------------------- |
+| `error` parameter from the provider                           | 401 `login failed: <description>`         |
+| No stored login attempt, no `code`, or `state` does not match | 400                                       |
+| Token endpoint answers 4xx, or without `access_token`         | 401 `token request failed: <description>` |
+| ID token invalid or nonce mismatch, or userinfo request fails | 401                                       |
+| Provider unreachable or answers 5xx                           | 503                                       |
+
+The stored login attempt is removed on every callback, so a callback URL works at most once.
+
+Session keys used: `login` during a login; afterwards `user` (`sub`, `scopes`, `claims`) and `tokens` (`access_token`, `refresh_token`, `expires_at`). The identity set by `required()` has `scheme="session"`, `subject` from the `sub` claim or else `id`, `scopes` from the token response's `scope` or else the requested scopes, and the claims.
+
 ### requires_scopes
 
 `requires_scopes(*scopes, scheme=None)`
@@ -261,6 +330,7 @@ Backends construct requests; handlers receive them.
 | `client`      | `Address \| None`         | Peer address, when the framework reports it.                                                                                    |
 | `state`       | `dict[str, Any]`          | Per-request storage for middleware and handlers.                                                                                |
 | `identity`    | `Identity \| None`        | Set by authentication middleware; `None` by default.                                                                            |
+| `session`     | `dict[str, Any]`          | Session data from `Sessions` middleware. Raises `RuntimeError` without it.                                                      |
 | `native`      | `Any`                     | The framework's own request object.                                                                                             |
 | `stream()`    | async iterator of `bytes` | Body chunks. Raises `RuntimeError` if the body was already streamed.                                                            |
 | `body()`      | coroutine → `bytes`       | The whole body, cached after the first read.                                                                                    |
