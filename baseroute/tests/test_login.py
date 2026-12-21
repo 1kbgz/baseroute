@@ -191,3 +191,60 @@ def test_login_errors(monkeypatch):
     denied = dispatch(router, "/auth/callback?error=access_denied", {"session": cookie})
     assert (denied.status, denied.body) == (401, b"login failed: access_denied")
     assert dispatch(router, "/auth/callback?code=abc&state=x").status == 400
+
+
+def test_session_with_valid_signature_but_bad_json():
+    sessions = Sessions("secret")
+    payload = f"bm90LWpzb24.{int(time.time())}"
+    assert sessions.loads(f"{payload}.{sessions._signature(payload)}") == {}
+
+
+def test_login_required_on_websockets(monkeypatch):
+    login, _ = login_app(monkeypatch, Provider())
+    ws_router = Router(middleware=[Sessions("secret"), login.required()])
+
+    @ws_router.websocket("/ws")
+    async def ws_handler(ws, identity: Identity):
+        await ws.send_text(identity.subject)
+
+    user = {"user": {"sub": "ada", "scopes": [], "claims": {}}}
+    signed_in = FakeWebSocket("/ws", headers={"cookie": f"session={Sessions('secret').dumps(user)}"})
+    run_ws(ws_router, signed_in)
+    assert signed_in.sent == ["ada"]
+    anonymous = FakeWebSocket("/ws")
+    run_ws(ws_router, anonymous)
+    assert anonymous.events == ["close:1008:Unauthorized"]
+
+
+def test_access_token_without_login(monkeypatch):
+    login, _ = login_app(monkeypatch, Provider())
+    request = Request("GET", "/")
+    request.session = {}
+    assert asyncio.run(login.access_token(request)) is None
+
+
+def test_provider_failures(monkeypatch):
+    async def down(method, url, *, timeout, **kwargs):
+        return 502, {}
+
+    monkeypatch.setattr("baseroute.login.fetch_json", down)
+    discovery = OAuthLogin(client_id="c", issuer="https://idp")
+    router = Router(middleware=[Sessions("secret")])
+    router.include(discovery.router)
+    assert dispatch(router, "/auth/login").status == 503
+
+    _, router = login_app(monkeypatch, Provider(token_status=500))
+    params, cookie = start(router)
+    assert dispatch(router, f"/auth/callback?code=abc&state={params['state']}", {"session": cookie}).status == 503
+
+
+def test_userinfo_failures(monkeypatch):
+    _, router = login_app(monkeypatch, Provider(userinfo=["not", "a", "dict"]), userinfo_url="https://idp/userinfo")
+    params, cookie = start(router)
+    response = dispatch(router, f"/auth/callback?code=abc&state={params['state']}", {"session": cookie})
+    assert (response.status, response.body) == (401, b"userinfo request failed: 200")
+
+    _, router = login_app(monkeypatch, Provider())
+    params, cookie = start(router)
+    response = dispatch(router, f"/auth/callback?code=abc&state={params['state']}", {"session": cookie})
+    assert (response.status, response.body) == (401, b"the provider returned no ID token and has no userinfo endpoint")
