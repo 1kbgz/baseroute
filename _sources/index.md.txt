@@ -1,0 +1,79 @@
+```{toctree}
+---
+maxdepth: 2
+hidden: true
+---
+
+
+
+docs/src/tutorial.md
+
+docs/src/how-to.md
+
+docs/src/reference.md
+
+docs/src/explanation.md
+
+
+```
+
+# baseroute
+
+Write request handlers, websocket handlers, and middleware once, then apply them to any Python web framework
+
+[![Build Status](https://github.com/1kbgz/baseroute/actions/workflows/build.yaml/badge.svg?branch=main&event=push)](https://github.com/1kbgz/baseroute/actions/workflows/build.yaml)
+[![codecov](https://codecov.io/gh/1kbgz/baseroute/branch/main/graph/badge.svg)](https://codecov.io/gh/1kbgz/baseroute)
+[![License](https://img.shields.io/github/license/1kbgz/baseroute)](https://github.com/1kbgz/baseroute)
+[![PyPI](https://img.shields.io/pypi/v/baseroute.svg)](https://pypi.python.org/pypi/baseroute)
+
+## Overview
+
+baseroute lets you write HTTP handlers, websocket handlers, and middleware once and apply them to FastAPI, Starlette, Flask, Tornado, Robyn, or Falcon. Requests, responses, forms, uploads, cookies, streaming, server-sent events, and errors all use framework-neutral types, and a small Rust core parses and converts path parameters so routes match the same URLs on every framework.
+
+```python
+from baseroute import Request, Router, WebSocket
+
+router = Router(prefix="/api")
+
+
+@router.middleware
+async def tag(request, call_next):
+    response = await call_next(request)
+    response.headers["x-served-by"] = "baseroute"
+    return response
+
+
+@router.get("/items/{item_id:int}")
+def get_item(item_id: int, q: str | None = None):
+    return {"id": item_id, "q": q}
+
+
+@router.post("/items")
+def create_item(item: dict):
+    return item, 201
+
+
+@router.websocket("/ws")
+async def echo(ws: WebSocket):
+    async for message in ws:
+        await ws.send(message)
+```
+
+A router records routes without touching a framework. `router.apply(app)` registers them on an app and returns it:
+
+```python
+from fastapi import FastAPI
+from flask import Flask
+
+fastapi_app = router.apply(FastAPI())
+flask_app = router.apply(Flask(__name__))
+```
+
+Install with the extras for the frameworks you use, for example `pip install "baseroute[fastapi,flask]"`.
+
+## Documentation
+
+[Serve one router from FastAPI and Flask](docs/src/tutorial.md) walks through a first app. The [how-to guides](docs/src/how-to.md) cover parameters, JSON and form bodies, uploads, cookies, files, streaming, server-sent events, errors, middleware, websockets, and each framework. The [API reference](docs/src/reference.md) lists every type and the differences between frameworks, and [About baseroute](docs/src/explanation.md) explains the design.
+
+> [!NOTE]
+> This library was generated using [copier](https://copier.readthedocs.io/en/stable/) from the [Base Python Project Template repository](https://github.com/python-project-templates/base).
