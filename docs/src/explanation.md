@@ -113,7 +113,7 @@ These numbers come from one laptop and are only useful relative to each other. S
 
 - Machine: Intel Core i7-1360P (12 cores, 16 threads), Linux 6.8, Python 3.11.18
 - Versions: baseroute 0.1.0 (commit 2a98f12), FastAPI 0.168.4, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, oha 1.17.0
-- Servers: uvicorn for FastAPI, Starlette, and Falcon ASGI; Werkzeug's threaded development server for Flask and Falcon WSGI; Tornado's and Robyn's own servers, one process each
+- Servers: uvicorn for FastAPI, Starlette, Quart, Falcon ASGI, and Litestar; Werkzeug's threaded development server for Flask and Falcon WSGI; Tornado's, Robyn's, and aiohttp's own servers, one process each
 - Command: `make benchmark-http`, which is 5 seconds of load per endpoint after a 1 second warm-up, with 64 connections
 
 The endpoints are `GET /plain`, which returns a small JSON object; `GET /items/42?q=blue`, which reads an `int` path parameter and a query parameter; and `POST /items`, which validates a two-field pydantic model from the JSON body. Native handlers do the same work with the framework's own tools and pydantic. Overhead is native requests per second divided by baseroute requests per second, minus one: the extra time per request when the server is saturated. A negative value means baseroute was faster.

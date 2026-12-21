@@ -128,6 +128,32 @@ def flask(native: bool):
     return app
 
 
+def quart(native: bool):
+    from quart import Quart, request
+
+    app = Quart(__name__)
+    if not native:
+        return router().apply(app)
+
+    @app.get("/plain")
+    async def plain():
+        return {"message": "hello"}
+
+    @app.get("/items/<int:item_id>")
+    async def get_item(item_id):
+        return {"id": item_id, "q": request.args.get("q", "")}
+
+    @app.post("/items")
+    async def create_item():
+        try:
+            item = Item.model_validate_json(await request.get_data())
+        except ValidationError as e:
+            return _errors(e), 422
+        return item.model_dump()
+
+    return app
+
+
 def tornado(native: bool):
     from tornado.web import Application, RequestHandler
 
@@ -244,6 +270,53 @@ def falcon_asgi(native: bool):
     return app
 
 
+def aiohttp(native: bool):
+    from aiohttp import web
+
+    if not native:
+        return router().apply(web.Application())
+
+    async def plain(request):
+        return web.json_response({"message": "hello"})
+
+    async def get_item(request):
+        return web.json_response({"id": int(request.match_info["item_id"]), "q": request.query.get("q", "")})
+
+    async def create_item(request):
+        try:
+            item = Item.model_validate_json(await request.read())
+        except ValidationError as e:
+            return web.json_response(_errors(e), status=422)
+        return web.json_response(item.model_dump())
+
+    app = web.Application()
+    app.router.add_get("/plain", plain)
+    app.router.add_get(r"/items/{item_id:\d+}", get_item)
+    app.router.add_post("/items", create_item)
+    return app
+
+
+def litestar(native: bool):
+    from litestar import Litestar, get, post
+
+    if not native:
+        return router().apply(Litestar())
+
+    @get("/plain")
+    async def plain() -> dict:
+        return {"message": "hello"}
+
+    @get("/items/{item_id:int}")
+    async def get_item(item_id: int, q: str = "") -> dict:
+        return {"id": item_id, "q": q}
+
+    @post("/items", status_code=200)
+    async def create_item(data: Item) -> Item:
+        return data
+
+    return Litestar([plain, get_item, create_item])
+
+
 def uvicorn(app, port: int) -> None:
     import uvicorn
 
@@ -271,15 +344,24 @@ def robyn_server(app, port: int) -> None:
     app.start(host="127.0.0.1", port=port)
 
 
+def aiohttp_server(app, port: int) -> None:
+    from aiohttp import web
+
+    web.run_app(app, host="127.0.0.1", port=port, print=None, access_log=None)
+
+
 # framework -> (app factory taking native=True/False, function that serves the app on a port, server name for the report)
 FRAMEWORKS = {
     "fastapi": (fastapi, uvicorn, "uvicorn"),
     "starlette": (starlette, uvicorn, "uvicorn"),
     "flask": (flask, werkzeug, "werkzeug, threaded"),
+    "quart": (quart, uvicorn, "uvicorn"),
     "tornado": (tornado, tornado_server, "tornado"),
     "robyn": (robyn, robyn_server, "robyn"),
     "falcon": (falcon, werkzeug, "werkzeug, threaded"),
     "falcon-asgi": (falcon_asgi, uvicorn, "uvicorn"),
+    "aiohttp": (aiohttp, aiohttp_server, "aiohttp"),
+    "litestar": (litestar, uvicorn, "uvicorn"),
 }
 
 
