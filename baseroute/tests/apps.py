@@ -3,17 +3,23 @@
 import asyncio
 import sys
 from pathlib import Path
+from typing import Annotated
+
+from pydantic import BaseModel, Field
 
 from baseroute import (
     CORS,
     EventSourceResponse,
     FileResponse,
     FormData,
+    Header,
     HTMLResponse,
     HTTPException,
     Identity,
     Middleware,
     NotFound,
+    OpenAPI,
+    Query,
     RedirectResponse,
     Request,
     Response,
@@ -29,6 +35,15 @@ from baseroute.router import _Include, _WebSocketRoute
 
 BACKENDS = ("fastapi", "starlette", "flask", "tornado", "robyn", "falcon", "falcon-asgi")
 HERE = Path(__file__)
+
+
+class NewWidget(BaseModel):
+    name: str
+    size: int = Field(gt=0)
+
+
+class Widget(NewWidget):
+    id: int
 
 
 class TokenAuth(Middleware):
@@ -160,10 +175,21 @@ def build_router() -> Router:
     async def secure_ws(ws: WebSocket, identity: Identity):
         await ws.send_text(f"hello {identity.subject}")
 
+    typed = Router(prefix="/typed")
+
+    @typed.post("/widgets", status=201, tags=["widgets"])
+    def create_widget(widget: NewWidget, x_request_id: Annotated[str, Header()] = "") -> Widget:
+        return Widget(id=1, **widget.model_dump())
+
+    @typed.get("/widgets/{widget_id:int}", response_model=Widget, tags=["widgets"])
+    def get_widget(widget_id: int, size: Annotated[int, Query(description="widget size")] = 3):
+        return {"id": widget_id, "name": "w", "size": size, "internal": "hidden"}
+
     router = Router()
     router.include(api)
     router.include(cors)
     router.include(secure)
+    router.include(typed)
 
     @router.get("/")
     def index():
@@ -219,7 +245,7 @@ def make_app(backend: str):
         app = falcon.asgi.App()
     else:
         raise ValueError(backend)
-    return router.apply(app)
+    return router.apply(app, openapi=OpenAPI(title="baseroute tests"))
 
 
 def _without_websockets(router: Router) -> Router:

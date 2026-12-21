@@ -1,6 +1,6 @@
 # About baseroute
 
-This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, and where the frameworks still differ.
+This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, and where the frameworks still differ.
 
 ## Routers describe, apps execute
 
@@ -29,6 +29,18 @@ Frameworks disagree on path syntax (`{id}`, `<id>`, `:id`, `(?P<id>...)`) and on
 Instead, the Rust core parses the template once and renders it with untyped parameters in each framework's syntax. The framework only matches the shape of the path. The raw strings come back to baseroute, and the Rust core converts them, so `int`, `float`, and `uuid` accept exactly the same values everywhere and a mismatch always produces 404. The `path` converter is the exception that must be rendered natively, because only the framework can match across `/`.
 
 One consequence is that `/items/{id:int}` and `/items/{name}` on the same router look identical to the framework. The first registered wins, and a non-numeric id returns 404 instead of falling through to the second route.
+
+## Types, validation, and the API document
+
+FastAPI showed that one set of type annotations can drive parsing, validation, error messages, and documentation. baseroute follows the same approach, but it has to do so without FastAPI's machinery, because the same handler might run on Flask or Tornado.
+
+When a router compiles, each handler's signature is turned into a list of parameters, each with a source (path, query, header, cookie, body, and so on) and a validator for its type. That list is used twice: once per request to bind arguments, and once to describe the route in OpenAPI. Because both come from one list, the document cannot drift from what the handler accepts.
+
+Validation is delegated to pydantic or msgspec instead of being written again. Pydantic covers the widest range of types, including dataclasses and `TypedDict`s, and produces the error format that FastAPI users already know, so baseroute uses it by default and shapes msgspec's errors to match. msgspec is used only for types that involve a `Struct`, because those are the cases where someone chose msgspec. Neither library is a hard dependency: a router that only uses `str`, `int`, `float`, and `bool` parameters works without either.
+
+Path parameters are the one place where a bad value gives 404 instead of 422. A path like `/items/{id:int}` is a statement about which URLs exist: `/items/abc` is not an item with an invalid id but a URL that matches nothing. Query parameters, headers, and bodies are inputs to a URL that does exist, so their errors are 422.
+
+FastAPI and Robyn already publish an OpenAPI document and serve docs pages for it. Serving a second document from baseroute would split the API across two pages, so on those frameworks `apply` merges baseroute's operations and component schemas into the framework's own document. The native routes and the baseroute routes then appear together, and settings such as FastAPI's `docs_url` keep working. Other frameworks have no document to merge into, so baseroute serves its own when asked.
 
 ## Sync and async
 

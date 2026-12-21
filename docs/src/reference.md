@@ -8,19 +8,19 @@ Everything listed here is importable from the top-level `baseroute` package.
 
 Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method.
 
-| Method                                                                                  | Description                                                                                                                        |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `get(path, *, middleware=())`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method, with optional route middleware.                                                   |
-| `route(path, methods=("GET",), *, middleware=())`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                |
-| `websocket(path, *, middleware=())`                                                     | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`.                             |
-| `middleware(mw)`                                                                        | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it. |
-| `websocket_middleware(fn)`                                                              | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                               |
-| `add_route(path, handler, methods=("GET",), *, middleware=())`                          | Non-decorator form of `route`.                                                                                                     |
-| `add_websocket_route(path, handler, *, middleware=())`                                  | Non-decorator form of `websocket`.                                                                                                 |
-| `add_middleware(mw, *, websocket=False)`                                                | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                          |
-| `include(router, prefix="")`                                                            | Include another router's entries under `prefix`.                                                                                   |
-| `compile()`                                                                             | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                    |
-| `apply(app)`                                                                            | Register every route on `app` and return `app`.                                                                                    |
+| Method                                                                           | Description                                                                                                                        |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `get(path, **options)`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method. `options` are the [route options](#route-options).                                |
+| `route(path, methods=("GET",), **options)`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                |
+| `websocket(path, *, middleware=())`                                              | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`.                             |
+| `middleware(mw)`                                                                 | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it. |
+| `websocket_middleware(fn)`                                                       | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                               |
+| `add_route(path, handler, methods=("GET",), **options)`                          | Non-decorator form of `route`.                                                                                                     |
+| `add_websocket_route(path, handler, *, middleware=())`                           | Non-decorator form of `websocket`.                                                                                                 |
+| `add_middleware(mw, *, websocket=False)`                                         | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                          |
+| `include(router, prefix="")`                                                     | Include another router's entries under `prefix`.                                                                                   |
+| `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                    |
+| `apply(app, *, openapi=None)`                                                    | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi`.                                             |
 
 Decorators return the decorated function unchanged.
 
@@ -28,20 +28,42 @@ Errors:
 
 - An invalid path template raises `ValueError` when the route is registered.
 - A non-async websocket handler, or middleware that is neither a `Middleware` instance nor an async function, raises `TypeError` when registered.
+- A handler that reads the body more than one way, such as two model parameters, raises `TypeError` from `compile` and `apply`. `FormData` and `UploadFile` parameters may be combined.
+- A parameter annotated with a type that needs a validation library that is not installed raises `TypeError` from `compile` and `apply`.
 - The same method registered twice on one path, or the same websocket path registered twice, raises `ValueError` from `compile` and `apply`.
 - `apply` raises `TypeError` for an app of an unsupported framework.
 
-`baseroute.apply(router, app)` is equivalent to `router.apply(app)`.
+`baseroute.apply(router, app, *, openapi=None)` is equivalent to `router.apply(app, openapi=openapi)`.
+
+### Route options
+
+Keyword options accepted by the HTTP route decorators and `add_route`:
+
+| Option              | Default                 | Description                                                                                                                           |
+| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `middleware`        | `()`                    | Middleware for this route only, run after router middleware.                                                                          |
+| `status`            | `None`                  | Status for successful responses that do not set one. A handler returning `None` still gets 204.                                       |
+| `response_model`    | `None`                  | Type the return value is validated against and serialized from. Defaults to the return annotation when that is a model type.          |
+| `summary`           | from the function name  | Operation summary in the OpenAPI document.                                                                                            |
+| `description`       | the docstring           | Operation description.                                                                                                                |
+| `tags`              | `()`                    | Operation tags.                                                                                                                       |
+| `operation_id`      | `{name}{path}_{method}` | Operation ID, with non-word characters replaced by `_`.                                                                               |
+| `deprecated`        | `False`                 | Marks the operation as deprecated.                                                                                                    |
+| `include_in_schema` | `True`                  | When `False`, the route is left out of the OpenAPI document.                                                                          |
+| `responses`         | `{}`                    | Extra responses by status code. A value is a response object (a `model` key becomes its JSON content) or a type for the JSON content. |
+
+Model types are pydantic models, dataclasses, `TypedDict`s, msgspec `Struct`s, and `dict`, `list`, `tuple`, and `set` (with or without type arguments), including unions of these with `None`.
 
 ### Middleware
 
 `Middleware` is the base class for middleware objects. Subclasses override either or both methods:
 
-| Method                                         | Description                                                                                                                                                                            |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `async http(request, call_next) -> Any`        | `await call_next(request)` runs the rest of the chain and returns a `Response`. The return value is converted like a handler's. The default passes through.                            |
-| `async websocket(ws, call_next) -> None`       | Runs before the connection is accepted. `await call_next(ws)` accepts the connection and runs the handler. The default passes through.                                                 |
-| `preflight` (class attribute, default `False`) | When `True`, every path whose middleware includes this one gets an `OPTIONS` route if it has none. That route responds 204 with an `allow` header unless the middleware answers first. |
+| Method                                          | Description                                                                                                                                                                            |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `async http(request, call_next) -> Any`         | `await call_next(request)` runs the rest of the chain and returns a `Response`. The return value is converted like a handler's. The default passes through.                            |
+| `async websocket(ws, call_next) -> None`        | Runs before the connection is accepted. `await call_next(ws)` accepts the connection and runs the handler. The default passes through.                                                 |
+| `preflight` (class attribute, default `False`)  | When `True`, every path whose middleware includes this one gets an `OPTIONS` route if it has none. That route responds 204 with an `allow` header unless the middleware answers first. |
+| `openapi_security() -> (schemes, requirements)` | OpenAPI security schemes by name, and a list of alternative security requirements for routes behind this middleware. The default, `({}, [])`, adds nothing.                            |
 
 An async function registered with `middleware` becomes HTTP-only middleware; one registered with `websocket_middleware` becomes websocket-only middleware.
 
@@ -94,20 +116,37 @@ Prefixes from `Router(prefix=...)` and `include(..., prefix=...)` are joined wit
 
 A handler is a sync or async function. Each parameter is filled from the first source that applies:
 
-| Parameter                                                       | Value                                                                    |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| annotated `Request`, or named `request`                         | the request                                                              |
-| name matches a path parameter                                   | the converted path value                                                 |
-| annotated `Identity`                                            | `request.identity`; 401 if it is `None` and the parameter has no default |
-| annotated `bytes`                                               | `await request.body()`                                                   |
-| annotated `dict` or `list` (including `dict[...]`, `list[...]`) | `await request.json()`; invalid JSON gives 400                           |
-| annotated `FormData`                                            | `await request.form()`                                                   |
-| annotated `UploadFile`                                          | the file in the form field of the same name                              |
-| any other                                                       | the query parameter of the same name                                     |
+| Parameter                                                                      | Value                                                                    |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| annotated `Request`, or named `request`                                        | the request                                                              |
+| annotated `Annotated[T, marker]` with a [parameter marker](#parameter-markers) | the value from the marker's location, validated as `T`                   |
+| name matches a path parameter                                                  | the converted path value                                                 |
+| annotated `Identity`                                                           | `request.identity`; 401 if it is `None` and the parameter has no default |
+| annotated `bytes`                                                              | `await request.body()`                                                   |
+| annotated `FormData`                                                           | `await request.form()`                                                   |
+| annotated `UploadFile`                                                         | the file in the form field of the same name                              |
+| annotated with a [model type](#route-options)                                  | the JSON body, validated as that type                                    |
+| any other                                                                      | the query parameter of the same name, validated as its annotation        |
 
-Query parameters annotated `int`, `float`, or `bool` are converted; `bool` accepts `1/0`, `true/false`, `yes/no`, `on/off`. `X | None` is treated as `X`. A parameter without a value uses its default; with no default the response is 400.
+`X | None` is treated as `X` when choosing the source. A parameter without a value uses its default.
 
-Websocket handlers must be async. Their parameters are filled the same way, except that the connection is a parameter annotated `WebSocket` or named `websocket` or `ws`, and body sources do not apply.
+Validation uses msgspec for types involving a `Struct` and pydantic for everything else. Without pydantic, `str`, `int`, `float`, `bool`, enums, `dict`, `list`, and unannotated parameters still work; `bool` accepts `1/0`, `true/false`, `yes/no`, `on/off`. A path value already converted to the annotated type is not validated again.
+
+When parameters are missing or invalid, every error is collected and the response is `RequestValidationError`: status 422 with body `{"detail": [error, ...]}`. Each error has `type`, `loc`, `msg`, and `input`. `loc` starts with `"query"`, `"header"`, `"cookie"`, `"path"`, or `"file"` followed by the wire name, or with `"body"` followed by the path to the failing field.
+
+Websocket handlers must be async. Their parameters are filled the same way, except that the connection is a parameter annotated `WebSocket` or named `websocket` or `ws`, and body sources do not apply. Validation errors close the connection with 1008 and a reason listing the errors, cut to the 123 bytes a close frame allows.
+
+### Parameter markers
+
+Used as `Annotated[T, Marker(...)]`. Every marker takes `alias`, `description`, `examples`, and `deprecated`; the last three only affect the OpenAPI document.
+
+| Marker                                | Source                                                                               | Name on the wire                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `Query()`                             | query string. `list[T]` (and `tuple`, `set`) collects every value of a repeated key. | `alias`, else the parameter name                                                     |
+| `Header(convert_underscores=True)`    | request headers. `list[T]` collects every value.                                     | `alias`, else the parameter name with `_` replaced by `-` when `convert_underscores` |
+| `Cookie()`                            | request cookies                                                                      | `alias`, else the parameter name                                                     |
+| `Path()`                              | path parameters                                                                      | `alias`, else the parameter name                                                     |
+| `Body(media_type="application/json")` | the JSON body, for types that are not model types, such as `int`                     | not used                                                                             |
 
 ### Return values
 
@@ -120,6 +159,8 @@ Websocket handlers must be async. Their parameters are filled the same way, exce
 | `bytes`, `bytearray`, `memoryview`  | `Response` with `application/octet-stream`    |
 | `(body, status)`                    | `body` converted as above, with `status`      |
 | `(body, status, headers)`           | as above, with each header in the mapping set |
+
+When the route has a response model (see `response_model` in [route options](#route-options)), any returned value other than a `Response` is validated against it and serialized as JSON from the validated value, which drops fields not in the model. Pydantic models, dataclasses, and msgspec `Struct`s returned without a response model are serialized as JSON too. A return value that fails response validation raises `baseroute.models.ValidationFailure`, which the framework reports as an unhandled error.
 
 ## Request
 
@@ -226,6 +267,8 @@ Subclasses take `(detail=None, headers=None)`:
 | `ServiceUnavailable`   | 503    |
 | `GatewayTimeout`       | 504    |
 
+`RequestValidationError(errors)`: a 422 `UnprocessableContent` raised when handler parameters fail validation. `errors` is the list of errors, and the response body is `{"detail": errors}`. See [Handlers](#handlers).
+
 `WebSocketException(code=1008, reason="")`: raised from a websocket handler, closes the connection with `code` and `reason`.
 
 `WebSocketDisconnect(code=1000, reason="")`: raised by websocket receives and sends after the client disconnects.
@@ -239,6 +282,29 @@ Exceptions of other types propagate to the framework, which handles them as unha
 | `HTTPStatus`     | Re-export of `http.HTTPStatus`.                                                                                                                                                                                                                                                                                                                                            |
 | `Method`         | `StrEnum` of `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE`, `CONNECT`.                                                                                                                                                                                                                                                                               |
 | `WebSocketClose` | `IntEnum` of close codes: `NORMAL` (1000), `GOING_AWAY` (1001), `PROTOCOL_ERROR` (1002), `UNSUPPORTED_DATA` (1003), `NO_STATUS` (1005), `ABNORMAL` (1006), `INVALID_PAYLOAD` (1007), `POLICY_VIOLATION` (1008), `MESSAGE_TOO_BIG` (1009), `MANDATORY_EXTENSION` (1010), `INTERNAL_ERROR` (1011), `SERVICE_RESTART` (1012), `TRY_AGAIN_LATER` (1013), `BAD_GATEWAY` (1014). |
+
+## OpenAPI
+
+`OpenAPI(title="API", version="0.1.0", *, description=None, servers=(), tags=(), openapi_url="/openapi.json", docs_url="/docs", redoc_url="/redoc")`
+
+Describes a router as an OpenAPI 3.1 document.
+
+| Member                     | Description                                                                                                                                                            |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema(router_or_routes)` | The document as a `dict`. Accepts a `Router` or the routes from `router.compile()[0]`.                                                                                 |
+| `router(routes)`           | A `Router` serving the document at `openapi_url`, Swagger UI at `docs_url`, and ReDoc at `redoc_url`. A URL set to `None` is not served; the pages need `openapi_url`. |
+
+When passed to `apply(app, openapi=...)`, the served routes are added to the app. FastAPI and Robyn apps instead get the routes added to their own OpenAPI document, served at their own URLs, and the `OpenAPI` argument is not used. A Robyn app created with OpenAPI disabled is treated like the other frameworks.
+
+The document contains:
+
+- `info`, `servers`, and `tags` from the constructor.
+- One operation per route and method, except routes with `include_in_schema=False` and the `OPTIONS` routes added for preflight middleware. Paths use `{name}` without converters; `path` parameters appear as plain strings.
+- Parameters from path, query, header, and cookie sources, with schemas from their types and the details given to their markers. Parameters with defaults are optional, and defaults that serialize as JSON are included.
+- A request body for the JSON body (`application/json`), forms and uploads (`multipart/form-data`), or `bytes` (`application/octet-stream`).
+- A success response with the route's `status` (default 200) and, when the handler's return type or response model is known, its content: JSON for model types and plain values, `text/plain` for `str`, and `application/octet-stream` for `bytes`. A 422 response is added when the route validates a query, header, cookie, or body value.
+- Named model types (pydantic models, dataclasses, `TypedDict`s, `Struct`s, and enums) under `components.schemas`, referenced with `$ref`.
+- Security requirements and schemes from each middleware's `openapi_security`.
 
 ## Framework support
 

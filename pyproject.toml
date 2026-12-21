@@ -54,6 +54,8 @@ flask = ["flask", "flask-sock"]
 tornado = ["tornado"]
 robyn = ["robyn"]
 falcon = ["falcon"]
+pydantic = ["pydantic>=2"]
+msgspec = ["msgspec"]
 develop = [
     "build",
     "bump-my-version",
@@ -70,6 +72,9 @@ develop = [
     "mdformat",
     "mdformat-myst",
     "mdformat-tables>=1",
+    "msgspec",
+    "openapi-spec-validator",
+    "pydantic>=2",
     "pytest",
     "pytest-cov",
     "robyn",

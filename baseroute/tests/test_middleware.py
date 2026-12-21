@@ -135,7 +135,7 @@ def test_identity_injection():
     def required(identity: Identity):
         return "unreachable"
 
-    assert send(router, "GET", "/me", {"authorization": "secret"}).status == 400  # named, not annotated: a query parameter
+    assert send(router, "GET", "/me", {"authorization": "secret"}).status == 422  # named, not annotated: a query parameter
     assert send(router, "GET", "/maybe").text == "anonymous"
     assert send(router, "GET", "/required").status == 401
 

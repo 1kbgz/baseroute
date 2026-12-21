@@ -14,7 +14,7 @@ For every class and parameter mentioned here, see the [reference](reference.md).
 
 ### How to read path and query parameters
 
-Name a handler parameter after the path parameter or query parameter you want. Annotate query parameters with `int`, `float`, or `bool` to have them converted, and give a default to make them optional:
+Name a handler parameter after the path parameter or query parameter you want. Annotate it with the type you want, and give a default to make a query parameter optional:
 
 ```python
 @router.get("/users/{user_id:int}/posts")
@@ -22,19 +22,60 @@ def list_posts(user_id: int, page: int = 1, drafts: bool = False, tag: str | Non
     return {"user": user_id, "page": page, "drafts": drafts, "tag": tag}
 ```
 
-A path value that does not match its converter returns 404. A missing required query parameter, or one that fails conversion, returns 400. For repeated keys such as `?tag=a&tag=b`, read `request.query.getall("tag")`.
+A path value that does not match its converter returns 404. A missing required query parameter, or one that fails validation, returns 422 with the errors in the body. With pydantic installed, any type pydantic validates works, including enums, `datetime`, and `Literal`. Without it, `str`, `int`, `float`, `bool`, and enums still work.
 
-### How to read a JSON body
-
-Annotate a parameter as `dict` or `list` to receive the decoded JSON body. Invalid JSON returns 400:
+To read a repeated key such as `?tag=a&tag=b`, or a query parameter whose name is not a valid Python identifier, use `Query`:
 
 ```python
-@router.post("/items")
-def create_item(item: dict):
-    return item, 201
+from typing import Annotated
+
+from baseroute import Query
+
+
+@router.get("/search")
+def search(tags: Annotated[list[str], Query(alias="tag")] = [], sort_by: Annotated[str, Query(alias="sort-by")] = "date"):
+    return {"tags": tags, "sort": sort_by}
 ```
 
-In an async handler you can also call `await request.json()`, `await request.body()`, or `await request.text()`.
+### How to read headers and cookies as parameters
+
+Annotate the parameter with `Header()` or `Cookie()`:
+
+```python
+from typing import Annotated
+
+from baseroute import Cookie, Header
+
+
+@router.get("/session")
+def session(user_agent: Annotated[str, Header()], session_id: Annotated[str | None, Cookie(alias="session")] = None):
+    return {"agent": user_agent, "session": session_id}
+```
+
+`Header()` turns underscores into hyphens, so `user_agent` reads the `user-agent` header. Pass `alias` to name the header or cookie directly. Validation works as it does for query parameters.
+
+### How to validate a JSON body
+
+Annotate a parameter with a pydantic model, a dataclass, a `TypedDict`, or a msgspec `Struct`. The body is decoded and validated before the handler runs:
+
+```python
+from pydantic import BaseModel, Field
+
+
+class NewItem(BaseModel):
+    name: str
+    price: float = Field(gt=0)
+    tags: list[str] = []
+
+
+@router.post("/items")
+def create_item(item: NewItem):
+    return {"name": item.name, "price": item.price}, 201
+```
+
+Invalid JSON, or a body that fails validation, returns 422 with each error's location, such as `["body", "price"]`. Pydantic validates models, dataclasses, and `TypedDict`s; install `baseroute[pydantic]`. msgspec validates `Struct`s; install `baseroute[msgspec]`.
+
+For an unvalidated body, annotate the parameter as `dict` or `list`. To read a single value such as a bare number as the body, use `Annotated[int, Body()]`. In an async handler you can also call `await request.json()`, `await request.body()`, or `await request.text()`.
 
 ### How to accept form posts and file uploads
 
@@ -50,7 +91,7 @@ async def upload_report(form: FormData, report: UploadFile):
     return {"title": form["title"], "filename": report.filename, "bytes": len(data)}
 ```
 
-This works for both `application/x-www-form-urlencoded` and `multipart/form-data` bodies. If the `report` field is missing or is not a file, the request gets a 400 response. Give the parameter a default of `None` to make it optional. Other content types return 415.
+This works for both `application/x-www-form-urlencoded` and `multipart/form-data` bodies. If the `report` field is missing or is not a file, the request gets a 422 response. Give the parameter a default of `None` to make it optional. Other content types return 415.
 
 ### How to process a large body without loading it into memory
 
@@ -83,7 +124,7 @@ def whoami(request: Request):
     }
 ```
 
-Header lookups ignore case. `request.client.port` is `None` on frameworks that do not report it.
+Header lookups ignore case. `request.client.port` is `None` on frameworks that do not report it. To receive a single header or cookie as a parameter, see [How to read headers and cookies as parameters](#how-to-read-headers-and-cookies-as-parameters).
 
 ## Sending responses
 
@@ -191,6 +232,28 @@ def progress():
 
     return EventSourceResponse(events())
 ```
+
+### How to control what a handler returns
+
+Annotate the return type with a model, or pass `response_model`. The returned value is validated against the model and serialized from it, so fields not in the model are left out:
+
+```python
+from pydantic import BaseModel
+
+
+class Item(BaseModel):
+    id: int
+    name: str
+
+
+@router.get("/items/{item_id:int}", response_model=Item)
+def read_item(item_id: int):
+    return {"id": item_id, "name": "widget", "cost_price": 3.5}
+```
+
+The response is `{"id": 1, "name": "widget"}`. A return value that fails validation raises an error, which the framework reports as a 500. Returning a `Response` skips the model.
+
+To change the success status, pass `status`, for example `@router.post("/items", status=201)`. A status returned in a tuple still takes precedence.
 
 ## Handling errors
 
@@ -366,6 +429,64 @@ async def private(ws: WebSocket, token: str = ""):
 ```
 
 Robyn closes the connection without sending a code or reason.
+
+## API docs
+
+### How to serve interactive API docs
+
+On FastAPI and Robyn there is nothing to do: `apply` adds the routes to the framework's own document, so they appear at `/docs` and `/openapi.json` next to the app's native routes.
+
+On every other framework, pass an `OpenAPI` to `apply`:
+
+```python
+from baseroute import OpenAPI
+
+app = router.apply(Flask(__name__), openapi=OpenAPI(title="Inventory", version="1.2.0"))
+```
+
+This serves the document at `/openapi.json`, Swagger UI at `/docs`, and ReDoc at `/redoc`. Pass `docs_url=None` or `redoc_url=None` to leave a page out, or different paths to move them. The pages load their scripts from the jsDelivr CDN.
+
+To write the document to a file instead, for example to generate a client, call `OpenAPI(...).schema(router)` and dump the result as JSON.
+
+### How to describe a route in the API docs
+
+Pass route options to the decorator. A docstring becomes the description:
+
+```python
+@router.delete(
+    "/items/{item_id:int}",
+    summary="Delete an item",
+    tags=["items"],
+    status=204,
+    responses={404: {"description": "No such item"}},
+)
+def delete_item(item_id: int):
+    """Delete the item permanently. This cannot be undone."""
+```
+
+Add `deprecated=True` to mark a route as deprecated, `include_in_schema=False` to leave it out, and `operation_id` to fix the name that generated clients use. In `responses`, a value can also be a model, or a mapping with a `model` key, to document the error body.
+
+To describe a parameter, pass `description`, `examples`, or `deprecated` to its `Query`, `Header`, `Cookie`, `Path`, or `Body` marker.
+
+### How to show authentication in the API docs
+
+Override `openapi_security` in your authentication middleware. Return the security schemes and the requirements that satisfy the middleware:
+
+```python
+from baseroute import Middleware, Unauthorized
+
+
+class KeyAuth(Middleware):
+    async def http(self, request, call_next):
+        if request.headers.get("x-api-key") != "secret":
+            raise Unauthorized()
+        return await call_next(request)
+
+    def openapi_security(self):
+        return {"apiKey": {"type": "apiKey", "in": "header", "name": "x-api-key"}}, [{"apiKey": []}]
+```
+
+Every route behind this middleware is listed with that requirement, and the docs page shows an **Authorize** button. Several requirements in the list are alternatives; when several middleware add requirements, a request must satisfy all of them.
 
 ## Frameworks
 

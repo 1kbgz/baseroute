@@ -17,6 +17,7 @@ __all__ = (
     "NotAcceptable",
     "NotFound",
     "PayloadTooLarge",
+    "RequestValidationError",
     "ServiceUnavailable",
     "TooManyRequests",
     "Unauthorized",
@@ -97,6 +98,19 @@ class UnsupportedMediaType(_StatusError):
 
 class UnprocessableContent(_StatusError):
     status = 422
+
+
+class RequestValidationError(UnprocessableContent):
+    """Raised when request parameters or the body fail validation. The response is `{"detail": errors}`."""
+
+    def __init__(self, errors: list[dict[str, Any]]):
+        self.errors = errors
+        super().__init__(errors)
+
+    def to_response(self):
+        from .responses import JSONResponse
+
+        return JSONResponse({"detail": self.errors}, self.status, self.headers)
 
 
 class TooManyRequests(_StatusError):
