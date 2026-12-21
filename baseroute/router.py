@@ -1,6 +1,8 @@
+import asyncio
 import functools
 import inspect
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -22,6 +24,9 @@ __all__ = ("CompiledRoute", "CompiledWebSocket", "Operation", "RouteInfo", "Rout
 CallNext = Callable[[Request], Awaitable[Response]]
 HTTPEndpoint = Callable[[Request], Coroutine[Any, Any, Response]]
 WebSocketEndpoint = Callable[[WebSocket], Coroutine[Any, Any, None]]
+
+# WSGI backends set this: each request already has its own thread, so sync handlers are called on it
+sync_inline: ContextVar[bool] = ContextVar("sync_inline", default=False)
 
 
 @dataclass(frozen=True)
@@ -115,10 +120,15 @@ def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tup
     signature = Signature(entry.handler, {n for n, _ in pattern.params}, Request)
     adapter = _response_adapter(entry.handler, entry.info, signature)
     handler, info = entry.handler, entry.info
+    is_async = inspect.iscoroutinefunction(handler)
 
     async def call_handler(request: Request) -> Response:
         try:
-            result = handler(**await signature.bind(request))
+            kwargs = await signature.bind(request)
+            if is_async or sync_inline.get():
+                result = handler(**kwargs)
+            else:
+                result = await asyncio.to_thread(handler, **kwargs)
             if inspect.isawaitable(result):
                 result = await result
             return _finish(result, adapter, info)

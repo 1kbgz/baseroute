@@ -1,10 +1,12 @@
 """Run async dispatchers from WSGI frameworks (Flask, falcon.App)."""
 
 import asyncio
+import contextvars
 from collections.abc import AsyncIterator, Coroutine, Iterator
 from typing import IO, Any
 
 from ..responses import Response, StreamingResponse
+from ..router import sync_inline
 
 
 async def read_chunks(stream: IO[bytes], size: int = 64 * 1024) -> AsyncIterator[bytes]:
@@ -18,8 +20,10 @@ def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Ite
     The event loop stays open until that iterator is exhausted or closed, so async generators keep working.
     """
     runner = asyncio.Runner()
+    context = contextvars.copy_context()
+    context.run(sync_inline.set, True)
     try:
-        response = runner.run(dispatch)
+        response = runner.run(dispatch, context=context)
     except BaseException:
         runner.close()
         raise

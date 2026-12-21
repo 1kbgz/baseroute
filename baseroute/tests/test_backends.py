@@ -5,6 +5,7 @@ import socket
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -201,6 +202,15 @@ def test_streaming_request(server):
     _, _, client = server
     r = client.post("/api/count", content=iter([b"x" * 70000, b"y" * 30000]))
     assert r.json() == {"bytes": 100000}
+
+
+def test_sync_handlers_do_not_block_each_other(server):
+    _, _, client = server
+    with ThreadPoolExecutor(2) as pool:
+        blocking = pool.submit(client.get, "/api/blocking")
+        unblock = pool.submit(client.get, "/api/unblock")
+        assert unblock.result().json() == {"started": True}
+        assert blocking.result().json() == {"released": True}
 
 
 def test_cors_preflight(server):

@@ -4,6 +4,7 @@ import asyncio
 import base64
 import hashlib
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Annotated
@@ -286,6 +287,20 @@ def build_router() -> Router:
     @api.post("/count")
     async def count(request: Request):
         return {"bytes": sum([len(chunk) async for chunk in request.stream()])}
+
+    # each waits for the other, so both succeed only if two sync handlers can run at once
+    started, released = threading.Event(), threading.Event()
+
+    @api.get("/blocking")
+    def blocking():
+        started.set()
+        return {"released": released.wait(5)}
+
+    @api.get("/unblock")
+    def unblock():
+        ok = started.wait(5)
+        released.set()
+        return {"started": ok}
 
     admin = Router()
 

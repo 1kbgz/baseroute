@@ -1,5 +1,6 @@
 import asyncio
 import json
+import threading
 import uuid
 from urllib.parse import urlencode
 
@@ -7,6 +8,7 @@ import pytest
 
 from baseroute import Headers, HTTPException, PathPattern, Request, Response, Router, WebSocket, WebSocketDisconnect, WebSocketException, apply
 from baseroute.backends import backend_for
+from baseroute.backends._sync import run_response
 from baseroute.responses import to_response
 
 
@@ -169,6 +171,15 @@ def test_request_body_helpers():
     assert request.method == "POST"
     assert asyncio.run(request.json()) == {"a": 1}
     assert asyncio.run(Request("GET", "/").json()) is None
+
+
+def test_sync_handlers_run_in_a_thread_except_on_wsgi():
+    router = Router()
+    router.get("/")(lambda: threading.get_ident())
+    (route,), _ = router.compile()
+    assert json.loads(asyncio.run(route.dispatch(Request("GET", "/"))).body) != threading.get_ident()
+    response, _ = run_response(route.dispatch(Request("GET", "/")))
+    assert json.loads(response.body) == threading.get_ident()
 
 
 def test_unknown_app_type():
