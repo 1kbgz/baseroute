@@ -16,6 +16,7 @@ _BACKENDS = {
     "tornado": "tornado",
     "robyn": "robyn",
     "falcon": "falcon",
+    "aiohttp": "aiohttp",
 }
 
 

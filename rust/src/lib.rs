@@ -56,6 +56,8 @@ pub enum Dialect {
     Colon,
     /// `(?P<name>[^/]+)` / `(?P<name>.+)` (Tornado)
     Regex,
+    /// `{name}` / `{name:.+}` (aiohttp)
+    BraceRegex,
 }
 
 impl Dialect {
@@ -65,6 +67,7 @@ impl Dialect {
             "flask" | "werkzeug" | "angle" => Ok(Dialect::Angle),
             "robyn" | "colon" => Ok(Dialect::Colon),
             "tornado" | "regex" => Ok(Dialect::Regex),
+            "aiohttp" => Ok(Dialect::BraceRegex),
             other => Err(PatternError::UnknownDialect(other.to_string())),
         }
     }
@@ -257,6 +260,8 @@ impl Pattern {
                         (Dialect::Colon, true) => format!("*{name}"),
                         (Dialect::Regex, false) => format!("(?P<{name}>[^/]+)"),
                         (Dialect::Regex, true) => format!("(?P<{name}>.+)"),
+                        (Dialect::BraceRegex, false) => format!("{{{name}}}"),
+                        (Dialect::BraceRegex, true) => format!("{{{name}:.+}}"),
                     };
                     out.push_str(&rendered);
                 }
@@ -381,6 +386,7 @@ mod tests {
             p.render(Dialect::Regex),
             r"/v1\.0/users/(?P<id>[^/]+)/(?P<rest>.+)$"
         );
+        assert_eq!(p.render(Dialect::BraceRegex), "/v1.0/users/{id}/{rest:.+}");
     }
 
     #[test]
@@ -389,6 +395,7 @@ mod tests {
         assert_eq!(Dialect::parse("flask").unwrap(), Dialect::Angle);
         assert_eq!(Dialect::parse("robyn").unwrap(), Dialect::Colon);
         assert_eq!(Dialect::parse("tornado").unwrap(), Dialect::Regex);
+        assert_eq!(Dialect::parse("aiohttp").unwrap(), Dialect::BraceRegex);
         assert!(Dialect::parse("django").is_err());
     }
 

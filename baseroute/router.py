@@ -337,7 +337,7 @@ class Router:
         return [_group(*group) for group in groups.values()], list(sockets.values())
 
     def apply(self, app: Any, *, openapi: "OpenAPI | None" = None) -> Any:
-        """Register every route on `app` (FastAPI, Starlette, Flask, Tornado, Robyn or Falcon) and return it.
+        """Register every route on `app` (FastAPI, Starlette, Flask, Tornado, Robyn, Falcon or aiohttp) and return it.
 
         FastAPI and Robyn always get the routes added to their own OpenAPI document. On other frameworks,
         pass `openapi` to serve a document, Swagger UI, and ReDoc.

@@ -1,3 +1,4 @@
+import asyncio
 import importlib.util
 import json
 import socket
@@ -24,6 +25,7 @@ REQUIRES = {
     "falcon": "falcon",
 }
 REQUIRES["falcon-asgi"] = "falcon"
+REQUIRES["aiohttp"] = "aiohttp"
 
 
 def _free_port() -> int:
@@ -385,3 +387,21 @@ def test_oauth_login_rejects_forged_state(server):
         assert browser.get(forged).status_code == 400
         # the login attempt is used up, so even the real callback now fails
         assert browser.get(to_callback.headers["location"]).status_code == 400
+
+
+def test_aiohttp_send_after_disconnect():
+    pytest.importorskip("aiohttp")
+    from baseroute.backends.aiohttp import AiohttpWebSocket
+    from baseroute.exceptions import WebSocketDisconnect
+
+    class Closed:
+        close_code = None
+
+        async def send_str(self, data):
+            raise ConnectionResetError
+
+    ws = AiohttpWebSocket.__new__(AiohttpWebSocket)
+    ws.native = Closed()
+    with pytest.raises(WebSocketDisconnect) as excinfo:
+        asyncio.run(ws._send("hi"))
+    assert excinfo.value.code == 1000
