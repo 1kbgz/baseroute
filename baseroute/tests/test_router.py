@@ -2,6 +2,8 @@ import asyncio
 import json
 import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from urllib.parse import urlencode
 
 import pytest
@@ -229,6 +231,57 @@ def test_sync_verify_and_stream_iterator_run_in_a_thread_except_on_wsgi():
     _, chunks = run_response(route.dispatch(Request("GET", "/", headers=headers)))
     assert chunks is not None
     assert b"".join(chunks).decode().split() == [here, here]
+
+
+def test_wsgi_requests_reuse_the_thread_loop():
+    router = Router()
+    count: ContextVar[int] = ContextVar("count", default=0)
+    background = []
+
+    @router.get("/")
+    async def index():
+        count.set(count.get() + 1)
+        background.append(asyncio.create_task(asyncio.sleep(10)))
+        return [id(asyncio.get_running_loop()), count.get()]
+
+    (route,), _ = router.compile()
+
+    def call_wsgi():
+        response, _ = run_response(route.dispatch(Request("GET", "/")))
+        return json.loads(response.body)
+
+    first, second = call_wsgi(), call_wsgi()
+    assert first == second == [first[0], 1]
+    assert all(task.cancelled() for task in background)
+    with ThreadPoolExecutor(1) as pool:
+        assert pool.submit(call_wsgi).result()[0] != first[0]
+
+
+def test_wsgi_stream_closed_early_runs_cleanup():
+    router = Router()
+    tag: ContextVar[str] = ContextVar("tag", default="")
+    closed = []
+
+    @router.get("/")
+    def stream():
+        tag.set("request")
+
+        async def chunks():
+            try:
+                while True:
+                    await asyncio.sleep(0)
+                    yield tag.get()
+            finally:
+                closed.append(True)
+
+        return StreamingResponse(chunks())
+
+    (route,), _ = router.compile()
+    for n in (1, 2):
+        _, chunks = run_response(route.dispatch(Request("GET", "/")))
+        assert chunks is not None and next(chunks) == b"request"
+        chunks.close()
+        assert closed == [True] * n
 
 
 def test_unknown_app_type():

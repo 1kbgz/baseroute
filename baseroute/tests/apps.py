@@ -6,6 +6,7 @@ import hashlib
 import sys
 import threading
 import time
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlencode
@@ -284,6 +285,33 @@ def build_router() -> Router:
                 yield f"chunk{i};"
 
         return StreamingResponse(chunks(), media_type="text/plain")
+
+    streaming = {"open": 0}
+
+    @api.get("/endless-async")
+    def endless_async():
+        async def chunks():
+            streaming["open"] += 1
+            try:
+                for i in range(1000):
+                    await asyncio.sleep(0.01)
+                    yield f"chunk{i};"
+            finally:
+                streaming["open"] -= 1
+
+        return StreamingResponse(chunks(), media_type="text/plain")
+
+    @api.get("/endless-async/open")
+    def endless_async_open():
+        return streaming
+
+    request_tag: ContextVar[str | None] = ContextVar("request_tag", default=None)
+
+    @api.get("/context")
+    def context():
+        previous = request_tag.get()
+        request_tag.set("set")
+        return {"previous": previous}
 
     @api.get("/events")
     def events():

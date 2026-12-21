@@ -169,6 +169,26 @@ def test_streaming_response(server):
         assert b"".join(r.iter_bytes()) == b"chunk0;chunk1;chunk2;"
 
 
+def test_requests_after_client_leaves_mid_stream(server):
+    backend, port, client = server
+    with socket.create_connection(("127.0.0.1", port)) as sock:
+        sock.sendall(b"GET /api/endless-async HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        assert sock.recv(4096)
+        _until(lambda: client.get("/api/endless-async/open").json()["open"] == 1)
+    if backend not in ("falcon-asgi", "aiohttp"):
+        # those two keep running the generator to its end after the client has gone
+        _until(lambda: client.get("/api/endless-async/open").json()["open"] == 0)
+    with client.stream("GET", "/api/stream") as r:
+        assert b"".join(r.iter_bytes()) == b"chunk0;chunk1;chunk2;"
+    assert client.get("/api/events").text == 'event: greeting\nid: 1\ndata: hello\n\ndata: {"n":2}\n\n'
+    assert client.get("/api/items/1").json()["id"] == 1
+
+
+def test_context_does_not_leak_between_requests(server):
+    _, _, client = server
+    assert [client.get("/api/context").json() for _ in range(3)] == [{"previous": None}] * 3
+
+
 def test_server_sent_events(server):
     _, _, client = server
     r = client.get("/api/events")
