@@ -3,11 +3,20 @@ import itertools
 
 import flask
 
-from ..messages import Request
+from ..exceptions import WebSocketDisconnect
+from ..requests import Request
 from ..router import CompiledRoute, CompiledWebSocket
-from ..websocket import WebSocket, WebSocketDisconnect
+from ..websocket import WebSocket
+from ._sync import read_chunks, run_response
 
 _ids = itertools.count()
+
+
+def _client(native) -> tuple[str, int | None] | None:
+    if native.remote_addr is None:
+        return None
+    port = native.environ.get("REMOTE_PORT")
+    return native.remote_addr, int(port) if port else None
 
 
 class FlaskWebSocket(WebSocket):
@@ -22,7 +31,7 @@ class FlaskWebSocket(WebSocket):
         try:
             return self.native.receive()
         except ConnectionClosed as e:
-            raise WebSocketDisconnect(e.reason or 1000) from None
+            raise WebSocketDisconnect(e.reason or 1000, e.message or "") from None
 
     async def _send(self, data: str | bytes) -> None:
         from simple_websocket import ConnectionClosed
@@ -30,10 +39,10 @@ class FlaskWebSocket(WebSocket):
         try:
             self.native.send(data)
         except ConnectionClosed as e:
-            raise WebSocketDisconnect(e.reason or 1000) from None
+            raise WebSocketDisconnect(e.reason or 1000, e.message or "") from None
 
-    async def _close(self, code: int) -> None:
-        self.native.close(reason=code)
+    async def _close(self, code: int, reason: str) -> None:
+        self.native.close(reason=code, message=reason or None)
 
 
 def _http(route: CompiledRoute):
@@ -41,28 +50,23 @@ def _http(route: CompiledRoute):
         native = flask.request
         request = Request(
             native.method,
-            native.path,
+            native.url,
             path_params=path_params,
-            query=native.args.items(multi=True),
             headers=native.headers.items(),
-            body=native.get_data(),
+            client=_client(native),
+            stream=read_chunks(native.stream),
             native=native,
         )
-        response = asyncio.run(route.dispatch(request))
-        return flask.Response(response.body, response.status, response.headers.multi_items())
+        response, chunks = run_response(route.dispatch(request))
+        return flask.Response(response.body if chunks is None else chunks, response.status, response.headers.multi_items())
 
     return view
 
 
 def _websocket(route: CompiledWebSocket):
     def view(native, **path_params):
-        ws = FlaskWebSocket(
-            flask.request.path,
-            path_params=path_params,
-            query=flask.request.args.items(multi=True),
-            headers=flask.request.headers.items(),
-            native=native,
-        )
+        request = flask.request
+        ws = FlaskWebSocket(request.url, path_params=path_params, headers=request.headers.items(), client=_client(request), native=native)
         asyncio.run(route.dispatch(ws))
 
     return view

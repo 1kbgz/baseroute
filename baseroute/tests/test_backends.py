@@ -10,6 +10,7 @@ import pytest
 
 httpx = pytest.importorskip("httpx")
 ws_client = pytest.importorskip("websockets.sync.client")
+ws_exceptions = pytest.importorskip("websockets.exceptions")
 
 from apps import BACKENDS
 
@@ -70,6 +71,8 @@ def test_bad_params(server):
     _, _, client = server
     assert client.get("/api/items/abc").status_code == 404
     assert client.get("/api/items/1", params={"limit": "many"}).status_code == 400
+    assert client.post("/api/items", content=b"{nope").status_code == 400
+    assert client.delete("/api/items/0").status_code == 404
 
 
 def test_methods_share_a_path(server):
@@ -119,6 +122,69 @@ def test_nested_router_middleware(server):
     assert allowed.text == "admin"
 
 
+def test_url_and_client(server):
+    _, _, client = server
+    assert client.get("/api/whoami", params={"a": "1"}).json() == {"path": "/api/whoami", "query": "a=1", "host": "127.0.0.1", "client": "127.0.0.1"}
+
+
+def test_cookies(server):
+    _, _, client = server
+    r = client.get("/api/cookies", headers={"cookie": "session=xyz; other=1"})
+    assert r.text == "xyz"
+    cookies = r.headers.get_list("set-cookie")
+    assert any(c.startswith("session=abc") and "HttpOnly" in c for c in cookies)
+    assert any(c.startswith("theme=dark") for c in cookies)
+
+
+def test_redirect(server):
+    _, _, client = server
+    r = client.get("/api/old")
+    assert r.status_code == 307
+    assert r.headers["location"] == "/api/items/1"
+
+
+def test_streaming_response(server):
+    _, _, client = server
+    with client.stream("GET", "/api/stream") as r:
+        assert r.status_code == 200
+        assert b"".join(r.iter_bytes()) == b"chunk0;chunk1;chunk2;"
+
+
+def test_server_sent_events(server):
+    _, _, client = server
+    r = client.get("/api/events")
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert r.text == 'event: greeting\nid: 1\ndata: hello\n\ndata: {"n":2}\n\n'
+
+
+def test_file_response(server):
+    _, _, client = server
+    r = client.get("/api/download")
+    assert r.content == (Path(__file__).parent / "apps.py").read_bytes()
+    assert r.headers["content-disposition"] == "attachment; filename*=utf-8''apps.py"
+
+
+def test_multipart_upload(server):
+    backend, _, client = server
+    r = client.post("/api/upload", data={"name": "report"}, files={"file": ("data.csv", b"a,b\n1,2\n", "text/csv")})
+    if backend == "robyn":
+        # robyn parses multipart itself: files are keyed by filename, without a content type
+        assert r.json() == {"name": "report", "data.csv": ["data.csv", "application/octet-stream", 8]}
+    else:
+        assert r.json() == {"name": "report", "file": ["data.csv", "text/csv", 8]}
+
+
+def test_urlencoded_form(server):
+    _, _, client = server
+    assert client.post("/api/upload", data={"a": "1", "b": "two words"}).json() == {"a": "1", "b": "two words"}
+
+
+def test_streaming_request(server):
+    _, _, client = server
+    r = client.post("/api/count", content=iter([b"x" * 70000, b"y" * 30000]))
+    assert r.json() == {"bytes": 100000}
+
+
 def _skip_without_websockets(backend):
     if backend == "falcon":
         pytest.skip("falcon.App (WSGI) has no websocket support")
@@ -140,3 +206,14 @@ def test_websocket_json_and_query(server):
     with ws_client.connect(f"ws://127.0.0.1:{port}/ws/json?name=bob") as ws:
         ws.send(json.dumps([1, 2]))
         assert json.loads(ws.recv()) == {"name": "bob", "data": [1, 2]}
+
+
+def test_websocket_exception_closes_with_code(server):
+    backend, port, _ = server
+    _skip_without_websockets(backend)
+    if backend == "robyn":
+        pytest.skip("robyn cannot send a close code")
+    with ws_client.connect(f"ws://127.0.0.1:{port}/ws/reject") as ws, pytest.raises(ws_exceptions.ConnectionClosed) as info:
+        ws.recv(timeout=5)
+    close = info.value.rcvd
+    assert close is not None and (close.code, close.reason) == (4001, "go away")

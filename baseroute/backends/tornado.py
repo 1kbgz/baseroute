@@ -1,12 +1,13 @@
 import asyncio
-from urllib.parse import parse_qsl
 
 from tornado.web import Application, RequestHandler
 from tornado.websocket import WebSocketClosedError, WebSocketHandler
 
-from ..messages import Request
+from ..exceptions import WebSocketDisconnect
+from ..requests import Request
+from ..responses import StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
-from ..websocket import WebSocket, WebSocketDisconnect
+from ..websocket import WebSocket
 
 
 class TornadoWebSocket(WebSocket):
@@ -22,7 +23,7 @@ class TornadoWebSocket(WebSocket):
     async def _receive(self) -> str | bytes:
         message = await self.messages.get()
         if message is None:
-            raise WebSocketDisconnect(self.native.close_code or 1000)
+            raise WebSocketDisconnect(self.native.close_code or 1000, self.native.close_reason or "")
         return message
 
     async def _send(self, data: str | bytes) -> None:
@@ -31,8 +32,8 @@ class TornadoWebSocket(WebSocket):
         except WebSocketClosedError:
             raise WebSocketDisconnect(self.native.close_code or 1000) from None
 
-    async def _close(self, code: int) -> None:
-        self.native.close(code)
+    async def _close(self, code: int, reason: str) -> None:
+        self.native.close(code, reason or None)
 
 
 def _http(route: CompiledRoute) -> type[RequestHandler]:
@@ -40,10 +41,10 @@ def _http(route: CompiledRoute) -> type[RequestHandler]:
         native = self.request
         request = Request(
             native.method or "GET",
-            native.path,
+            native.full_url(),
             path_params=path_params,
-            query=parse_qsl(native.query, keep_blank_values=True),
             headers=list(native.headers.get_all()),
+            client=(native.remote_ip, None) if native.remote_ip else None,
             body=native.body,
             native=native,
         )
@@ -52,7 +53,13 @@ def _http(route: CompiledRoute) -> type[RequestHandler]:
         self.clear_header("Content-Type")
         for k, v in response.headers.multi_items():
             self.add_header(k, v)
-        self.finish(response.body or None)
+        if isinstance(response, StreamingResponse):
+            async for chunk in response.body_iterator():
+                self.write(chunk)
+                await self.flush()
+            self.finish()
+        else:
+            self.finish(response.body or None)
 
     methods = {m.lower(): handle for m in route.methods}
     if "get" in methods:
@@ -64,13 +71,8 @@ def _websocket(route: CompiledWebSocket) -> type[WebSocketHandler]:
     class Handler(WebSocketHandler):
         def open(self, *args: str, **path_params: str) -> None:  # ty: ignore[incompatible-mutable-override]
             native = self.request
-            self.ws = TornadoWebSocket(
-                native.path,
-                path_params=path_params,
-                query=parse_qsl(native.query, keep_blank_values=True),
-                headers=list(native.headers.get_all()),
-                native=self,
-            )
+            client = (native.remote_ip, None) if native.remote_ip else None
+            self.ws = TornadoWebSocket(native.full_url(), path_params=path_params, headers=list(native.headers.get_all()), client=client, native=self)
             self.task = asyncio.ensure_future(route.dispatch(self.ws))
 
         def on_message(self, message: str | bytes) -> None:

@@ -1,17 +1,19 @@
 import asyncio
 import uuid
+from urllib.parse import urlencode
 
 import pytest
 
-from baseroute import Headers, HTTPException, PathPattern, Request, Response, Router, WebSocket, WebSocketDisconnect, apply
+from baseroute import Headers, HTTPException, PathPattern, Request, Response, Router, WebSocket, WebSocketDisconnect, WebSocketException, apply
 from baseroute.backends import backend_for
-from baseroute.messages import to_response
+from baseroute.responses import to_response
 
 
-def call(router: Router, method: str, path: str, path_params=None, **kwargs) -> Response:
+def call(router: Router, method: str, path: str, path_params=None, query=(), **kwargs) -> Response:
     routes, _ = router.compile()
     (route,) = [r for r in routes if r.pattern.template == path]
-    return asyncio.run(route.dispatch(Request(method, path, path_params=path_params or {}, **kwargs)))
+    url = path + (f"?{urlencode(query)}" if query else "")
+    return asyncio.run(route.dispatch(Request(method, url, path_params=path_params or {}, **kwargs)))
 
 
 def test_path_pattern():
@@ -154,8 +156,8 @@ def test_headers():
 def test_request_body_helpers():
     request = Request("post", "/", body=b'{"a": 1}')
     assert request.method == "POST"
-    assert request.json() == {"a": 1}
-    assert Request("GET", "/").json() is None
+    assert asyncio.run(request.json()) == {"a": 1}
+    assert asyncio.run(Request("GET", "/").json()) is None
 
 
 def test_unknown_app_type():
@@ -182,8 +184,8 @@ class FakeWebSocket(WebSocket):
     async def _send(self, data):
         self.sent.append(data)
 
-    async def _close(self, code):
-        self.events.append(f"close:{code}")
+    async def _close(self, code, reason):
+        self.events.append(f"close:{code}" + (f":{reason}" if reason else ""))
 
 
 def run_ws(router: Router, ws: WebSocket) -> None:
@@ -199,18 +201,18 @@ def test_websocket_lifecycle():
         async for message in ws:
             await ws.send_json({"room": room, "user": user, "message": message})
 
-    ws = FakeWebSocket("/ws/1", path_params={"room": "1"}, query={"user": "bob"}, messages=["hi"])
+    ws = FakeWebSocket("/ws/1?user=bob", path_params={"room": "1"}, messages=["hi"])
     run_ws(router, ws)
     assert ws.sent == ['{"room":1,"user":"bob","message":"hi"}']
     assert ws.events == ["accept"] and ws.closed
 
-    bad_path = FakeWebSocket("/ws/x", path_params={"room": "x"}, query={"user": "bob"})
+    bad_path = FakeWebSocket("/ws/x?user=bob", path_params={"room": "x"})
     run_ws(router, bad_path)
-    assert bad_path.events == ["close:1008"]
+    assert bad_path.events == ["close:1008:Not Found"]
 
     missing_query = FakeWebSocket("/ws/1", path_params={"room": "1"})
     run_ws(router, missing_query)
-    assert missing_query.events == ["close:1008"]
+    assert missing_query.events == ["close:1008:missing query parameter 'user'"]
 
 
 def test_websocket_closed_after_handler_returns():
@@ -243,3 +245,16 @@ def test_robyn_rejects_websocket_path_params():
 
 async def _noop_ws(ws):
     pass
+
+
+def test_websocket_exception_sets_close_code():
+    router = Router()
+
+    @router.websocket("/ws")
+    async def handler(ws):
+        raise WebSocketException(4001, "nope")
+
+    ws = FakeWebSocket("/ws", headers={"cookie": "a=1"})
+    run_ws(router, ws)
+    assert ws.events == ["accept", "close:4001:nope"]
+    assert ws.cookies == {"a": "1"} and ws.query == {}

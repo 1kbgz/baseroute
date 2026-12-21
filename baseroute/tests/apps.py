@@ -1,10 +1,30 @@
 """One router, served by every supported backend. Run as `python apps.py <backend> <port>`."""
 
+import asyncio
 import sys
+from pathlib import Path
 
-from baseroute import HTMLResponse, HTTPException, Request, Router, WebSocket
+from baseroute import (
+    EventSourceResponse,
+    FileResponse,
+    FormData,
+    HTMLResponse,
+    HTTPException,
+    NotFound,
+    RedirectResponse,
+    Request,
+    Response,
+    Router,
+    ServerSentEvent,
+    StreamingResponse,
+    Unauthorized,
+    UploadFile,
+    WebSocket,
+    WebSocketException,
+)
 
 BACKENDS = ("fastapi", "starlette", "flask", "tornado", "robyn", "falcon", "falcon-asgi")
+HERE = Path(__file__)
 
 
 def build_router() -> Router:
@@ -22,30 +42,75 @@ def build_router() -> Router:
 
     @api.delete("/items/{item_id:int}")
     def delete_item(item_id: int):
-        return None
+        if item_id == 0:
+            raise NotFound()
 
     @api.post("/items")
-    def create_item(request: Request):
-        return request.json(), 201, {"location": "/api/items/1"}
+    def create_item(item: dict):
+        return item, 201, {"location": "/api/items/1"}
 
     @api.get("/files/{rest:path}")
     def files(rest: str):
         return rest
 
     @api.route("/echo", methods=["PUT", "PATCH"])
-    def echo(request: Request):
-        return {"method": request.method, "body": request.text, "header": request.headers.get("X-Test")}
+    async def echo(request: Request):
+        return {"method": request.method, "body": await request.text(), "header": request.headers.get("X-Test")}
 
     @api.get("/teapot")
     async def teapot():
         raise HTTPException(418, {"error": "teapot"})
+
+    @api.get("/whoami")
+    def whoami(request: Request):
+        url = request.url
+        return {"path": request.path, "query": url.query, "host": url.hostname, "client": request.client.host if request.client else None}
+
+    @api.get("/cookies")
+    def cookies(request: Request):
+        response = Response(request.cookies.get("session", "none"))
+        response.set_cookie("session", "abc", httponly=True)
+        response.set_cookie("theme", "dark")
+        return response
+
+    @api.get("/old")
+    def old():
+        return RedirectResponse("/api/items/1")
+
+    @api.get("/stream")
+    def stream():
+        async def chunks():
+            for i in range(3):
+                await asyncio.sleep(0)
+                yield f"chunk{i};"
+
+        return StreamingResponse(chunks(), media_type="text/plain")
+
+    @api.get("/events")
+    def events():
+        return EventSourceResponse([ServerSentEvent("hello", event="greeting", id="1"), {"n": 2}])
+
+    @api.get("/download")
+    def download():
+        return FileResponse(HERE, filename="apps.py")
+
+    @api.post("/upload")
+    async def upload(form: FormData):
+        out = {}
+        for key, value in form.multi_items():
+            out[key] = [value.filename, value.content_type, len(await value.read())] if isinstance(value, UploadFile) else value
+        return out
+
+    @api.post("/count")
+    async def count(request: Request):
+        return {"bytes": sum([len(chunk) async for chunk in request.stream()])}
 
     admin = Router()
 
     @admin.middleware
     async def auth(request, call_next):
         if request.headers.get("authorization") != "secret":
-            raise HTTPException(401)
+            raise Unauthorized()
         return await call_next(request)
 
     @admin.get("/")
@@ -70,6 +135,10 @@ def build_router() -> Router:
     async def ws_json(ws: WebSocket, name: str = "anon"):
         data = await ws.receive_json()
         await ws.send_json({"name": name, "data": data})
+
+    @router.websocket("/ws/reject")
+    async def ws_reject(ws: WebSocket):
+        raise WebSocketException(4001, "go away")
 
     return router
 
@@ -122,11 +191,17 @@ def serve(backend: str, port: int) -> None:
 
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
     elif backend in ("flask", "falcon"):
+        import socket
+
         from werkzeug.serving import run_simple
 
+        # http.server looks up the fully qualified host name on bind, which can hang for a long time on macOS runners
+        def getfqdn(name: str = "") -> str:
+            return name or "localhost"
+
+        setattr(socket, "getfqdn", getfqdn)  # noqa: B010
         run_simple("127.0.0.1", port, app, threaded=True)
     elif backend == "tornado":
-        import asyncio
 
         async def main():
             app.listen(port, "127.0.0.1")
