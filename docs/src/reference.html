@@ -744,6 +744,7 @@
 <section id="handlers">
 <h2>Handlers<a class="headerlink" href="#handlers" title="Link to this heading">¶</a></h2>
 <p>A handler is a sync or async function. On Flask and <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code>, which are WSGI, a sync handler runs on the server’s request thread. On every other framework it runs in a worker thread (<code class="docutils literal notranslate"><span class="pre">asyncio.to_thread</span></code>), so it does not block the event loop.</p>
+<p>On Flask and <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code>, each server thread keeps one event loop and runs every request it handles on that loop, in a fresh copy of the thread’s context. Tasks a request leaves running are cancelled once its response is complete.</p>
 <p>Each parameter is filled from the first source that applies:</p>
 <table class="docutils align-default">
 <thead>
