@@ -1,0 +1,17 @@
+[package]
+name = "baseroute"
+version = "0.1.0"
+authors = ["the baseroute authors <dev@1kbgz.com>"]
+edition = "2021"
+license = "Apache-2.0"
+readme = "../README.md"
+repository = "https://github.com/1kbgz/baseroute"
+description = "Write request handlers, websocket handlers, and middleware once, then apply them to any Python web framework"
+
+[lib]
+name = "baseroute"
+path = "src/lib.rs"
+crate-type = ["rlib"]
+
+[dependencies]
+

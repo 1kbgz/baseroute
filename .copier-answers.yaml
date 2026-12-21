@@ -1,0 +1,17 @@
+# Changes here will be overwritten by Copier
+_commit: 8e42d61
+_src_path: https://github.com/python-project-templates/base.git
+add_benchmarks: false
+add_c_abi: false
+add_docs: true
+add_extension: rust
+add_pyodide: false
+add_wiki: false
+email: dev@1kbgz.com
+github: 1kbgz
+project_description: Write request handlers, websocket handlers, and middleware once,
+    then apply them to any Python web framework
+project_name: baseroute
+python_version_primary: '3.11'
+team: the baseroute authors
+use_abi3: true
