@@ -264,7 +264,9 @@ Prefixes from `Router(prefix=...)` and `include(..., prefix=...)` are joined wit
 
 ## Handlers
 
-A handler is a sync or async function. Each parameter is filled from the first source that applies:
+A handler is a sync or async function. On Flask and `falcon.App`, which are WSGI, a sync handler runs on the server's request thread. On every other framework it runs in a worker thread (`asyncio.to_thread`), so it does not block the event loop.
+
+Each parameter is filled from the first source that applies:
 
 | Parameter                                                                      | Value                                                                    |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
