@@ -129,8 +129,12 @@ class StreamingResponse(Response):
         return self.content if isinstance(self.content, AsyncIterable) else iterate_sync(self.content)
 
     async def body_iterator(self) -> AsyncGenerator[bytes, None]:
-        async for chunk in self._items():
-            yield chunk.encode() if isinstance(chunk, str) else bytes(chunk)
+        items = self._items()
+        try:
+            async for chunk in items:
+                yield chunk.encode() if isinstance(chunk, str) else bytes(chunk)
+        finally:
+            await _aclose(items)
 
 
 class FileResponse(StreamingResponse):
@@ -196,8 +200,18 @@ class EventSourceResponse(StreamingResponse):
         self.headers["x-accel-buffering"] = "no"
 
     async def body_iterator(self) -> AsyncGenerator[bytes, None]:
-        async for item in self._items():
-            yield _event(item)
+        items = self._items()
+        try:
+            async for item in items:
+                yield _event(item)
+        finally:
+            await _aclose(items)
+
+
+async def _aclose(items: AsyncIterable[Any]) -> None:
+    # `async for` does not close what it iterates, so a stream stopped early closes the handler's generator here
+    if isinstance(items, AsyncGenerator):
+        await items.aclose()
 
 
 def _event(item: Any) -> bytes:

@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 
 from tornado.web import Application, RequestHandler, stream_request_body
 from tornado.websocket import WebSocketClosedError, WebSocketHandler
@@ -84,9 +85,10 @@ class _Handler(RequestHandler):
         for k, v in response.headers.multi_items():
             self.add_header(k, v)
         if isinstance(response, StreamingResponse):
-            async for chunk in response.body_iterator():
-                self.write(chunk)
-                await self.flush()
+            async with aclosing(response.body_iterator()) as chunks:
+                async for chunk in chunks:
+                    self.write(chunk)
+                    await self.flush()
             self.finish()
         else:
             self.finish(response.body or None)

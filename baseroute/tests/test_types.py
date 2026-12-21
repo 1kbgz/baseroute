@@ -270,3 +270,23 @@ def test_enums():
     router = Router()
     router.route("/a", methods=[Method.GET, "post"])(lambda: "ok")
     assert router.compile()[0][0].methods == ("GET", "POST")
+
+
+def test_async_stream_closed_with_body_iterator():
+    closed = []
+
+    async def chunks():
+        try:
+            yield "a"
+            yield "b"
+        finally:
+            closed.append(True)
+
+    async def stop_early(response):
+        body = response.body_iterator()
+        assert await anext(body)
+        await body.aclose()
+
+    asyncio.run(stop_early(StreamingResponse(chunks())))
+    asyncio.run(stop_early(EventSourceResponse(chunks())))
+    assert closed == [True, True]

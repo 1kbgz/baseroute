@@ -2,9 +2,8 @@
 
 import asyncio
 import contextvars
-import inspect
 import threading
-from collections.abc import AsyncIterator, Coroutine, Generator
+from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator
 from typing import IO, Any, TypeVar
 
 from .._threads import sync_inline
@@ -58,26 +57,20 @@ def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Gen
     if not isinstance(response, StreamingResponse):
         _cancel_leftovers(runner)
         return response, None
-    return response, _drain(runner, context, response)
+    return response, _drain(runner, context, response.body_iterator())
 
 
-def _drain(runner: asyncio.Runner, context: contextvars.Context, response: StreamingResponse) -> Generator[bytes, None, None]:
-    chunks = response.body_iterator()
+def _drain(runner: asyncio.Runner, context: contextvars.Context, chunks: AsyncGenerator[bytes, None]) -> Generator[bytes, None, None]:
 
     async def step() -> bytes | None:
         return await anext(chunks, None)
-
-    async def close() -> None:
-        await chunks.aclose()
-        if inspect.isasyncgen(response.content):
-            await response.content.aclose()
 
     try:
         while (chunk := runner.run(step(), context=context)) is not None:
             yield chunk
     except GeneratorExit:
         # the server stopped early (usually the client left): let the handler's generator clean up now
-        runner.run(close(), context=context)
+        runner.run(chunks.aclose(), context=context)
         raise
     finally:
         _cancel_leftovers(runner)
