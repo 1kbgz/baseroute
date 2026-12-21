@@ -56,7 +56,7 @@ An unreachable authorization server gives 503 rather than 401. The token may wel
 
 The core of baseroute is async: endpoints, middleware, and body access are coroutines. Each kind of framework runs that core differently.
 
-ASGI frameworks (FastAPI, Starlette, Quart, Falcon ASGI), Tornado, and Robyn already run an event loop, and baseroute awaits endpoints on it directly. A sync handler is called on that loop, so a slow sync handler blocks other requests just as a blocking call in an async handler would. Starlette users may expect sync handlers to run in a thread pool; baseroute does not do that, because Flask and Falcon WSGI users would pay for a thread hop they do not need.
+ASGI frameworks (FastAPI, Starlette, Quart, Falcon ASGI), Tornado, Robyn, and aiohttp already run an event loop, and baseroute awaits endpoints on it directly. A sync handler is called on that loop, so a slow sync handler blocks other requests just as a blocking call in an async handler would. Starlette users may expect sync handlers to run in a thread pool; baseroute does not do that, because Flask and Falcon WSGI users would pay for a thread hop they do not need.
 
 WSGI frameworks (Flask, Falcon WSGI) call handlers in a worker thread with no loop. There, each request runs in its own short-lived event loop. For streaming responses the loop stays open while the server pulls chunks, so async generators work on WSGI servers too. Flask websockets run the handler's loop on the connection's thread, and `flask-sock`'s blocking calls are made directly inside it; that is safe because nothing else shares that loop.
 

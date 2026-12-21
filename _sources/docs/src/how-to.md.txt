@@ -691,8 +691,9 @@ Call `router.apply(app)` after creating the app. It returns the app, and the fra
 | Robyn         | `app = router.apply(Robyn(__file__))`           | `baseroute[robyn]`                     |
 | Falcon (WSGI) | `app = router.apply(falcon.App())`              | `baseroute[falcon]`                    |
 | Falcon (ASGI) | `app = router.apply(falcon.asgi.App())`         | `baseroute[falcon]`                    |
+| aiohttp       | `app = router.apply(web.Application())`         | `baseroute[aiohttp]`                   |
 
-Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, and Falcon ASGI; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by `flask-sock`, such as the development server or gunicorn); `app.listen(port)` for Tornado; `app.start()` for Robyn. `falcon.App` has no websocket support, so applying a router with websocket routes to it raises `ValueError`.
+Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, and Falcon ASGI; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by `flask-sock`, such as the development server or gunicorn); `app.listen(port)` for Tornado; `app.start()` for Robyn; `web.run_app(app)` or an `AppRunner` for aiohttp. aiohttp freezes the router when the app starts, so apply the router before starting it. `falcon.App` has no websocket support, so applying a router with websocket routes to it raises `ValueError`.
 
 ### How to serve the same routes from two apps
 

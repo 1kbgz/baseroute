@@ -255,12 +255,12 @@ Prefixes from `Router(prefix=...)` and `include(..., prefix=...)` are joined wit
 
 `PathPattern(template: str)`, implemented in Rust.
 
-| Member            | Description                                                                                                    |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| `template`        | The template string.                                                                                           |
-| `params`          | List of `(name, converter)` tuples in path order.                                                              |
-| `render(dialect)` | The template in a framework's syntax. Dialects: `starlette`, `fastapi`, `falcon`, `flask`, `tornado`, `robyn`. |
-| `convert(raw)`    | Convert a mapping of raw parameter strings to typed values. Returns `None` if any value is missing or invalid. |
+| Member            | Description                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `template`        | The template string.                                                                                                      |
+| `params`          | List of `(name, converter)` tuples in path order.                                                                         |
+| `render(dialect)` | The template in a framework's syntax. Dialects: `starlette`, `fastapi`, `falcon`, `flask`, `tornado`, `robyn`, `aiohttp`. |
+| `convert(raw)`    | Convert a mapping of raw parameter strings to typed values. Returns `None` if any value is missing or invalid.            |
 
 ## Handlers
 
@@ -470,9 +470,12 @@ The document contains:
 | `robyn.Robyn`                                         | yes  | without path parameters, close codes, or headers | buffered by Robyn   | no          |
 | `falcon.App`                                          | yes  | no                                               | streamed            | yes         |
 | `falcon.asgi.App`                                     | yes  | yes                                              | streamed            | yes         |
+| `aiohttp.web.Application`                             | yes  | yes                                              | streamed            | yes         |
 
 Robyn parses multipart bodies itself: `FormData` keys uploaded files by filename instead of field name, with content type `application/octet-stream`.
 
 Quart cancels a websocket handler when the client disconnects, so `receive` does not raise `WebSocketDisconnect` and code after `async for message in ws` does not run. Cleanup in a `finally` block still runs.
+
+aiohttp freezes an app's router when the app starts, so `apply` must be called before `web.run_app(app)` or `AppRunner.setup()`; applying to a started app raises `RuntimeError`. aiohttp adds `content-type: application/octet-stream` to responses that have a body but no content type.
 
 Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered, except on Robyn. The framework rejects methods not registered on a path, usually with 405.
