@@ -1,4 +1,3 @@
-import asyncio
 import contextlib
 import itertools
 from socket import SHUT_WR
@@ -9,7 +8,7 @@ from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
-from ._sync import read_chunks, run_response
+from ._sync import read_chunks, run, run_response
 
 _ids = itertools.count()
 
@@ -22,7 +21,7 @@ def _client(native) -> tuple[str, int | None] | None:
 
 
 class FlaskWebSocket(WebSocket):
-    """Wraps a flask-sock connection. Its calls block, which is fine: each connection runs its own event loop in its own thread."""
+    """Wraps a flask-sock connection. Its calls block, which is fine: the connection has its thread, and that thread's event loop, to itself."""
 
     async def _accept(self) -> None:
         pass
@@ -72,7 +71,7 @@ def _websocket(route: CompiledWebSocket):
     def view(native, **path_params):
         request = flask.request
         ws = FlaskWebSocket(request.url, path_params=path_params, headers=request.headers.items(), client=_client(request), native=native)
-        asyncio.run(route.dispatch(ws))
+        run(route.dispatch(ws))
 
     return view
 

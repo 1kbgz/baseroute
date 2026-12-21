@@ -2,11 +2,29 @@
 
 import asyncio
 import contextvars
-from collections.abc import AsyncIterator, Coroutine, Iterator
-from typing import IO, Any
+import threading
+from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator
+from typing import IO, Any, TypeVar
 
 from .._threads import sync_inline
 from ..responses import Response, StreamingResponse
+
+T = TypeVar("T")
+
+
+class _ThreadRunner(asyncio.Runner):  # ty: ignore[subclass-of-final-class]
+    def __del__(self) -> None:
+        # runs on the owning thread as it exits, when its thread-local state is dropped
+        self.close()
+
+
+class _Local(threading.local):
+    def __init__(self) -> None:
+        self.runner = _ThreadRunner()
+
+
+# one event loop per server thread, reused for every request that thread handles
+_local = _Local()
 
 
 async def read_chunks(stream: IO[bytes], size: int = 64 * 1024) -> AsyncIterator[bytes]:
@@ -14,31 +32,57 @@ async def read_chunks(stream: IO[bytes], size: int = 64 * 1024) -> AsyncIterator
         yield chunk
 
 
-def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Iterator[bytes] | None]:
+def run(coro: Coroutine[Any, Any, T]) -> T:
+    """Run `coro` on this thread's event loop in a copy of the current context, like `asyncio.run` without a new loop."""
+    runner = _local.runner
+    try:
+        return runner.run(coro)
+    finally:
+        _cancel_leftovers(runner)
+
+
+def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Generator[bytes, None, None] | None]:
     """Run `dispatch` and, for a streaming response, return a sync iterator over its body.
 
-    The event loop stays open until that iterator is exhausted or closed, so async generators keep working.
+    The body runs on the same loop and context as `dispatch`, so async generators keep working.
     """
-    runner = asyncio.Runner()
+    runner = _local.runner
     context = contextvars.copy_context()
     context.run(sync_inline.set, True)
     try:
         response = runner.run(dispatch, context=context)
     except BaseException:
-        runner.close()
+        _cancel_leftovers(runner)
         raise
     if not isinstance(response, StreamingResponse):
-        runner.close()
+        _cancel_leftovers(runner)
         return response, None
     return response, _drain(runner, context, response.body_iterator())
 
 
-def _drain(runner: asyncio.Runner, context: contextvars.Context, chunks: AsyncIterator[bytes]) -> Iterator[bytes]:
+def _drain(runner: asyncio.Runner, context: contextvars.Context, chunks: AsyncGenerator[bytes, None]) -> Generator[bytes, None, None]:
+
     async def step() -> bytes | None:
         return await anext(chunks, None)
 
     try:
         while (chunk := runner.run(step(), context=context)) is not None:
             yield chunk
+    except GeneratorExit:
+        # the server stopped early (usually the client left): let the handler's generator clean up now
+        runner.run(chunks.aclose(), context=context)
+        raise
     finally:
-        runner.close()
+        _cancel_leftovers(runner)
+
+
+def _cancel_leftovers(runner: asyncio.Runner) -> None:
+    """Cancel tasks the request left running, as closing a per-request loop would."""
+    if tasks := asyncio.all_tasks(runner.get_loop()):
+        runner.run(_cancel(tasks))
+
+
+async def _cancel(tasks: set[asyncio.Task]) -> None:
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
