@@ -6,7 +6,21 @@ from urllib.parse import urlencode
 
 import pytest
 
-from baseroute import Headers, HTTPException, PathPattern, Request, Response, Router, WebSocket, WebSocketDisconnect, WebSocketException, apply
+from baseroute import (
+    APIKey,
+    Headers,
+    HTTPException,
+    Identity,
+    PathPattern,
+    Request,
+    Response,
+    Router,
+    StreamingResponse,
+    WebSocket,
+    WebSocketDisconnect,
+    WebSocketException,
+    apply,
+)
 from baseroute.backends import backend_for
 from baseroute.backends._sync import run_response
 from baseroute.responses import to_response
@@ -180,6 +194,31 @@ def test_sync_handlers_run_in_a_thread_except_on_wsgi():
     assert json.loads(asyncio.run(route.dispatch(Request("GET", "/"))).body) != threading.get_ident()
     response, _ = run_response(route.dispatch(Request("GET", "/")))
     assert json.loads(response.body) == threading.get_ident()
+
+
+def test_sync_verify_and_stream_iterator_run_in_a_thread_except_on_wsgi():
+    router = Router(middleware=[APIKey(verify=lambda key: str(threading.get_ident()))])
+
+    @router.get("/")
+    async def idents(identity: Identity):
+        def chunks():
+            yield f"{identity.subject} {threading.get_ident()}"
+
+        return StreamingResponse(chunks())
+
+    (route,), _ = router.compile()
+    headers = {"x-api-key": "k"}
+
+    async def threaded():
+        response = await route.dispatch(Request("GET", "/", headers=headers))
+        assert isinstance(response, StreamingResponse)
+        return b"".join([chunk async for chunk in response.body_iterator()])
+
+    here = str(threading.get_ident())
+    assert here not in asyncio.run(threaded()).decode().split()
+    _, chunks = run_response(route.dispatch(Request("GET", "/", headers=headers)))
+    assert chunks is not None
+    assert b"".join(chunks).decode().split() == [here, here]
 
 
 def test_unknown_app_type():

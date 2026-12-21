@@ -5,8 +5,8 @@ import contextvars
 from collections.abc import AsyncIterator, Coroutine, Iterator
 from typing import IO, Any
 
+from .._threads import sync_inline
 from ..responses import Response, StreamingResponse
-from ..router import sync_inline
 
 
 async def read_chunks(stream: IO[bytes], size: int = 64 * 1024) -> AsyncIterator[bytes]:
@@ -30,15 +30,15 @@ def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Ite
     if not isinstance(response, StreamingResponse):
         runner.close()
         return response, None
-    return response, _drain(runner, response.body_iterator())
+    return response, _drain(runner, context, response.body_iterator())
 
 
-def _drain(runner: asyncio.Runner, chunks: AsyncIterator[bytes]) -> Iterator[bytes]:
+def _drain(runner: asyncio.Runner, context: contextvars.Context, chunks: AsyncIterator[bytes]) -> Iterator[bytes]:
     async def step() -> bytes | None:
         return await anext(chunks, None)
 
     try:
-        while (chunk := runner.run(step())) is not None:
+        while (chunk := runner.run(step(), context=context)) is not None:
             yield chunk
     finally:
         runner.close()

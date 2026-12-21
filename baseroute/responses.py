@@ -9,6 +9,7 @@ from http.cookies import SimpleCookie
 from typing import Any, ClassVar, Literal
 from urllib.parse import quote
 
+from ._threads import iterate_sync
 from .datastructures import Headers
 
 __all__ = (
@@ -121,13 +122,13 @@ class StreamingResponse(Response):
         super().__init__(b"", status, headers, media_type)
         self.content = content
 
+    def _items(self) -> AsyncIterable[Any]:
+        # a sync iterable is stepped in a worker thread, so a blocking iterator does not stall the event loop
+        return self.content if isinstance(self.content, AsyncIterable) else iterate_sync(self.content)
+
     async def body_iterator(self) -> AsyncGenerator[bytes, None]:
-        if isinstance(self.content, AsyncIterable):
-            async for chunk in self.content:
-                yield chunk.encode() if isinstance(chunk, str) else bytes(chunk)
-        else:
-            for chunk in self.content:
-                yield chunk.encode() if isinstance(chunk, str) else bytes(chunk)
+        async for chunk in self._items():
+            yield chunk.encode() if isinstance(chunk, str) else bytes(chunk)
 
 
 class FileResponse(StreamingResponse):
@@ -193,12 +194,8 @@ class EventSourceResponse(StreamingResponse):
         self.headers["x-accel-buffering"] = "no"
 
     async def body_iterator(self) -> AsyncGenerator[bytes, None]:
-        if isinstance(self.content, AsyncIterable):
-            async for item in self.content:
-                yield _event(item)
-        else:
-            for item in self.content:
-                yield _event(item)
+        async for item in self._items():
+            yield _event(item)
 
 
 def _event(item: Any) -> bytes:
