@@ -282,7 +282,7 @@ Each parameter is filled from the first source that applies:
 
 `X | None` is treated as `X` when choosing the source. A parameter without a value uses its default.
 
-Validation uses msgspec for types involving a `Struct` and pydantic for everything else. Without pydantic, `str`, `int`, `float`, `bool`, enums, `dict`, `list`, and unannotated parameters still work; `bool` accepts `1/0`, `true/false`, `yes/no`, `on/off`. A path value already converted to the annotated type is not validated again.
+Validation uses msgspec for types involving a `Struct` and pydantic for everything else. A JSON body is validated from its raw bytes, so pydantic applies its JSON-mode rules, as `model_validate_json` does: a strict model accepts an ISO 8601 string for a `datetime` field, for example. Without pydantic, `str`, `int`, `float`, `bool`, enums, `dict`, `list`, and unannotated parameters still work; `bool` accepts `1/0`, `true/false`, `yes/no`, `on/off`. A path value already converted to the annotated type is not validated again.
 
 When parameters are missing or invalid, every error is collected and the response is `RequestValidationError`: status 422 with body `{"detail": [error, ...]}`. Each error has `type`, `loc`, `msg`, and `input`. `loc` starts with `"query"`, `"header"`, `"cookie"`, `"path"`, or `"file"` followed by the wire name, or with `"body"` followed by the path to the failing field.
 
@@ -325,10 +325,10 @@ Backends construct requests; handlers receive them.
 | `method`      | `str`                     | Upper-case method.                                                                                                              |
 | `url`         | `URL`                     | Full URL as received.                                                                                                           |
 | `path`        | `str`                     | `url.path`.                                                                                                                     |
-| `query`       | `QueryParams`             | Parsed from `url.query`.                                                                                                        |
+| `query`       | `QueryParams`             | Parsed from `url.query` on first access.                                                                                        |
 | `path_params` | `dict[str, Any]`          | Converted path parameters.                                                                                                      |
 | `headers`     | `Headers`                 | Request headers.                                                                                                                |
-| `cookies`     | `dict[str, str]`          | Parsed from every `Cookie` header.                                                                                              |
+| `cookies`     | `dict[str, str]`          | Parsed from every `Cookie` header on first access.                                                                              |
 | `client`      | `Address \| None`         | Peer address, when the framework reports it.                                                                                    |
 | `state`       | `dict[str, Any]`          | Per-request storage for middleware and handlers.                                                                                |
 | `identity`    | `Identity \| None`        | Set by authentication middleware; `None` by default.                                                                            |

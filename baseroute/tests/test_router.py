@@ -150,6 +150,16 @@ def test_parameter_injection():
     assert [e["loc"] for e in invalid_errors(invalid)] == [["query", "flag"]]
 
 
+def test_path_parameter_without_converter_is_validated():
+    router = Router()
+
+    @router.get("/items/{item_id}")
+    def handler(item_id: int):
+        return {"id": item_id}
+
+    assert call(router, "GET", "/items/{item_id}", {"item_id": "5"}).text == '{"id":5}'
+
+
 def test_missing_required_query_parameter():
     router = Router()
     router.get("/search")(lambda q: q)

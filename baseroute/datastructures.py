@@ -5,6 +5,8 @@ from urllib.parse import SplitResult, parse_qsl, urlsplit
 
 __all__ = ("URL", "Address", "FormData", "Headers", "QueryParams", "UploadFile", "parse_cookies")
 
+_MISSING = object()
+
 
 class Address(NamedTuple):
     """A peer address. `port` is None when the framework does not report it."""
@@ -57,9 +59,10 @@ class QueryParams(Mapping[str, Any]):
 
     def __init__(self, items: "Iterable[tuple[str, Any]] | Mapping[str, Any] | str" = ()):
         if isinstance(items, str):
-            items = parse_qsl(items, keep_blank_values=True)
-        pairs = items.items() if isinstance(items, Mapping) else items
-        self._items: list[tuple[str, Any]] = [(str(k), self._value(v)) for k, v in pairs]
+            self._items: list[tuple[str, Any]] = parse_qsl(items, keep_blank_values=True)
+        else:
+            pairs = items.items() if isinstance(items, Mapping) else items
+            self._items = [(str(k), self._value(v)) for k, v in pairs]
 
     def _value(self, value: Any) -> Any:
         return str(value)
@@ -68,11 +71,22 @@ class QueryParams(Mapping[str, Any]):
         return key
 
     def __getitem__(self, key: str) -> Any:
+        value = self.get(key, _MISSING)
+        if value is _MISSING:
+            raise KeyError(self._key(key))
+        return value
+
+    def get(self, key: object, default: Any = None) -> Any:
+        if not isinstance(key, str):
+            return default
         key = self._key(key)
         for k, v in self._items:
             if self._key(k) == key:
                 return v
-        raise KeyError(key)
+        return default
+
+    def __contains__(self, key: object) -> bool:
+        return self.get(key, _MISSING) is not _MISSING
 
     def __iter__(self) -> Iterator[str]:
         seen = set()

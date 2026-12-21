@@ -27,6 +27,8 @@ __all__ = (
 
 HeadersLike = Mapping[str, str] | Iterable[tuple[str, str]] | None
 
+_json = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False)
+
 
 class Response:
     """A complete response body with a status and headers."""
@@ -39,7 +41,7 @@ class Response:
         self.body = self.render(content)
         media_type = media_type or self.media_type
         if media_type is not None and "content-type" not in self.headers:
-            self.headers["content-type"] = media_type
+            self.headers.add("content-type", media_type)
 
     def render(self, content: Any) -> bytes:
         return content.encode() if isinstance(content, str) else bytes(content)
@@ -100,7 +102,7 @@ class JSONResponse(Response):
         super().__init__(content, status, headers)
 
     def render(self, content: Any) -> bytes:
-        return json.dumps(content, separators=(",", ":"), ensure_ascii=False).encode()
+        return _json.encode(content).encode()
 
 
 class RedirectResponse(Response):
@@ -206,6 +208,8 @@ def to_response(result: Any) -> Response:
     """Coerce a handler return value: Response, None (204), dict/list (JSON), str (text), bytes, or (body, status[, headers])."""
     if isinstance(result, Response):
         return result
+    if isinstance(result, (dict, list)):
+        return JSONResponse(result)
     if isinstance(result, tuple) and 2 <= len(result) <= 3:
         response = to_response(result[0])
         response.status = int(result[1])

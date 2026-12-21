@@ -8,11 +8,12 @@ import dataclasses
 import enum
 import importlib.util
 import inspect
+import json
 import types
 import typing
 from typing import Any
 
-__all__ = ("Adapter", "ValidationFailure", "adapter_for", "is_model", "jsonable")
+__all__ = ("Adapter", "ValidationFailure", "adapter_for", "is_model", "jsonable", "parse_json")
 
 _HAS_PYDANTIC = importlib.util.find_spec("pydantic") is not None
 _HAS_MSGSPEC = importlib.util.find_spec("msgspec") is not None
@@ -26,6 +27,15 @@ class ValidationFailure(Exception):
     def __init__(self, errors: list[dict[str, Any]]):
         self.errors = errors
         super().__init__(errors)
+
+
+def parse_json(body: bytes) -> Any:
+    try:
+        return json.loads(body)
+    except ValueError as e:
+        raise ValidationFailure(
+            [{"type": "json_invalid", "loc": [], "msg": f"JSON decode error: {e}", "input": body.decode(errors="replace")}]
+        ) from None
 
 
 def _is_struct(annotation: Any) -> bool:
@@ -86,6 +96,10 @@ class Adapter:
     def validate(self, value: Any) -> Any:
         raise NotImplementedError
 
+    def validate_json(self, body: bytes) -> Any:
+        """Validate a JSON document. Errors are those of `parse_json` then `validate`."""
+        return self.validate(parse_json(body))
+
     def dump(self, value: Any) -> Any:
         raise NotImplementedError
 
@@ -108,6 +122,13 @@ class _PydanticAdapter(Adapter):
         except self.error as e:
             raise ValidationFailure([{k: err[k] for k in ("type", "loc", "msg", "input")} for err in e.errors(include_url=False)]) from None
 
+    def validate_json(self, body: bytes) -> Any:
+        try:
+            return self.adapter.validate_json(body)
+        except self.error:
+            # parse with the json module instead, so errors read the same as for other adapters
+            return super().validate_json(body)
+
     def dump(self, value: Any) -> Any:
         return self.adapter.dump_python(value, mode="json")
 
@@ -122,6 +143,13 @@ class _PydanticAdapter(Adapter):
 
 
 class _MsgspecAdapter(Adapter):
+    def __init__(self, annotation: Any):
+        import msgspec
+
+        super().__init__(annotation)
+        self.decoder = msgspec.json.Decoder(annotation, strict=False)
+        self.error = msgspec.DecodeError
+
     def validate(self, value: Any) -> Any:
         import msgspec
 
@@ -132,6 +160,13 @@ class _MsgspecAdapter(Adapter):
             path = message.rpartition(" - at `$")[2].rstrip("`") if " - at `$" in message else ""
             loc = [p.strip("[]") for p in path.replace("[", ".[").split(".") if p]
             raise ValidationFailure([{"type": "value_error", "loc": loc, "msg": message.split(" - at ")[0], "input": value}]) from None
+
+    def validate_json(self, body: bytes) -> Any:
+        try:
+            return self.decoder.decode(body)
+        except self.error:
+            # parse with the json module instead, so errors carry the parsed input
+            return super().validate_json(body)
 
     def dump(self, value: Any) -> Any:
         import msgspec

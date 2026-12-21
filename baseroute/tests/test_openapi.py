@@ -204,6 +204,79 @@ def test_dataclass_msgspec_and_typeddict_bodies():
     }
 
 
+@pytest.mark.parametrize(
+    ("path", "body", "error"),
+    [
+        (
+            "/pet",
+            b"{nope",
+            {
+                "type": "json_invalid",
+                "loc": ["body"],
+                "msg": "JSON decode error: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+                "input": "{nope",
+            },
+        ),
+        ("/pet", b'{"name": 1, "age": 1}', {"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string", "input": 1}),
+        ("/pet", b'{"age": 1}', {"type": "missing", "loc": ["body", "name"], "msg": "Field required", "input": {"age": 1}}),
+        ("/pet", b"", {"type": "missing", "loc": ["body"], "msg": "Field required", "input": None}),
+        (
+            "/pets",
+            b'[{"name": "a", "age": 1}, {"name": "b", "age": "x"}]',
+            {
+                "type": "int_parsing",
+                "loc": ["body", 1, "age"],
+                "msg": "Input should be a valid integer, unable to parse string as an integer",
+                "input": "x",
+            },
+        ),
+        (
+            "/event",
+            b"[1,]",
+            {"type": "json_invalid", "loc": ["body"], "msg": "JSON decode error: Expecting value: line 1 column 4 (char 3)", "input": "[1,]"},
+        ),
+        (
+            "/event",
+            b'{"kind": "k", "at": "x"}',
+            {"type": "value_error", "loc": ["body", "at"], "msg": "Expected `int`, got `str`", "input": {"kind": "k", "at": "x"}},
+        ),
+        ("/event", b'{"at": 1}', {"type": "value_error", "loc": ["body"], "msg": "Object missing required field `kind`", "input": {"at": 1}}),
+        (
+            "/events",
+            b'[{"kind": "k", "at": 1}, {"kind": 2, "at": 1}]',
+            {
+                "type": "value_error",
+                "loc": ["body", "1", "kind"],
+                "msg": "Expected `str`, got `int`",
+                "input": [{"kind": "k", "at": 1}, {"kind": 2, "at": 1}],
+            },
+        ),
+    ],
+)
+def test_body_validation_errors(path, body, error):
+    router = Router()
+
+    @router.post("/pet")
+    def pet(p: Pet):
+        return {}
+
+    @router.post("/pets")
+    def pets(p: list[Pet]):
+        return {}
+
+    @router.post("/event")
+    def event(e: Event):
+        return {}
+
+    @router.post("/events")
+    def events(e: list[Event]):
+        return {}
+
+    response = call(router, "POST", path, body=body)
+    assert response.status == 422
+    assert json.loads(response.body)["detail"] == [error]
+
+
 def test_body_marker_and_other_bodies():
     router = Router()
 
