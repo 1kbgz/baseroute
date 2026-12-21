@@ -5,6 +5,8 @@ from .connection import Connection, Identity
 from .datastructures import URL, Address, FormData, Headers, QueryParams, UploadFile
 from .exceptions import *
 from .middleware import CORS, Middleware
+from .openapi import OpenAPI
+from .params import Body, Cookie, Header, Path, Query
 from .requests import Request
 from .responses import (
     EventSourceResponse,
@@ -22,6 +24,6 @@ from .status import HTTPStatus, Method, WebSocketClose
 from .websocket import WebSocket
 
 
-def apply(router: Router, app):
+def apply(router: Router, app, *, openapi: OpenAPI | None = None):
     """Register every route in `router` on `app` and return the app."""
-    return router.apply(app)
+    return router.apply(app, openapi=openapi)

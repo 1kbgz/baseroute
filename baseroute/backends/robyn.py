@@ -86,10 +86,20 @@ def _websocket(route: CompiledWebSocket):
     return handler
 
 
+def merge_openapi(app: Robyn, routes: list[CompiledRoute]) -> bool:
+    """Add the routes to Robyn's own OpenAPI document, unless the app disabled it."""
+    if app.openapi is None:
+        return False
+    from ..openapi import build_paths, merge_schema
+
+    merge_schema(app.openapi.openapi_spec, build_paths(routes))
+    return True
+
+
 def apply(app: Robyn, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:
     for route in routes:
         for method in route.methods:
-            app.add_route(method, route.pattern.render("robyn"), _http(route))
+            app.add_route(method, route.pattern.render("robyn"), _http(route), include_in_schema=False)
     for socket in sockets:
         if socket.pattern.params:
             raise ValueError(f"Robyn websocket routes cannot have path parameters: {socket.pattern.template}")

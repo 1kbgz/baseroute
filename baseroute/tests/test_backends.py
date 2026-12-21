@@ -70,8 +70,10 @@ def test_path_and_query_params(server):
 def test_bad_params(server):
     _, _, client = server
     assert client.get("/api/items/abc").status_code == 404
-    assert client.get("/api/items/1", params={"limit": "many"}).status_code == 400
-    assert client.post("/api/items", content=b"{nope").status_code == 400
+    invalid = client.get("/api/items/1", params={"limit": "many"})
+    assert invalid.status_code == 422
+    assert [e["loc"] for e in invalid.json()["detail"]] == [["query", "limit"]]
+    assert client.post("/api/items", content=b"{nope").status_code == 422
     assert client.delete("/api/items/0").status_code == 404
 
 
@@ -255,3 +257,27 @@ def test_websocket_middleware(server):
         while True:
             received.append(ws.recv(timeout=5))
     assert "hello alice" not in received
+
+
+def test_typed_body_and_response(server):
+    _, _, client = server
+    created = client.post("/typed/widgets", json={"name": "a", "size": 2}, headers={"x-request-id": "r1"})
+    assert created.status_code == 201
+    assert created.json() == {"name": "a", "size": 2, "id": 1}
+    invalid = client.post("/typed/widgets", json={"name": "a", "size": 0})
+    assert invalid.status_code == 422
+    assert [e["loc"] for e in invalid.json()["detail"]] == [["body", "size"]]
+    assert client.get("/typed/widgets/7", params={"size": "5"}).json() == {"name": "w", "size": 5, "id": 7}
+
+
+def test_openapi_document(server):
+    _, _, client = server
+    document = client.get("/openapi.json").json()
+    assert document["paths"]["/typed/widgets/{widget_id}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/Widget"
+    }
+    assert {"NewWidget", "Widget"} <= set(document["components"]["schemas"])
+    assert "/openapi.json" not in document["paths"]
+    docs = client.get("/docs")
+    assert docs.status_code == 200
+    assert "swagger" in docs.text.lower()

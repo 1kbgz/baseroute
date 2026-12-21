@@ -30,6 +30,14 @@ class Middleware:
     async def websocket(self, ws: WebSocket, call_next: CallNextWebSocket) -> None:
         await call_next(ws)
 
+    def openapi_security(self) -> tuple[dict[str, Any], list[dict[str, list[str]]]]:
+        """OpenAPI security schemes this middleware enforces, and the alternative requirements that satisfy it.
+
+        Returns `(schemes, alternatives)`: `schemes` maps names to security scheme objects, and each alternative maps
+        scheme names to required scopes. The default, `({}, [])`, means the middleware does not authenticate.
+        """
+        return {}, []
+
 
 class _HTTPFunction(Middleware):
     def __init__(self, fn: Callable[[Request, CallNext], Awaitable[Any]]):

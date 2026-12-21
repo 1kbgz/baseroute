@@ -61,6 +61,24 @@ def _websocket(route: CompiledWebSocket):
     return endpoint
 
 
+def merge_openapi(app, routes: list[CompiledRoute]) -> bool:
+    """Add the routes to FastAPI's own OpenAPI document. Plain Starlette has none."""
+    if not any(cls.__module__.startswith("fastapi") for cls in type(app).__mro__):
+        return False
+    from ..openapi import build_paths, merge_schema
+
+    original = app.openapi
+
+    def openapi() -> dict:
+        if not app.openapi_schema:
+            merge_schema(original(), build_paths(routes))
+        return app.openapi_schema
+
+    app.openapi = openapi
+    app.openapi_schema = None
+    return True
+
+
 def apply(app, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:
     for route in routes:
         app.router.routes.append(Route(route.pattern.render("starlette"), _http(route), methods=list(route.methods), include_in_schema=False))

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import uuid
 from urllib.parse import urlencode
 
@@ -14,6 +15,10 @@ def call(router: Router, method: str, path: str, path_params=None, query=(), **k
     (route,) = [r for r in routes if r.pattern.template == path]
     url = path + (f"?{urlencode(query)}" if query else "")
     return asyncio.run(route.dispatch(Request(method, url, path_params=path_params or {}, **kwargs)))
+
+
+def invalid_errors(response: Response) -> list:
+    return json.loads(response.body)["detail"]
 
 
 def test_path_pattern():
@@ -122,13 +127,17 @@ def test_parameter_injection():
 
     response = call(router, "GET", "/items/{item_id:int}", {"item_id": "5"}, query=[("flag", "yes"), ("ratio", "0.5")])
     assert response.text == '{"id":5,"method":"GET","flag":true,"ratio":0.5,"name":"x"}'
-    assert call(router, "GET", "/items/{item_id:int}", {"item_id": "5"}, query={"flag": "maybe"}).status == 400
+    invalid = call(router, "GET", "/items/{item_id:int}", {"item_id": "5"}, query={"flag": "maybe"})
+    assert invalid.status == 422
+    assert [e["loc"] for e in invalid_errors(invalid)] == [["query", "flag"]]
 
 
 def test_missing_required_query_parameter():
     router = Router()
     router.get("/search")(lambda q: q)
-    assert call(router, "GET", "/search").status == 400
+    missing = call(router, "GET", "/search")
+    assert missing.status == 422
+    assert invalid_errors(missing) == [{"type": "missing", "loc": ["query", "q"], "msg": "Field required", "input": None}]
     assert call(router, "GET", "/search", query={"q": "hi"}).text == "hi"
 
 
@@ -212,7 +221,7 @@ def test_websocket_lifecycle():
 
     missing_query = FakeWebSocket("/ws/1", path_params={"room": "1"})
     run_ws(router, missing_query)
-    assert missing_query.events == ["close:1008:missing query parameter 'user'"]
+    assert missing_query.events == ["close:1008:query.user: Field required"]
 
 
 def test_websocket_closed_after_handler_returns():

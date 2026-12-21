@@ -1,4 +1,5 @@
 import asyncio
+import json
 from datetime import UTC, datetime
 
 import pytest
@@ -150,11 +151,11 @@ def test_body_injection():
 
     assert post("/raw", b"12345").text == '{"len":5}'
     assert post("/json", b'{"a": 1}').text == '{"a":1}'
-    assert post("/json", b"{").status == 400
+    assert post("/json", b"{").status == 422
     body = multipart("b", [("file", "x.txt", "text/plain", b"x")])
     assert post("/form", body, "multipart/form-data; boundary=b").text == '{"fields":["file"],"file":"x.txt","note":"none"}'
     missing = post("/form", multipart("b", [("other", None, None, b"1")]), "multipart/form-data; boundary=b")
-    assert missing.status == 400 and missing.text == "missing file 'file'"
+    assert missing.status == 422 and json.loads(missing.body)["detail"][0]["loc"] == ["file", "file"]
 
 
 def test_response_types():
