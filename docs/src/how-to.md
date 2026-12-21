@@ -281,11 +281,110 @@ def expensive():
 
 For a status without a named class, raise `HTTPException(status, detail)`. Middleware outside the raising point still sees the error response, so headers added by middleware are still sent.
 
-## Middleware
+## Authentication
 
-### How to require authentication for a group of routes
+### How to require an API key
 
-Subclass `Middleware` so one class checks both HTTP requests and websockets. Set `identity` on the connection, then put the routes on their own router with the middleware:
+Add `APIKey` to the router that holds the protected routes. Map each key to the subject it identifies:
+
+```python
+from baseroute import APIKey, Identity
+
+service = Router(prefix="/service", middleware=[APIKey({"k3y-for-billing": "billing", "k3y-for-search": "search"})])
+
+
+@service.get("/whoami")
+def service_whoami(identity: Identity):
+    return {"caller": identity.subject}
+
+
+router.include(service)
+```
+
+Clients send the key as `Authorization: ApiKey <key>`, in the `x-api-key` header, or in the `api_key` query parameter. Requests without a valid key get 401. To change where the key is read, pass `header=`, `query=`, `cookie=`, or `authorization=` with the new name, or `None` to stop reading from that place.
+
+To look keys up somewhere else, such as a database, pass `verify` instead of a key list. It receives the key and returns the subject, an `Identity`, or `None` for an unknown key, and it may be async:
+
+```python
+async def lookup_key(key: str) -> Identity | None:
+    record = await keys_table.find(key)  # your own storage
+    return Identity(record.owner, frozenset(record.scopes)) if record else None
+
+
+partners = Router(prefix="/partners", middleware=[APIKey(verify=lookup_key)])
+```
+
+### How to accept OAuth 2.0 access tokens
+
+Install the `oauth` extra (`pip install "baseroute[oauth]"`), then add `OAuthBearer` with your authorization server's issuer URL and the audience your API expects:
+
+```python
+from baseroute import OAuthBearer
+
+oauth = OAuthBearer(issuer="https://login.example.com", audience="https://api.example.com")
+api = Router(prefix="/v1", middleware=[oauth])
+
+
+@api.get("/profile")
+def profile(identity: Identity):
+    return {"user": identity.subject, "email": identity.claims.get("email")}
+```
+
+Clients send `Authorization: Bearer <token>`. The middleware reads the issuer's OpenID Connect discovery document to find its signing keys, then checks each token's signature, expiry, issuer, and audience. A missing token gets 401 with `WWW-Authenticate: Bearer`, and a token that fails a check gets 401 with `error="invalid_token"`.
+
+If your server does not publish discovery metadata, pass `jwks_url=` instead. For tokens signed with a shared secret, pass `key=` and `algorithms=["HS256"]`.
+
+### How to check opaque tokens with token introspection
+
+If your authorization server issues tokens that are not JWTs, give `OAuthBearer` its introspection endpoint and the credentials your API uses to call it:
+
+```python
+oauth = OAuthBearer(
+    introspection_url="https://login.example.com/oauth2/introspect",
+    client_id="inventory-api",
+    client_secret="from-your-secret-store",
+    audience="https://api.example.com",
+)
+```
+
+Each new token is sent to the endpoint once. The answer is cached until the token expires, or for `cache_seconds` (300 by default) if that is sooner.
+
+### How to require scopes on a route
+
+Add `oauth.requires(...)` as route middleware, after `OAuthBearer` has run on the router:
+
+```python
+oauth = OAuthBearer(issuer="https://login.example.com", audience="https://api.example.com")
+orders = Router(prefix="/orders", middleware=[oauth])
+
+
+@orders.get("/")
+def list_orders():
+    return []
+
+
+@orders.delete("/{order_id:int}", middleware=[oauth.requires("orders:write")])
+def cancel_order(order_id: int):
+    return None
+```
+
+A token without every listed scope gets 403 with `error="insufficient_scope"`, and the API docs list the scope on that route. With API keys or your own middleware, use `requires_scopes("orders:write")` instead; it checks `identity.scopes` whatever set them.
+
+### How to authenticate websockets with a token
+
+Browsers cannot set headers when opening a websocket, so both middleware also read a query parameter on websockets: `?access_token=<token>` for `OAuthBearer` and `?api_key=<key>` for `APIKey`. Put the websocket route behind the same middleware as your HTTP routes:
+
+```python
+@api.websocket("/notifications")
+async def notifications(ws, identity: Identity):
+    await ws.send_json({"hello": identity.subject})
+```
+
+A connection that fails the check is closed with code 1008 before it is accepted. Query strings are often written to access logs, so prefer short-lived tokens here.
+
+### How to write your own authentication middleware
+
+When neither API keys nor OAuth fits, subclass `Middleware` so one class checks both HTTP requests and websockets. Set `identity` on the connection, then put the routes on their own router with the middleware:
 
 ```python
 from baseroute import Identity, Middleware, Unauthorized
@@ -319,6 +418,8 @@ router.include(admin, prefix="/admin")
 ```
 
 A handler parameter annotated `Identity` receives `conn.identity`, and the request gets 401 if no middleware set one. Annotate it `Identity | None = None` to allow anonymous requests. A websocket middleware runs before the connection is accepted, so raising there rejects the handshake.
+
+## Middleware
 
 ### How to add middleware to a single route
 
@@ -470,7 +571,7 @@ To describe a parameter, pass `description`, `examples`, or `deprecated` to its 
 
 ### How to show authentication in the API docs
 
-Override `openapi_security` in your authentication middleware. Return the security schemes and the requirements that satisfy the middleware:
+`APIKey` and `OAuthBearer` add themselves to the API docs. For your own authentication middleware, override `openapi_security`. Return the security schemes and the requirements that satisfy the middleware:
 
 ```python
 from baseroute import Middleware, Unauthorized

@@ -1,6 +1,6 @@
 # About baseroute
 
-This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, and where the frameworks still differ.
+This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, how authentication works on every event loop model, and where the frameworks still differ.
 
 ## Routers describe, apps execute
 
@@ -41,6 +41,14 @@ Validation is delegated to pydantic or msgspec instead of being written again. P
 Path parameters are the one place where a bad value gives 404 instead of 422. A path like `/items/{id:int}` is a statement about which URLs exist: `/items/abc` is not an item with an invalid id but a URL that matches nothing. Query parameters, headers, and bodies are inputs to a URL that does exist, so their errors are 422.
 
 FastAPI and Robyn already publish an OpenAPI document and serve docs pages for it. Serving a second document from baseroute would split the API across two pages, so on those frameworks `apply` merges baseroute's operations and component schemas into the framework's own document. The native routes and the baseroute routes then appear together, and settings such as FastAPI's `docs_url` keep working. Other frameworks have no document to merge into, so baseroute serves its own when asked.
+
+## Authentication across event loops
+
+`OAuthBearer` has to fetch signing keys and call introspection endpoints, and the obvious way to do that is to keep one `httpx2.AsyncClient` for the life of the middleware. That breaks on Flask and Falcon WSGI, where each request runs in its own short-lived event loop: a client created during one request is tied to that request's loop and fails when the next request uses it. So the middleware keeps only plain data between requests (the key set, the discovery document, and introspection answers) and opens a client for each fetch. Fetches are rare, because keys are cached for `cache_seconds`, so the cost of a new connection does not matter.
+
+Caching keys raises the question of key rotation. When a token names a key that is not in the cached set, the server may have rotated keys, so the middleware fetches the set again. Anyone can send a token with a made-up key ID, so that refetch is limited to once every 30 seconds; otherwise each such request would also hit the authorization server.
+
+An unreachable authorization server gives 503 rather than 401. The token may well be valid, and telling a client its credentials are wrong would send it to log in again when retrying later is the right response.
 
 ## Sync and async
 

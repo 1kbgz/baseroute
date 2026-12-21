@@ -200,7 +200,8 @@ def _security(op: "Operation", schemes: dict[str, Any]) -> list[dict[str, list[s
         for part in choice:
             for name, scopes in part.items():
                 requirement[name] = sorted({*requirement.get(name, []), *scopes})
-        combined.append(requirement)
+        if requirement not in combined:
+            combined.append(requirement)
     return combined
 
 

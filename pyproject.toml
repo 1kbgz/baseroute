@@ -56,6 +56,7 @@ robyn = ["robyn"]
 falcon = ["falcon"]
 pydantic = ["pydantic>=2"]
 msgspec = ["msgspec"]
+oauth = ["httpx2", "pyjwt[crypto]>=2.8"]
 develop = [
     "build",
     "bump-my-version",
@@ -69,12 +70,14 @@ develop = [
     "hatch-rs>=0.6.1",
     "hatchling",
     "httpx",
+    "httpx2",
     "mdformat",
     "mdformat-myst",
     "mdformat-tables>=1",
     "msgspec",
     "openapi-spec-validator",
     "pydantic>=2",
+    "pyjwt[crypto]>=2.8",
     "pytest",
     "pytest-cov",
     "robyn",

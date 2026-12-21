@@ -1,4 +1,4 @@
-from urllib.parse import urlencode
+from urllib.parse import unquote_plus, urlencode
 
 from robyn import Headers, Response as NativeResponse, Robyn, StreamingResponse as NativeStreamingResponse
 from robyn.ws import WebSocketDisconnect as NativeDisconnect
@@ -34,7 +34,9 @@ class RobynWebSocket(WebSocket):
 
 
 def _url(scheme: str, host: str, path: str, query: list[tuple[str, str]]) -> str:
-    return f"{scheme or 'http'}://{host}{path}" + (f"?{urlencode(query)}" if query else "")
+    # Robyn passes query keys and values through without percent-decoding them
+    decoded = [(unquote_plus(k), unquote_plus(v)) for k, v in query]
+    return f"{scheme or 'http'}://{host}{path}" + (f"?{urlencode(decoded)}" if decoded else "")
 
 
 def _form(request) -> FormData | None:
