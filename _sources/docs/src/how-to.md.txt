@@ -597,7 +597,7 @@ async def chat(ws: WebSocket, room: str, user: str = "anonymous"):
         await ws.send(f"{user}: {message}")
 ```
 
-The loop ends when the client disconnects. Path and query parameters work as they do for HTTP handlers. Robyn does not support path parameters on websocket routes.
+The loop ends when the client disconnects. On Quart the handler is cancelled instead, so put cleanup in a `finally` block. Path and query parameters work as they do for HTTP handlers. Robyn does not support path parameters on websocket routes.
 
 ### How to reject or close a websocket with a code
 
@@ -686,12 +686,13 @@ Call `router.apply(app)` after creating the app. It returns the app, and the fra
 | FastAPI       | `app = router.apply(FastAPI())`                 | `baseroute[fastapi]`                   |
 | Starlette     | `app = router.apply(Starlette())`               | `baseroute[starlette]`                 |
 | Flask         | `app = router.apply(Flask(__name__))`           | `baseroute[flask]` (adds `flask-sock`) |
+| Quart         | `app = router.apply(Quart(__name__))`           | `baseroute[quart]`                     |
 | Tornado       | `app = router.apply(tornado.web.Application())` | `baseroute[tornado]`                   |
 | Robyn         | `app = router.apply(Robyn(__file__))`           | `baseroute[robyn]`                     |
 | Falcon (WSGI) | `app = router.apply(falcon.App())`              | `baseroute[falcon]`                    |
 | Falcon (ASGI) | `app = router.apply(falcon.asgi.App())`         | `baseroute[falcon]`                    |
 
-Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, and Falcon ASGI; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by `flask-sock`, such as the development server or gunicorn); `app.listen(port)` for Tornado; `app.start()` for Robyn. `falcon.App` has no websocket support, so applying a router with websocket routes to it raises `ValueError`.
+Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, and Falcon ASGI; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by `flask-sock`, such as the development server or gunicorn); `app.listen(port)` for Tornado; `app.start()` for Robyn. `falcon.App` has no websocket support, so applying a router with websocket routes to it raises `ValueError`.
 
 ### How to serve the same routes from two apps
 
