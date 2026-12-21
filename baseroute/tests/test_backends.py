@@ -14,7 +14,15 @@ ws_exceptions = pytest.importorskip("websockets.exceptions")
 
 from apps import BACKENDS
 
-REQUIRES = {"fastapi": "fastapi", "starlette": "starlette", "flask": "flask_sock", "tornado": "tornado", "robyn": "robyn", "falcon": "falcon"}
+REQUIRES = {
+    "fastapi": "fastapi",
+    "starlette": "starlette",
+    "flask": "flask_sock",
+    "quart": "quart",
+    "tornado": "tornado",
+    "robyn": "robyn",
+    "falcon": "falcon",
+}
 REQUIRES["falcon-asgi"] = "falcon"
 
 

@@ -21,6 +21,7 @@ keywords = [
     "fastapi",
     "flask",
     "middleware",
+    "quart",
     "robyn",
     "routing",
     "starlette",
@@ -51,6 +52,7 @@ dependencies = [
 fastapi = ["fastapi"]
 starlette = ["starlette"]
 flask = ["flask", "flask-sock"]
+quart = ["quart"]
 tornado = ["tornado"]
 robyn = ["robyn"]
 falcon = ["falcon"]
@@ -80,6 +82,7 @@ develop = [
     "pyjwt[crypto]>=2.8",
     "pytest",
     "pytest-cov",
+    "quart",
     "robyn",
     "ruff",
     "starlette",
