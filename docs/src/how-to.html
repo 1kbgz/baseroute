@@ -170,6 +170,15 @@
     <a href="#how-to-require-authentication-for-a-group-of-routes">How to require authentication for a group of routes</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-add-middleware-to-a-single-route">How to add middleware to a single route</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-allow-cross-origin-requests">How to allow cross-origin requests</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-check-websockets-with-a-function">How to check websockets with a function</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-change-every-response">How to change every response</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -407,29 +416,91 @@
 <h2>Middleware<a class="headerlink" href="#middleware" title="Link to this heading">¶</a></h2>
 <section id="how-to-require-authentication-for-a-group-of-routes">
 <h3>How to require authentication for a group of routes<a class="headerlink" href="#how-to-require-authentication-for-a-group-of-routes" title="Link to this heading">¶</a></h3>
-<p>Put the routes on their own router, register the middleware there, and include it:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Unauthorized</span>
-
-<span class="n">admin</span> <span class="o">=</span> <span class="n">Router</span><span class="p">()</span>
+<p>Subclass <code class="docutils literal notranslate"><span class="pre">Middleware</span></code> so one class checks both HTTP requests and websockets. Set <code class="docutils literal notranslate"><span class="pre">identity</span></code> on the connection, then put the routes on their own router with the middleware:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identity</span><span class="p">,</span> <span class="n">Middleware</span><span class="p">,</span> <span class="n">Unauthorized</span>
 
 
-<span class="nd">@admin</span><span class="o">.</span><span class="n">middleware</span>
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">require_token</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">call_next</span><span class="p">):</span>
-    <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"authorization"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"Bearer secret"</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">Unauthorized</span><span class="p">()</span>
-    <span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">[</span><span class="s2">"user"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"admin"</span>
-    <span class="k">return</span> <span class="k">await</span> <span class="n">call_next</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">TokenAuth</span><span class="p">(</span><span class="n">Middleware</span><span class="p">):</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">http</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">call_next</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">authenticate</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"authorization"</span><span class="p">))</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="n">call_next</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">websocket</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ws</span><span class="p">,</span> <span class="n">call_next</span><span class="p">):</span>
+        <span class="c1"># browsers cannot set headers on websockets, so accept a query parameter too</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">authenticate</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span> <span class="n">ws</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"authorization"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">ws</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"token"</span><span class="p">))</span>
+        <span class="k">await</span> <span class="n">call_next</span><span class="p">(</span><span class="n">ws</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">authenticate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">conn</span><span class="p">,</span> <span class="n">token</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">token</span> <span class="o">!=</span> <span class="s2">"Bearer secret"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Unauthorized</span><span class="p">()</span>
+        <span class="n">conn</span><span class="o">.</span><span class="n">identity</span> <span class="o">=</span> <span class="n">Identity</span><span class="p">(</span><span class="n">subject</span><span class="o">=</span><span class="s2">"admin"</span><span class="p">,</span> <span class="n">scopes</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">({</span><span class="s2">"stats:read"</span><span class="p">}),</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"token"</span><span class="p">)</span>
+
+
+<span class="n">admin</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">TokenAuth</span><span class="p">()])</span>
 
 
 <span class="nd">@admin</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/stats"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">stats</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
-    <span class="k">return</span> <span class="p">{</span><span class="s2">"user"</span><span class="p">:</span> <span class="n">request</span><span class="o">.</span><span class="n">state</span><span class="p">[</span><span class="s2">"user"</span><span class="p">]}</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">stats</span><span class="p">(</span><span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"user"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">}</span>
 
 
 <span class="n">router</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">admin</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">"/admin"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>Middleware on <code class="docutils literal notranslate"><span class="pre">router</span></code> itself would run for every route, including the admin ones, and would run before <code class="docutils literal notranslate"><span class="pre">require_token</span></code>.</p>
+<p>A handler parameter annotated <code class="docutils literal notranslate"><span class="pre">Identity</span></code> receives <code class="docutils literal notranslate"><span class="pre">conn.identity</span></code>, and the request gets 401 if no middleware set one. Annotate it <code class="docutils literal notranslate"><span class="pre">Identity</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></code> to allow anonymous requests. A websocket middleware runs before the connection is accepted, so raising there rejects the handshake.</p>
+</section>
+<section id="how-to-add-middleware-to-a-single-route">
+<h3>How to add middleware to a single route<a class="headerlink" href="#how-to-add-middleware-to-a-single-route" title="Link to this heading">¶</a></h3>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">middleware=</span></code> to the route decorator. Route middleware runs inside the router’s middleware:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/reports/{report_id:int}"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">TokenAuth</span><span class="p">()])</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_report</span><span class="p">(</span><span class="n">report_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"report"</span><span class="p">:</span> <span class="n">report_id</span><span class="p">,</span> <span class="s2">"owner"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">websocket</span></code> accepts <code class="docutils literal notranslate"><span class="pre">middleware=</span></code> as well.</p>
+</section>
+<section id="how-to-allow-cross-origin-requests">
+<h3>How to allow cross-origin requests<a class="headerlink" href="#how-to-allow-cross-origin-requests" title="Link to this heading">¶</a></h3>
+<p>Add <code class="docutils literal notranslate"><span class="pre">CORS</span></code> to the router that serves browser clients:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">CORS</span>
+
+<span class="n">public_api</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span>
+    <span class="n">prefix</span><span class="o">=</span><span class="s2">"/public"</span><span class="p">,</span>
+    <span class="n">middleware</span><span class="o">=</span><span class="p">[</span>
+        <span class="n">CORS</span><span class="p">(</span>
+            <span class="p">[</span><span class="s2">"https://app.example.com"</span><span class="p">],</span>
+            <span class="n">allow_methods</span><span class="o">=</span><span class="p">[</span><span class="s2">"GET"</span><span class="p">,</span> <span class="s2">"POST"</span><span class="p">],</span>
+            <span class="n">allow_headers</span><span class="o">=</span><span class="p">[</span><span class="s2">"authorization"</span><span class="p">,</span> <span class="s2">"content-type"</span><span class="p">],</span>
+            <span class="n">allow_credentials</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="p">],</span>
+<span class="p">)</span>
+
+
+<span class="nd">@public_api</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/items"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">public_items</span><span class="p">():</span>
+    <span class="k">return</span> <span class="p">[{</span><span class="s2">"id"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}]</span>
+
+
+<span class="n">router</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">public_api</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>baseroute registers an <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> route on every path under that router so preflight requests reach <code class="docutils literal notranslate"><span class="pre">CORS</span></code>. Use <code class="docutils literal notranslate"><span class="pre">[&quot;*&quot;]</span></code> to allow any origin, method, or header, or <code class="docutils literal notranslate"><span class="pre">allow_origin_regex=r&quot;https://.*\.example\.com&quot;</span></code> to match a pattern.</p>
+</section>
+<section id="how-to-check-websockets-with-a-function">
+<h3>How to check websockets with a function<a class="headerlink" href="#how-to-check-websockets-with-a-function" title="Link to this heading">¶</a></h3>
+<p>For websocket-only checks, register an async function with <code class="docutils literal notranslate"><span class="pre">websocket_middleware</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">WebSocketClose</span><span class="p">,</span> <span class="n">WebSocketException</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">websocket_middleware</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">same_origin</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span> <span class="n">call_next</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">ws</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"origin"</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">{</span><span class="kc">None</span><span class="p">,</span> <span class="s2">"https://app.example.com"</span><span class="p">}:</span>
+        <span class="k">raise</span> <span class="n">WebSocketException</span><span class="p">(</span><span class="n">WebSocketClose</span><span class="o">.</span><span class="n">POLICY_VIOLATION</span><span class="p">,</span> <span class="s2">"origin not allowed"</span><span class="p">)</span>
+    <span class="k">await</span> <span class="n">call_next</span><span class="p">(</span><span class="n">ws</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Functions registered with <code class="docutils literal notranslate"><span class="pre">middleware</span></code> run for HTTP requests only.</p>
 </section>
 <section id="how-to-change-every-response">
 <h3>How to change every response<a class="headerlink" href="#how-to-change-every-response" title="Link to this heading">¶</a></h3>
@@ -444,7 +515,7 @@
     <span class="k">return</span> <span class="n">response</span>
 </pre></div>
 </div>
-<p>Middleware must be an <code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">def</span></code>. It may return a <code class="docutils literal notranslate"><span class="pre">Response</span></code> or anything a handler may return.</p>
+<p>Middleware must be an <code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">def</span></code> or a <code class="docutils literal notranslate"><span class="pre">Middleware</span></code> instance. It may return a <code class="docutils literal notranslate"><span class="pre">Response</span></code> or anything a handler may return.</p>
 </section>
 </section>
 <section id="websockets">
@@ -635,6 +706,15 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-require-authentication-for-a-group-of-routes">How to require authentication for a group of routes</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-add-middleware-to-a-single-route">How to add middleware to a single route</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-allow-cross-origin-requests">How to allow cross-origin requests</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-check-websockets-with-a-function">How to check websockets with a function</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-change-every-response">How to change every response</a>

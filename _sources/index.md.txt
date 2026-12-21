@@ -28,7 +28,7 @@ Write request handlers, websocket handlers, and middleware once, then apply them
 
 ## Overview
 
-baseroute lets you write HTTP handlers, websocket handlers, and middleware once and apply them to FastAPI, Starlette, Flask, Tornado, Robyn, or Falcon. Requests, responses, forms, uploads, cookies, streaming, server-sent events, and errors all use framework-neutral types, and a small Rust core parses and converts path parameters so routes match the same URLs on every framework.
+baseroute lets you write HTTP handlers, websocket handlers, and middleware once and apply them to FastAPI, Starlette, Flask, Tornado, Robyn, or Falcon. Requests, responses, forms, uploads, cookies, streaming, server-sent events, errors, middleware for HTTP and websockets, and CORS all use framework-neutral types, and a small Rust core parses and converts path parameters so routes match the same URLs on every framework.
 
 ```python
 from baseroute import Request, Router, WebSocket
