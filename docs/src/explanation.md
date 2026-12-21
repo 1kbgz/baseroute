@@ -1,6 +1,6 @@
 # About baseroute
 
-This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, how authentication works on every event loop model, and where the frameworks still differ.
+This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, how authentication works on every event loop model, where the frameworks still differ, and what baseroute costs per request.
 
 ## Routers describe, apps execute
 
@@ -73,3 +73,71 @@ baseroute hides most differences, but it cannot add capabilities a framework doe
 - Flask has no built-in websockets; baseroute uses `flask-sock`, which works with the development server and some production servers but not every WSGI server.
 
 The [reference](reference.md#framework-support) lists these per framework. When a difference matters for one route, `request.native` and `ws.native` give access to the framework's own objects.
+
+## Performance
+
+The question most people ask is what baseroute costs compared with writing the same handler in their framework. Two benchmarks in `benchmarks/` answer it: in-process timings of the work baseroute adds to a request, and an HTTP comparison of the same endpoints written natively and with baseroute on each framework. [How to run the benchmarks](how-to.md#how-to-run-the-benchmarks) shows how to run them.
+
+### Where the time goes
+
+A baseroute route is a native route whose handler converts the framework's request into a `Request`, awaits the compiled endpoint, and converts the `Response` back. Inside that, every request pays for:
+
+- Building the `Request`: the method, the full URL as a string, and a copy of the headers.
+- Converting path parameters in the Rust core. The framework has already matched the path with untyped parameters, so this is a second, small pass over the raw strings.
+- Binding the handler's arguments. The query string is parsed when a query parameter is read, and a JSON body is decoded with `json.loads` before pydantic validates the resulting objects. Validating the same body from bytes with `model_validate_json` alone takes a tenth of the time, so most of `bind` is this glue rather than validation.
+- Building the `Response`: encoding the result as JSON and creating a `Headers` object, which the adapter then copies into the framework's response.
+
+On the machine described below, in microseconds per call (medians from `make benchmark`):
+
+| Step                                                       | Time |
+| ---------------------------------------------------------- | ---: |
+| `PathPattern.convert`, one `int` and one `uuid` parameter  |  1.5 |
+| `Request(...)` with five headers and a JSON body           |  1.5 |
+| `Signature.bind`, path, query, and pydantic body parameter |  7.0 |
+| `Item.model_validate_json` alone, for comparison           |  0.7 |
+| `to_response` for a four-key dict                          |  4.5 |
+| Full dispatch, no parameters                               |  8.1 |
+| Full dispatch, path, query, and pydantic body parameter    | 18.7 |
+
+The full dispatch numbers exclude the adapter's conversion to and from the framework's types. They also run without an event loop, since none of these coroutines suspend.
+
+How much 10 to 20 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so baseroute shows up as 13 to 29% more time per request. Robyn does its HTTP work in Rust and a native handler costs about 55 microseconds, so the same Python work is a larger share and the overhead is 44 to 65%.
+
+FastAPI is the exception in the other direction: baseroute routes are faster than FastAPI's own. `apply` registers them as plain Starlette routes, so they skip FastAPI's dependency resolution and its response serialization, and baseroute's binding replaces FastAPI's validation rather than adding to it.
+
+Flask and Falcon WSGI pay one more cost. As described under [sync and async](#sync-and-async), every request starts and closes its own event loop, which alone takes about 60 microseconds here. The development server the benchmark uses for them starts a thread per connection, and with 64 connections the results moved a lot between runs: repeated runs put baseroute's overhead anywhere from near zero to about 170%. Read those rows as a direction, not a figure.
+
+### Results on one machine
+
+These numbers come from one laptop and are only useful relative to each other. Server and load generator ran on the same machine, so absolute requests per second are lower than on a server.
+
+- Machine: Intel Core i7-1360P (12 cores, 16 threads), Linux 6.8, Python 3.11.18
+- Versions: baseroute 0.1.0 (commit 2a98f12), FastAPI 0.168.4, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, oha 1.17.0
+- Servers: uvicorn for FastAPI, Starlette, and Falcon ASGI; Werkzeug's threaded development server for Flask and Falcon WSGI; Tornado's and Robyn's own servers, one process each
+- Command: `make benchmark-http`, which is 5 seconds of load per endpoint after a 1 second warm-up, with 64 connections
+
+The endpoints are `GET /plain`, which returns a small JSON object; `GET /items/42?q=blue`, which reads an `int` path parameter and a query parameter; and `POST /items`, which validates a two-field pydantic model from the JSON body. Native handlers do the same work with the framework's own tools and pydantic. Overhead is native requests per second divided by baseroute requests per second, minus one: the extra time per request when the server is saturated. A negative value means baseroute was faster.
+
+| Framework   | Endpoint           | Native req/s | baseroute req/s | Overhead | p50 ms (native / baseroute) | p99 ms (native / baseroute) |
+| ----------- | ------------------ | -----------: | --------------: | -------: | --------------------------: | --------------------------: |
+| fastapi     | GET /plain         |        6,823 |           7,211 |      -5% |                 8.66 / 8.05 |               16.87 / 16.44 |
+| fastapi     | GET /items/\{id}?q |        5,805 |           6,761 |     -14% |                10.37 / 8.59 |               20.19 / 17.47 |
+| fastapi     | POST /items        |        5,310 |           5,863 |      -9% |                12.35 / 9.69 |               20.76 / 19.96 |
+| starlette   | GET /plain         |        9,895 |           7,920 |     +25% |                 6.04 / 7.48 |               11.72 / 14.74 |
+| starlette   | GET /items/\{id}?q |        9,140 |           7,220 |     +27% |                 6.84 / 7.74 |               12.53 / 17.07 |
+| starlette   | POST /items        |        8,069 |           6,449 |     +25% |                 7.85 / 8.79 |               14.08 / 18.08 |
+| flask       | GET /plain         |        1,717 |             932 |     +84% |               37.09 / 60.98 |               45.67 / 99.67 |
+| flask       | GET /items/\{id}?q |        1,488 |             726 |    +105% |               40.25 / 93.28 |              68.49 / 112.44 |
+| flask       | POST /items        |        1,436 |             835 |     +72% |               41.95 / 66.04 |              70.85 / 109.62 |
+| tornado     | GET /plain         |        7,339 |           6,111 |     +20% |                 8.64 / 9.84 |                9.59 / 21.28 |
+| tornado     | GET /items/\{id}?q |        6,531 |           5,763 |     +13% |                9.66 / 10.97 |               12.35 / 16.74 |
+| tornado     | POST /items        |        6,521 |           5,734 |     +14% |                9.61 / 11.00 |               16.51 / 17.12 |
+| robyn       | GET /plain         |       18,645 |          12,990 |     +44% |                 2.93 / 4.24 |                7.23 / 10.01 |
+| robyn       | GET /items/\{id}?q |       18,452 |          11,149 |     +65% |                 3.05 / 5.18 |                7.68 / 10.67 |
+| robyn       | POST /items        |       17,026 |          10,857 |     +57% |                 3.16 / 4.98 |                8.28 / 12.21 |
+| falcon      | GET /plain         |        1,531 |           1,378 |     +11% |               43.28 / 46.14 |               50.74 / 56.29 |
+| falcon      | GET /items/\{id}?q |        1,453 |           1,312 |     +11% |               45.87 / 48.47 |               51.07 / 56.80 |
+| falcon      | POST /items        |        1,444 |           1,120 |     +29% |               48.77 / 51.61 |               56.06 / 84.05 |
+| falcon-asgi | GET /plain         |       10,276 |           8,593 |     +20% |                 6.03 / 7.02 |               11.32 / 13.81 |
+| falcon-asgi | GET /items/\{id}?q |       10,010 |           7,774 |     +29% |                 5.90 / 7.63 |               11.22 / 15.12 |
+| falcon-asgi | POST /items        |        8,508 |           6,618 |     +29% |                 7.05 / 8.64 |               13.55 / 18.14 |

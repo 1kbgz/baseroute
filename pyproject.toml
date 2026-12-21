@@ -87,6 +87,7 @@ develop = [
     "pydantic>=2",
     "pyjwt[crypto]>=2.8",
     "pytest",
+    "pytest-benchmark",
     "pytest-cov",
     "quart",
     "robyn",
