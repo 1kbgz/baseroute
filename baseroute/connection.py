@@ -36,6 +36,18 @@ class Connection:
         self.native = native
         self.state: dict[str, Any] = {}
         self.identity: Identity | None = None
+        self._session: dict[str, Any] | None = None
+
+    @property
+    def session(self) -> dict[str, Any]:
+        """The session data loaded by `Sessions` middleware. Raises `RuntimeError` without that middleware."""
+        if self._session is None:
+            raise RuntimeError("add Sessions middleware to use request.session")
+        return self._session
+
+    @session.setter
+    def session(self, value: dict[str, Any]) -> None:
+        self._session = value
 
     @property
     def path(self) -> str:

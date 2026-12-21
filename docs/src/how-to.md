@@ -382,6 +382,92 @@ async def notifications(ws, identity: Identity):
 
 A connection that fails the check is closed with code 1008 before it is accepted. Query strings are often written to access logs, so prefer short-lived tokens here.
 
+### How to keep data between requests in a session
+
+Add `Sessions` with a secret, then read and write `request.session` like a dict:
+
+```python
+from baseroute import Sessions
+
+site = Router(middleware=[Sessions("replace-with-a-long-random-secret")])
+
+
+@site.get("/visits")
+def visits(request: Request):
+    request.session["visits"] = request.session.get("visits", 0) + 1
+    return {"visits": request.session["visits"]}
+
+
+router.include(site)
+```
+
+The session is stored in a signed cookie, so it must be JSON-serializable and small (browsers cap a cookie at about 4 KB). Clients can read it but not change it, so do not put secrets in it. Load the secret from your configuration; changing it logs everyone out. Pass `secure=True` when the site is served over HTTPS.
+
+### How to log users in with an OpenID Connect provider
+
+Install the `oauth` extra, register your app with the provider, and use `https://<your site>/auth/callback` as the redirect URI. Then include the login routes in a router with `Sessions`, and protect pages with `login.required()`:
+
+```python
+from baseroute import HTMLResponse, Identity, OAuthLogin, Sessions
+
+login = OAuthLogin(
+    issuer="https://accounts.example.com",
+    client_id="your-client-id",
+    client_secret="your-client-secret",
+)
+web = Router(middleware=[Sessions("replace-with-a-long-random-secret", secure=True)])
+web.include(login.router)
+
+account = Router(prefix="/account", middleware=[login.required()])
+
+
+@account.get("/")
+def account_page(identity: Identity):
+    return HTMLResponse(f"<p>Signed in as {identity.claims.get('email')}</p><a href='/auth/logout'>Sign out</a>")
+
+
+web.include(account)
+router.include(web)
+```
+
+A browser that opens `/account` without being signed in is sent to the provider and comes back to `/account` afterwards. Requests from scripts and API clients get 401 instead. Link to `/auth/login?next=/somewhere` to start a login yourself, and to `/auth/logout` to end one.
+
+If your app runs behind a proxy that changes the host or scheme, pass `redirect_uri=` with the exact URL registered with the provider.
+
+### How to log users in with an OAuth provider without OpenID Connect
+
+Some providers, such as GitHub, support OAuth 2.0 but not OpenID Connect discovery or ID tokens. Give the endpoints directly, along with a userinfo URL that returns the signed-in user:
+
+```python
+github = OAuthLogin(
+    client_id="your-client-id",
+    client_secret="your-client-secret",
+    authorization_url="https://github.com/login/oauth/authorize",
+    token_url="https://github.com/login/oauth/access_token",
+    userinfo_url="https://api.github.com/user",
+    scopes=["read:user"],
+    token_auth="client_secret_post",
+)
+```
+
+The identity's claims are the userinfo response. Its subject is the `sub` field, or `id` when there is no `sub`.
+
+### How to call an API with the signed-in user's token
+
+Await `login.access_token(request)` in an async handler. It returns the user's access token, refreshing it first when it is about to expire and the provider issued a refresh token:
+
+```python
+import httpx2
+
+
+@account.get("/repos")
+async def repos(request: Request):
+    token = await login.access_token(request)
+    async with httpx2.AsyncClient() as client:
+        response = await client.get("https://api.example.com/repos", headers={"authorization": f"Bearer {token}"})
+    return response.json()
+```
+
 ### How to write your own authentication middleware
 
 When neither API keys nor OAuth fits, subclass `Middleware` so one class checks both HTTP requests and websockets. Set `identity` on the connection, then put the routes on their own router with the middleware:

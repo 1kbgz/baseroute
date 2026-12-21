@@ -2,10 +2,12 @@
 
 import asyncio
 import base64
+import hashlib
 import sys
 import time
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import urlencode
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -25,6 +27,7 @@ from baseroute import (
     Middleware,
     NotFound,
     OAuthBearer,
+    OAuthLogin,
     OpenAPI,
     Query,
     RedirectResponse,
@@ -32,6 +35,7 @@ from baseroute import (
     Response,
     Router,
     ServerSentEvent,
+    Sessions,
     StreamingResponse,
     Unauthorized,
     UploadFile,
@@ -68,7 +72,63 @@ def idp_router(issuer: str) -> Router:
 
     @idp.get("/.well-known/openid-configuration")
     def discovery():
-        return {"issuer": issuer, "jwks_uri": f"{issuer}/jwks", "introspection_endpoint": f"{issuer}/introspect"}
+        return {
+            "issuer": issuer,
+            "jwks_uri": f"{issuer}/jwks",
+            "introspection_endpoint": f"{issuer}/introspect",
+            "authorization_endpoint": f"{issuer}/authorize",
+            "token_endpoint": f"{issuer}/oauth/token",
+        }
+
+    def sign(claims: dict, expires_in: int = 300) -> str:
+        return jwt.encode({"iss": issuer, "exp": int(time.time()) + expires_in, **claims}, private_key, "RS256", headers={"kid": "test"})
+
+    def unsign(token: str, audience: str) -> dict:
+        return jwt.decode(token, private_key.public_key(), ["RS256"], audience=audience, issuer=issuer)
+
+    @idp.get("/authorize")
+    def authorize(client_id: str, redirect_uri: str, state: str, nonce: str, code_challenge: str, scope: str = ""):
+        # signs everything the token endpoint will check into the code, and logs in as alice without asking
+        code = sign(
+            {
+                "aud": "code",
+                "sub": "alice",
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "nonce": nonce,
+                "challenge": code_challenge,
+                "scope": scope,
+            },
+            60,
+        )
+        return RedirectResponse(f"{redirect_uri}?{urlencode({'code': code, 'state': state})}", 302)
+
+    @idp.post("/oauth/token")
+    def oauth_token(form: FormData, request: Request):
+        if request.headers.get("authorization") != "Basic " + base64.b64encode(b"tests:secret").decode():
+            return {"error": "invalid_client"}, 401
+        try:
+            if form["grant_type"] == "refresh_token":
+                grant = unsign(str(form["refresh_token"]), "refresh")
+            else:
+                grant = unsign(str(form["code"]), "code")
+                verifier = str(form["code_verifier"]).encode()
+                challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier).digest()).rstrip(b"=").decode()
+                if form["redirect_uri"] != grant["redirect_uri"] or challenge != grant["challenge"]:
+                    return {"error": "invalid_grant"}, 400
+        except jwt.PyJWTError:
+            return {"error": "invalid_grant"}, 400
+        user = {"sub": grant["sub"], "scope": grant["scope"]}
+        tokens = {
+            "access_token": sign({"aud": AUDIENCE, **user}),
+            "refresh_token": sign({"aud": "refresh", **user}, 3600),
+            "token_type": "Bearer",
+            "expires_in": int(request.query.get("expires_in", "300")),
+            "scope": grant["scope"],
+        }
+        if "nonce" in grant:
+            tokens["id_token"] = sign({"aud": "tests", "sub": grant["sub"], "nonce": grant["nonce"], "name": "Alice"})
+        return tokens
 
     @idp.get("/jwks")
     def jwks():
@@ -111,8 +171,21 @@ def auth_router(issuer: str) -> Router:
     async def keys_ws(ws: WebSocket, identity: Identity):
         await ws.send_text(f"hello {identity.subject}")
 
+    login = OAuthLogin(issuer=issuer, client_id="tests", client_secret="secret")
+    web = Router(middleware=[Sessions("session-secret-for-tests")])
+    web.include(login.router)
+    members = Router(prefix="/members", middleware=[login.required()])
+    members.get("/me")(whoami)
+
+    @members.get("/token")
+    async def member_token(request: Request):
+        return {"token": await login.access_token(request)}
+
+    web.include(members)
+
     router = Router()
     router.include(idp_router(issuer))
+    router.include(web)
     router.include(bearer)
     router.include(opaque)
     router.include(keys)

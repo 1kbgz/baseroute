@@ -346,3 +346,34 @@ def test_auth_websockets(server):
         assert ws.recv(timeout=5) == "hello alice"
     with ws_client.connect(f"ws://127.0.0.1:{port}/keys/ws?api_key=key-1") as ws:
         assert ws.recv(timeout=5) == "hello service"
+
+
+def test_oauth_login(server):
+    _, port, _ = server
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}") as browser:
+        assert browser.get("/members/me").status_code == 401
+        page = browser.get("/members/me?x=1", headers={"accept": "text/html"})
+        assert (page.status_code, page.headers["location"]) == (303, "/auth/login?next=%2Fmembers%2Fme%3Fx%3D1")
+        to_provider = browser.get(page.headers["location"])
+        assert to_provider.status_code == 303
+        assert to_provider.headers["location"].startswith(f"http://127.0.0.1:{port}/idp/authorize?")
+        to_callback = browser.get(to_provider.headers["location"])
+        done = browser.get(to_callback.headers["location"])
+        assert (done.status_code, done.headers["location"]) == (303, "/members/me?x=1")
+        me = browser.get("/members/me")
+        assert me.json() == {"subject": "alice", "scopes": ["email", "openid", "profile"], "scheme": "session"}
+        token = browser.get("/members/token").json()["token"]
+        assert browser.get("/oauth/me", headers={"authorization": f"Bearer {token}"}).json()["subject"] == "alice"
+        assert browser.get("/auth/logout").headers["location"] == "/"
+        assert browser.get("/members/me").status_code == 401
+
+
+def test_oauth_login_rejects_forged_state(server):
+    _, port, _ = server
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}") as browser:
+        to_provider = browser.get("/auth/login")
+        to_callback = browser.get(to_provider.headers["location"])
+        forged = to_callback.headers["location"].replace("state=", "state=x")
+        assert browser.get(forged).status_code == 400
+        # the login attempt is used up, so even the real callback now fails
+        assert browser.get(to_callback.headers["location"]).status_code == 400

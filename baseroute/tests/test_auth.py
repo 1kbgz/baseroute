@@ -193,3 +193,58 @@ def test_openapi_security_schemes():
     assert schema["paths"]["/bearer"]["get"]["security"] == [{"OAuth": ["read"]}]
     assert schema["paths"]["/keys"]["get"]["security"][-1] == {}
     assert len(schema["paths"]["/keys"]["get"]["security"]) == 5
+
+
+def test_key_set_failures(monkeypatch):
+    answers = []
+
+    async def fake_request(self, method, url, **kwargs):
+        return answers.pop(0)
+
+    monkeypatch.setattr(OAuthBearer, "_request", fake_request)
+    token = jwt.encode({"sub": "a", "exp": int(time.time()) + 60}, SECRET, "HS256")
+    answers.append({"keys": []})
+    assert send(OAuthBearer(jwks_url="https://idp/jwks"), headers={"authorization": f"Bearer {token}"}).status == 503
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    answers.append({"keys": [{**RSAAlgorithm.to_jwk(key.public_key(), as_dict=True), "kid": "only", "alg": "RS256"}]})
+    without_kid = jwt.encode({"sub": "a", "exp": int(time.time()) + 60}, key, "RS256")
+    assert send(OAuthBearer(jwks_url="https://idp/jwks"), headers={"authorization": f"Bearer {without_kid}"}).status == 200
+
+
+def test_error_status_from_server(monkeypatch):
+    async def fake_fetch(method, url, *, timeout, **kwargs):
+        return 500, {}
+
+    monkeypatch.setattr("baseroute.auth.fetch_json", fake_fetch)
+    assert send(OAuthBearer(introspection_url="https://idp/i"), headers={"authorization": "Bearer t"}).status == 503
+
+
+def test_introspection_cache_is_bounded(monkeypatch):
+    async def fake_request(self, method, url, **kwargs):
+        return {"active": True, "sub": kwargs["data"]["token"]}
+
+    monkeypatch.setattr(OAuthBearer, "_request", fake_request)
+    monkeypatch.setattr("baseroute.auth._MAX_CACHED_TOKENS", 2)
+    auth = OAuthBearer(introspection_url="https://idp/i")
+    for token in ("a", "b", "c"):
+        send(auth, headers={"authorization": f"Bearer {token}"})
+    assert len(auth._tokens) == 1
+
+
+def test_openapi_scheme_override_and_scopes_on_websockets():
+    custom = {"type": "oauth2", "flows": {"clientCredentials": {"tokenUrl": "https://idp/token", "scopes": {}}}}
+    assert OAuthBearer(key=SECRET, openapi_scheme=custom).openapi_security()[0] == {"OAuth": custom}
+
+    router = Router(middleware=[APIKey(verify=lambda key: Identity("svc", frozenset({key})))])
+
+    @router.websocket("/ws", middleware=[requires_scopes("admin")])
+    async def ws_handler(ws):
+        await ws.send_text("ok")
+
+    admin = FakeWebSocket("/ws?api_key=admin")
+    run_ws(router, admin)
+    assert admin.sent == ["ok"]
+    reader = FakeWebSocket("/ws?api_key=read")
+    run_ws(router, reader)
+    assert reader.events == ["close:1008:missing scopes: admin"]
