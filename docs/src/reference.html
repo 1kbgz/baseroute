@@ -732,7 +732,7 @@
 <td><p>List of <code class="docutils literal notranslate"><span class="pre">(name,</span> <span class="pre">converter)</span></code> tuples in path order.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">render(dialect)</span></code></p></td>
-<td><p>The template in a framework’s syntax. Dialects: <code class="docutils literal notranslate"><span class="pre">starlette</span></code>, <code class="docutils literal notranslate"><span class="pre">fastapi</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon</span></code>, <code class="docutils literal notranslate"><span class="pre">flask</span></code>, <code class="docutils literal notranslate"><span class="pre">tornado</span></code>, <code class="docutils literal notranslate"><span class="pre">robyn</span></code>, <code class="docutils literal notranslate"><span class="pre">aiohttp</span></code>.</p></td>
+<td><p>The template in a framework’s syntax. Dialects: <code class="docutils literal notranslate"><span class="pre">starlette</span></code>, <code class="docutils literal notranslate"><span class="pre">fastapi</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon</span></code>, <code class="docutils literal notranslate"><span class="pre">flask</span></code>, <code class="docutils literal notranslate"><span class="pre">tornado</span></code>, <code class="docutils literal notranslate"><span class="pre">robyn</span></code>, <code class="docutils literal notranslate"><span class="pre">aiohttp</span></code>, <code class="docutils literal notranslate"><span class="pre">litestar</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">convert(raw)</span></code></p></td>
 <td><p>Convert a mapping of raw parameter strings to typed values. Returns <code class="docutils literal notranslate"><span class="pre">None</span></code> if any value is missing or invalid.</p></td>
@@ -1157,7 +1157,7 @@
 </tr>
 </tbody>
 </table>
-<p>When passed to <code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=...)</span></code>, the served routes are added to the app. FastAPI and Robyn apps instead get the routes added to their own OpenAPI document, served at their own URLs, and the <code class="docutils literal notranslate"><span class="pre">OpenAPI</span></code> argument is not used. A Robyn app created with OpenAPI disabled is treated like the other frameworks.</p>
+<p>When passed to <code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=...)</span></code>, the served routes are added to the app. FastAPI, Robyn, and Litestar apps instead get the routes added to their own OpenAPI document, served at their own URLs, and the <code class="docutils literal notranslate"><span class="pre">OpenAPI</span></code> argument is not used. A Robyn or Litestar app created with OpenAPI disabled is treated like the other frameworks. On Litestar the routes are added to the served document (<code class="docutils literal notranslate"><span class="pre">/schema/openapi.json</span></code> and the docs pages) but not to <code class="docutils literal notranslate"><span class="pre">app.openapi_schema</span></code>, so <code class="docutils literal notranslate"><span class="pre">litestar</span> <span class="pre">schema</span> <span class="pre">openapi</span></code> leaves them out.</p>
 <p>The document contains:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">info</span></code>, <code class="docutils literal notranslate"><span class="pre">servers</span></code>, and <code class="docutils literal notranslate"><span class="pre">tags</span></code> from the constructor.</p></li>
@@ -1230,12 +1230,18 @@
 <td><p>streamed</p></td>
 <td><p>yes</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">litestar.Litestar</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+</tr>
 </tbody>
 </table>
 <p>Robyn parses multipart bodies itself: <code class="docutils literal notranslate"><span class="pre">FormData</span></code> keys uploaded files by filename instead of field name, with content type <code class="docutils literal notranslate"><span class="pre">application/octet-stream</span></code>.</p>
 <p>Quart cancels a websocket handler when the client disconnects, so <code class="docutils literal notranslate"><span class="pre">receive</span></code> does not raise <code class="docutils literal notranslate"><span class="pre">WebSocketDisconnect</span></code> and code after <code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">for</span> <span class="pre">message</span> <span class="pre">in</span> <span class="pre">ws</span></code> does not run. Cleanup in a <code class="docutils literal notranslate"><span class="pre">finally</span></code> block still runs.</p>
 <p>aiohttp freezes an app’s router when the app starts, so <code class="docutils literal notranslate"><span class="pre">apply</span></code> must be called before <code class="docutils literal notranslate"><span class="pre">web.run_app(app)</span></code> or <code class="docutils literal notranslate"><span class="pre">AppRunner.setup()</span></code>; applying to a started app raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. aiohttp adds <code class="docutils literal notranslate"><span class="pre">content-type:</span> <span class="pre">application/octet-stream</span></code> to responses that have a body but no content type.</p>
-<p>Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered, except on Robyn. The framework rejects methods not registered on a path, usually with 405.</p>
+<p>Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered, except on Robyn. The framework rejects methods not registered on a path, usually with 405. Litestar answers <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> itself, with 204 and an <code class="docutils literal notranslate"><span class="pre">Allow</span></code> header, on paths without an <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> route.</p>
 </section>
 </section>
 

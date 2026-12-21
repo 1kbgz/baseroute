@@ -250,6 +250,12 @@
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-mount-routes-under-a-prefix">How to mount routes under a prefix</a>
   </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#benchmarks">Benchmarks</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-run-the-benchmarks">How to run the benchmarks</a>
+  </li>
 </ul>
 </div>
   </div>
@@ -825,7 +831,7 @@
 <h2>API docs<a class="headerlink" href="#api-docs" title="Link to this heading">¶</a></h2>
 <section id="how-to-serve-interactive-api-docs">
 <h3>How to serve interactive API docs<a class="headerlink" href="#how-to-serve-interactive-api-docs" title="Link to this heading">¶</a></h3>
-<p>On FastAPI and Robyn there is nothing to do: <code class="docutils literal notranslate"><span class="pre">apply</span></code> adds the routes to the framework’s own document, so they appear at <code class="docutils literal notranslate"><span class="pre">/docs</span></code> and <code class="docutils literal notranslate"><span class="pre">/openapi.json</span></code> next to the app’s native routes.</p>
+<p>On FastAPI, Robyn, and Litestar there is nothing to do: <code class="docutils literal notranslate"><span class="pre">apply</span></code> adds the routes to the framework’s own document, so they appear next to the app’s native routes. FastAPI and Robyn serve it at <code class="docutils literal notranslate"><span class="pre">/docs</span></code> and <code class="docutils literal notranslate"><span class="pre">/openapi.json</span></code>, Litestar at <code class="docutils literal notranslate"><span class="pre">/schema</span></code> (Swagger UI at <code class="docutils literal notranslate"><span class="pre">/schema/swagger</span></code>, the document at <code class="docutils literal notranslate"><span class="pre">/schema/openapi.json</span></code>).</p>
 <p>On every other framework, pass an <code class="docutils literal notranslate"><span class="pre">OpenAPI</span></code> to <code class="docutils literal notranslate"><span class="pre">apply</span></code>:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">OpenAPI</span>
 
@@ -920,9 +926,13 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">app</span> <span class="pre">=</span> <span class="pre">router.apply(web.Application())</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">baseroute[aiohttp]</span></code></p></td>
 </tr>
+<tr class="row-odd"><td><p>Litestar</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">app</span> <span class="pre">=</span> <span class="pre">router.apply(Litestar())</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[litestar]</span></code></p></td>
+</tr>
 </tbody>
 </table>
-<p>Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, and Falcon ASGI; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code>, such as the development server or gunicorn); <code class="docutils literal notranslate"><span class="pre">app.listen(port)</span></code> for Tornado; <code class="docutils literal notranslate"><span class="pre">app.start()</span></code> for Robyn; <code class="docutils literal notranslate"><span class="pre">web.run_app(app)</span></code> or an <code class="docutils literal notranslate"><span class="pre">AppRunner</span></code> for aiohttp. aiohttp freezes the router when the app starts, so apply the router before starting it. <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code> has no websocket support, so applying a router with websocket routes to it raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+<p>Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, Falcon ASGI, and Litestar; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code>, such as the development server or gunicorn); <code class="docutils literal notranslate"><span class="pre">app.listen(port)</span></code> for Tornado; <code class="docutils literal notranslate"><span class="pre">app.start()</span></code> for Robyn; <code class="docutils literal notranslate"><span class="pre">web.run_app(app)</span></code> or an <code class="docutils literal notranslate"><span class="pre">AppRunner</span></code> for aiohttp. aiohttp freezes the router when the app starts, so apply the router before starting it. <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code> has no websocket support, so applying a router with websocket routes to it raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 </section>
 <section id="how-to-serve-the-same-routes-from-two-apps">
 <h3>How to serve the same routes from two apps<a class="headerlink" href="#how-to-serve-the-same-routes-from-two-apps" title="Link to this heading">¶</a></h3>
@@ -947,6 +957,29 @@
 </pre></div>
 </div>
 <p>This serves <code class="docutils literal notranslate"><span class="pre">/api/v1/status</span></code> and <code class="docutils literal notranslate"><span class="pre">/api/latest/v1/status</span></code>.</p>
+</section>
+</section>
+<section id="benchmarks">
+<h2>Benchmarks<a class="headerlink" href="#benchmarks" title="Link to this heading">¶</a></h2>
+<section id="how-to-run-the-benchmarks">
+<h3>How to run the benchmarks<a class="headerlink" href="#how-to-run-the-benchmarks" title="Link to this heading">¶</a></h3>
+<p>The benchmarks live in <code class="docutils literal notranslate"><span class="pre">benchmarks/</span></code>, outside the test suite, and run from the repository root after installing the development extras (<code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">develop</span></code>).</p>
+<p>To time the work baseroute does for each request inside one process, with no server or network:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>benchmark
+</pre></div>
+</div>
+<p>This runs <code class="docutils literal notranslate"><span class="pre">benchmarks/test_hot_paths.py</span></code> with pytest-benchmark in a few seconds. Pass pytest-benchmark options to compare runs, for example <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pytest</span> <span class="pre">benchmarks</span> <span class="pre">--benchmark-autosave</span></code> on one branch and <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pytest</span> <span class="pre">benchmarks</span> <span class="pre">--benchmark-compare</span></code> on another.</p>
+<p>To compare handlers written natively with the same handlers written with baseroute, over HTTP, on every framework:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>make<span class="w"> </span>benchmark-http
+</pre></div>
+</div>
+<p>Install <a class="reference external" href="https://github.com/hatoo/oha">oha</a> first (<code class="docutils literal notranslate"><span class="pre">cargo</span> <span class="pre">install</span> <span class="pre">oha</span></code>, or your package manager) and make sure it is on <code class="docutils literal notranslate"><span class="pre">PATH</span></code>. Without it, the script falls back to an httpx2 client running in the same Python process, which is slower than most of the servers and hides most of the difference; the output says which load generator was used. A full run takes about five minutes.</p>
+<p>To limit the run or change the load, call the script directly:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>-m<span class="w"> </span>benchmarks.http<span class="w"> </span>--frameworks<span class="w"> </span>fastapi<span class="w"> </span>flask<span class="w"> </span>--duration<span class="w"> </span><span class="m">10</span><span class="w"> </span>--concurrency<span class="w"> </span><span class="m">32</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">--duration</span></code> is seconds of load per endpoint (default 5), after a one-second warm-up, and <code class="docutils literal notranslate"><span class="pre">--concurrency</span></code> is the number of open connections (default 64). The script prints a Markdown table of requests per second and p50 and p99 latency for each endpoint. Before measuring, it checks that the native and baseroute apps return the same status and body for every endpoint, and it stops if any request under load gets an error or a status other than 200.</p>
+<p>To add a framework, write a function in <code class="docutils literal notranslate"><span class="pre">benchmarks/http.py</span></code> that returns the native app when called with <code class="docutils literal notranslate"><span class="pre">native=True</span></code> and the framework’s empty app with the baseroute router applied otherwise, then add a line for it to <code class="docutils literal notranslate"><span class="pre">FRAMEWORKS</span></code> with the function that serves it.</p>
 </section>
 </section>
 </section>
@@ -1115,6 +1148,12 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-mount-routes-under-a-prefix">How to mount routes under a prefix</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#benchmarks">Benchmarks</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-run-the-benchmarks">How to run the benchmarks</a>
   </li>
 </ul>
 

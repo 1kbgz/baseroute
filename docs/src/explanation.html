@@ -138,6 +138,15 @@
   <li class="fd-toc-item" data-depth="1">
     <a href="#where-frameworks-still-differ">Where frameworks still differ</a>
   </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#performance">Performance</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#where-the-time-goes">Where the time goes</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#results-on-one-machine">Results on one machine</a>
+  </li>
 </ul>
 </div>
   </div>
@@ -147,7 +156,7 @@
       <div class="fd-prose">
   <section class="tex2jax_ignore mathjax_ignore" id="about-baseroute">
 <h1>About baseroute<a class="headerlink" href="#about-baseroute" title="Link to this heading">¶</a></h1>
-<p>This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, how authentication works on every event loop model, and where the frameworks still differ.</p>
+<p>This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, how authentication works on every event loop model, where the frameworks still differ, and what baseroute costs per request.</p>
 <section id="routers-describe-apps-execute">
 <h2>Routers describe, apps execute<a class="headerlink" href="#routers-describe-apps-execute" title="Link to this heading">¶</a></h2>
 <p>Most Python web frameworks register a route the moment the decorator runs: <code class="docutils literal notranslate"><span class="pre">&#64;app.get</span></code> needs an <code class="docutils literal notranslate"><span class="pre">app</span></code>. That ties every handler to one framework and to one application object, and it makes the order of registration matter.</p>
@@ -177,7 +186,7 @@
 <p>When a router compiles, each handler’s signature is turned into a list of parameters, each with a source (path, query, header, cookie, body, and so on) and a validator for its type. That list is used twice: once per request to bind arguments, and once to describe the route in OpenAPI. Because both come from one list, the document cannot drift from what the handler accepts.</p>
 <p>Validation is delegated to pydantic or msgspec instead of being written again. Pydantic covers the widest range of types, including dataclasses and <code class="docutils literal notranslate"><span class="pre">TypedDict</span></code>s, and produces the error format that FastAPI users already know, so baseroute uses it by default and shapes msgspec’s errors to match. msgspec is used only for types that involve a <code class="docutils literal notranslate"><span class="pre">Struct</span></code>, because those are the cases where someone chose msgspec. Neither library is a hard dependency: a router that only uses <code class="docutils literal notranslate"><span class="pre">str</span></code>, <code class="docutils literal notranslate"><span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code>, and <code class="docutils literal notranslate"><span class="pre">bool</span></code> parameters works without either.</p>
 <p>Path parameters are the one place where a bad value gives 404 instead of 422. A path like <code class="docutils literal notranslate"><span class="pre">/items/{id:int}</span></code> is a statement about which URLs exist: <code class="docutils literal notranslate"><span class="pre">/items/abc</span></code> is not an item with an invalid id but a URL that matches nothing. Query parameters, headers, and bodies are inputs to a URL that does exist, so their errors are 422.</p>
-<p>FastAPI and Robyn already publish an OpenAPI document and serve docs pages for it. Serving a second document from baseroute would split the API across two pages, so on those frameworks <code class="docutils literal notranslate"><span class="pre">apply</span></code> merges baseroute’s operations and component schemas into the framework’s own document. The native routes and the baseroute routes then appear together, and settings such as FastAPI’s <code class="docutils literal notranslate"><span class="pre">docs_url</span></code> keep working. Other frameworks have no document to merge into, so baseroute serves its own when asked.</p>
+<p>FastAPI, Robyn, and Litestar already publish an OpenAPI document and serve docs pages for it. Serving a second document from baseroute would split the API across two pages, so on those frameworks <code class="docutils literal notranslate"><span class="pre">apply</span></code> merges baseroute’s operations and component schemas into the framework’s own document. The native routes and the baseroute routes then appear together, and settings such as FastAPI’s <code class="docutils literal notranslate"><span class="pre">docs_url</span></code> keep working. Other frameworks have no document to merge into, so baseroute serves its own when asked.</p>
 </section>
 <section id="authentication-across-event-loops">
 <h2>Authentication across event loops<a class="headerlink" href="#authentication-across-event-loops" title="Link to this heading">¶</a></h2>
@@ -189,7 +198,7 @@
 <section id="sync-and-async">
 <h2>Sync and async<a class="headerlink" href="#sync-and-async" title="Link to this heading">¶</a></h2>
 <p>The core of baseroute is async: endpoints, middleware, and body access are coroutines. Each kind of framework runs that core differently.</p>
-<p>ASGI frameworks (FastAPI, Starlette, Quart, Falcon ASGI), Tornado, Robyn, and aiohttp already run an event loop, and baseroute awaits endpoints on it directly. A sync handler is called on that loop, so a slow sync handler blocks other requests just as a blocking call in an async handler would. Starlette users may expect sync handlers to run in a thread pool; baseroute does not do that, because Flask and Falcon WSGI users would pay for a thread hop they do not need.</p>
+<p>ASGI frameworks (FastAPI, Starlette, Quart, Falcon ASGI, Litestar), Tornado, Robyn, and aiohttp already run an event loop, and baseroute awaits endpoints on it directly. A sync handler is called on that loop, so a slow sync handler blocks other requests just as a blocking call in an async handler would. Starlette users may expect sync handlers to run in a thread pool; baseroute does not do that, because Flask and Falcon WSGI users would pay for a thread hop they do not need.</p>
 <p>WSGI frameworks (Flask, Falcon WSGI) call handlers in a worker thread with no loop. There, each request runs in its own short-lived event loop. For streaming responses the loop stays open while the server pulls chunks, so async generators work on WSGI servers too. Flask websockets run the handler’s loop on the connection’s thread, and <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code>’s blocking calls are made directly inside it; that is safe because nothing else shares that loop.</p>
 <p>Middleware and websocket handlers must be async because they await <code class="docutils literal notranslate"><span class="pre">call_next</span></code> or the socket. Plain handlers can stay sync. Annotating a parameter as <code class="docutils literal notranslate"><span class="pre">bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">dict</span></code>, <code class="docutils literal notranslate"><span class="pre">FormData</span></code>, or <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code> lets a sync handler receive the body without awaiting it, because baseroute reads the body before calling the handler.</p>
 </section>
@@ -204,6 +213,248 @@
 <li><p>Flask has no built-in websockets; baseroute uses <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code>, which works with the development server and some production servers but not every WSGI server.</p></li>
 </ul>
 <p>The <a class="reference internal" href="reference.html#framework-support"><span class="std std-ref">reference</span></a> lists these per framework. When a difference matters for one route, <code class="docutils literal notranslate"><span class="pre">request.native</span></code> and <code class="docutils literal notranslate"><span class="pre">ws.native</span></code> give access to the framework’s own objects.</p>
+</section>
+<section id="performance">
+<h2>Performance<a class="headerlink" href="#performance" title="Link to this heading">¶</a></h2>
+<p>The question most people ask is what baseroute costs compared with writing the same handler in their framework. Two benchmarks in <code class="docutils literal notranslate"><span class="pre">benchmarks/</span></code> answer it: in-process timings of the work baseroute adds to a request, and an HTTP comparison of the same endpoints written natively and with baseroute on each framework. <a class="reference internal" href="how-to.html#how-to-run-the-benchmarks"><span class="std std-ref">How to run the benchmarks</span></a> shows how to run them.</p>
+<section id="where-the-time-goes">
+<h3>Where the time goes<a class="headerlink" href="#where-the-time-goes" title="Link to this heading">¶</a></h3>
+<p>A baseroute route is a native route whose handler converts the framework’s request into a <code class="docutils literal notranslate"><span class="pre">Request</span></code>, awaits the compiled endpoint, and converts the <code class="docutils literal notranslate"><span class="pre">Response</span></code> back. Inside that, every request pays for:</p>
+<ul class="simple">
+<li><p>Building the <code class="docutils literal notranslate"><span class="pre">Request</span></code>: the method, the full URL as a string, and a copy of the headers.</p></li>
+<li><p>Converting path parameters in the Rust core. The framework has already matched the path with untyped parameters, so this is a second, small pass over the raw strings.</p></li>
+<li><p>Binding the handler’s arguments. The query string is parsed when a query parameter is read, and a JSON body is decoded with <code class="docutils literal notranslate"><span class="pre">json.loads</span></code> before pydantic validates the resulting objects. Validating the same body from bytes with <code class="docutils literal notranslate"><span class="pre">model_validate_json</span></code> alone takes a tenth of the time, so most of <code class="docutils literal notranslate"><span class="pre">bind</span></code> is this glue rather than validation.</p></li>
+<li><p>Building the <code class="docutils literal notranslate"><span class="pre">Response</span></code>: encoding the result as JSON and creating a <code class="docutils literal notranslate"><span class="pre">Headers</span></code> object, which the adapter then copies into the framework’s response.</p></li>
+</ul>
+<p>On the machine described below, in microseconds per call (medians from <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">benchmark</span></code>):</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Step</p></th>
+<th class="head text-right"><p>Time</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">PathPattern.convert</span></code>, one <code class="docutils literal notranslate"><span class="pre">int</span></code> and one <code class="docutils literal notranslate"><span class="pre">uuid</span></code> parameter</p></td>
+<td class="text-right"><p>1.5</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Request(...)</span></code> with five headers and a JSON body</p></td>
+<td class="text-right"><p>1.5</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Signature.bind</span></code>, path, query, and pydantic body parameter</p></td>
+<td class="text-right"><p>7.0</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Item.model_validate_json</span></code> alone, for comparison</p></td>
+<td class="text-right"><p>0.7</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">to_response</span></code> for a four-key dict</p></td>
+<td class="text-right"><p>4.5</p></td>
+</tr>
+<tr class="row-odd"><td><p>Full dispatch, no parameters</p></td>
+<td class="text-right"><p>8.1</p></td>
+</tr>
+<tr class="row-even"><td><p>Full dispatch, path, query, and pydantic body parameter</p></td>
+<td class="text-right"><p>18.7</p></td>
+</tr>
+</tbody>
+</table>
+<p>The full dispatch numbers exclude the adapter’s conversion to and from the framework’s types. They also run without an event loop, since none of these coroutines suspend.</p>
+<p>How much 10 to 20 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so baseroute shows up as 13 to 29% more time per request. Robyn does its HTTP work in Rust and a native handler costs about 55 microseconds, so the same Python work is a larger share and the overhead is 44 to 65%.</p>
+<p>FastAPI is the exception in the other direction: baseroute routes are faster than FastAPI’s own. <code class="docutils literal notranslate"><span class="pre">apply</span></code> registers them as plain Starlette routes, so they skip FastAPI’s dependency resolution and its response serialization, and baseroute’s binding replaces FastAPI’s validation rather than adding to it.</p>
+<p>Flask and Falcon WSGI pay one more cost. As described under <a class="reference internal" href="#sync-and-async"><span class="xref myst">sync and async</span></a>, every request starts and closes its own event loop, which alone takes about 60 microseconds here. The development server the benchmark uses for them starts a thread per connection, and with 64 connections the results moved a lot between runs: repeated runs put baseroute’s overhead anywhere from near zero to about 170%. Read those rows as a direction, not a figure.</p>
+</section>
+<section id="results-on-one-machine">
+<h3>Results on one machine<a class="headerlink" href="#results-on-one-machine" title="Link to this heading">¶</a></h3>
+<p>These numbers come from one laptop and are only useful relative to each other. Server and load generator ran on the same machine, so absolute requests per second are lower than on a server.</p>
+<ul class="simple">
+<li><p>Machine: Intel Core i7-1360P (12 cores, 16 threads), Linux 6.8, Python 3.11.18</p></li>
+<li><p>Versions: baseroute 0.1.0 (commit 2a98f12), FastAPI 0.168.4, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, oha 1.17.0</p></li>
+<li><p>Servers: uvicorn for FastAPI, Starlette, and Falcon ASGI; Werkzeug’s threaded development server for Flask and Falcon WSGI; Tornado’s and Robyn’s own servers, one process each</p></li>
+<li><p>Command: <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">benchmark-http</span></code>, which is 5 seconds of load per endpoint after a 1 second warm-up, with 64 connections</p></li>
+</ul>
+<p>The endpoints are <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code>, which returns a small JSON object; <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/items/42?q=blue</span></code>, which reads an <code class="docutils literal notranslate"><span class="pre">int</span></code> path parameter and a query parameter; and <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/items</span></code>, which validates a two-field pydantic model from the JSON body. Native handlers do the same work with the framework’s own tools and pydantic. Overhead is native requests per second divided by baseroute requests per second, minus one: the extra time per request when the server is saturated. A negative value means baseroute was faster.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Framework</p></th>
+<th class="head"><p>Endpoint</p></th>
+<th class="head text-right"><p>Native req/s</p></th>
+<th class="head text-right"><p>baseroute req/s</p></th>
+<th class="head text-right"><p>Overhead</p></th>
+<th class="head text-right"><p>p50 ms (native / baseroute)</p></th>
+<th class="head text-right"><p>p99 ms (native / baseroute)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>fastapi</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>6,823</p></td>
+<td class="text-right"><p>7,211</p></td>
+<td class="text-right"><p>-5%</p></td>
+<td class="text-right"><p>8.66 / 8.05</p></td>
+<td class="text-right"><p>16.87 / 16.44</p></td>
+</tr>
+<tr class="row-odd"><td><p>fastapi</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>5,805</p></td>
+<td class="text-right"><p>6,761</p></td>
+<td class="text-right"><p>-14%</p></td>
+<td class="text-right"><p>10.37 / 8.59</p></td>
+<td class="text-right"><p>20.19 / 17.47</p></td>
+</tr>
+<tr class="row-even"><td><p>fastapi</p></td>
+<td><p>POST /items</p></td>
+<td class="text-right"><p>5,310</p></td>
+<td class="text-right"><p>5,863</p></td>
+<td class="text-right"><p>-9%</p></td>
+<td class="text-right"><p>12.35 / 9.69</p></td>
+<td class="text-right"><p>20.76 / 19.96</p></td>
+</tr>
+<tr class="row-odd"><td><p>starlette</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>9,895</p></td>
+<td class="text-right"><p>7,920</p></td>
+<td class="text-right"><p>+25%</p></td>
+<td class="text-right"><p>6.04 / 7.48</p></td>
+<td class="text-right"><p>11.72 / 14.74</p></td>
+</tr>
+<tr class="row-even"><td><p>starlette</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>9,140</p></td>
+<td class="text-right"><p>7,220</p></td>
+<td class="text-right"><p>+27%</p></td>
+<td class="text-right"><p>6.84 / 7.74</p></td>
+<td class="text-right"><p>12.53 / 17.07</p></td>
+</tr>
+<tr class="row-odd"><td><p>starlette</p></td>
+<td><p>POST /items</p></td>
+<td class="text-right"><p>8,069</p></td>
+<td class="text-right"><p>6,449</p></td>
+<td class="text-right"><p>+25%</p></td>
+<td class="text-right"><p>7.85 / 8.79</p></td>
+<td class="text-right"><p>14.08 / 18.08</p></td>
+</tr>
+<tr class="row-even"><td><p>flask</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>1,717</p></td>
+<td class="text-right"><p>932</p></td>
+<td class="text-right"><p>+84%</p></td>
+<td class="text-right"><p>37.09 / 60.98</p></td>
+<td class="text-right"><p>45.67 / 99.67</p></td>
+</tr>
+<tr class="row-odd"><td><p>flask</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>1,488</p></td>
+<td class="text-right"><p>726</p></td>
+<td class="text-right"><p>+105%</p></td>
+<td class="text-right"><p>40.25 / 93.28</p></td>
+<td class="text-right"><p>68.49 / 112.44</p></td>
+</tr>
+<tr class="row-even"><td><p>flask</p></td>
+<td><p>POST /items</p></td>
+<td class="text-right"><p>1,436</p></td>
+<td class="text-right"><p>835</p></td>
+<td class="text-right"><p>+72%</p></td>
+<td class="text-right"><p>41.95 / 66.04</p></td>
+<td class="text-right"><p>70.85 / 109.62</p></td>
+</tr>
+<tr class="row-odd"><td><p>tornado</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>7,339</p></td>
+<td class="text-right"><p>6,111</p></td>
+<td class="text-right"><p>+20%</p></td>
+<td class="text-right"><p>8.64 / 9.84</p></td>
+<td class="text-right"><p>9.59 / 21.28</p></td>
+</tr>
+<tr class="row-even"><td><p>tornado</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>6,531</p></td>
+<td class="text-right"><p>5,763</p></td>
+<td class="text-right"><p>+13%</p></td>
+<td class="text-right"><p>9.66 / 10.97</p></td>
+<td class="text-right"><p>12.35 / 16.74</p></td>
+</tr>
+<tr class="row-odd"><td><p>tornado</p></td>
+<td><p>POST /items</p></td>
+<td class="text-right"><p>6,521</p></td>
+<td class="text-right"><p>5,734</p></td>
+<td class="text-right"><p>+14%</p></td>
+<td class="text-right"><p>9.61 / 11.00</p></td>
+<td class="text-right"><p>16.51 / 17.12</p></td>
+</tr>
+<tr class="row-even"><td><p>robyn</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>18,645</p></td>
+<td class="text-right"><p>12,990</p></td>
+<td class="text-right"><p>+44%</p></td>
+<td class="text-right"><p>2.93 / 4.24</p></td>
+<td class="text-right"><p>7.23 / 10.01</p></td>
+</tr>
+<tr class="row-odd"><td><p>robyn</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>18,452</p></td>
+<td class="text-right"><p>11,149</p></td>
+<td class="text-right"><p>+65%</p></td>
+<td class="text-right"><p>3.05 / 5.18</p></td>
+<td class="text-right"><p>7.68 / 10.67</p></td>
+</tr>
+<tr class="row-even"><td><p>robyn</p></td>
+<td><p>POST /items</p></td>
+<td class="text-right"><p>17,026</p></td>
+<td class="text-right"><p>10,857</p></td>
+<td class="text-right"><p>+57%</p></td>
+<td class="text-right"><p>3.16 / 4.98</p></td>
+<td class="text-right"><p>8.28 / 12.21</p></td>
+</tr>
+<tr class="row-odd"><td><p>falcon</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>1,531</p></td>
+<td class="text-right"><p>1,378</p></td>
+<td class="text-right"><p>+11%</p></td>
+<td class="text-right"><p>43.28 / 46.14</p></td>
+<td class="text-right"><p>50.74 / 56.29</p></td>
+</tr>
+<tr class="row-even"><td><p>falcon</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>1,453</p></td>
+<td class="text-right"><p>1,312</p></td>
+<td class="text-right"><p>+11%</p></td>
+<td class="text-right"><p>45.87 / 48.47</p></td>
+<td class="text-right"><p>51.07 / 56.80</p></td>
+</tr>
+<tr class="row-odd"><td><p>falcon</p></td>
+<td><p>POST /items</p></td>
+<td class="text-right"><p>1,444</p></td>
+<td class="text-right"><p>1,120</p></td>
+<td class="text-right"><p>+29%</p></td>
+<td class="text-right"><p>48.77 / 51.61</p></td>
+<td class="text-right"><p>56.06 / 84.05</p></td>
+</tr>
+<tr class="row-even"><td><p>falcon-asgi</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>10,276</p></td>
+<td class="text-right"><p>8,593</p></td>
+<td class="text-right"><p>+20%</p></td>
+<td class="text-right"><p>6.03 / 7.02</p></td>
+<td class="text-right"><p>11.32 / 13.81</p></td>
+</tr>
+<tr class="row-odd"><td><p>falcon-asgi</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>10,010</p></td>
+<td class="text-right"><p>7,774</p></td>
+<td class="text-right"><p>+29%</p></td>
+<td class="text-right"><p>5.90 / 7.63</p></td>
+<td class="text-right"><p>11.22 / 15.12</p></td>
+</tr>
+<tr class="row-even"><td><p>falcon-asgi</p></td>
+<td><p>POST /items</p></td>
+<td class="text-right"><p>8,508</p></td>
+<td class="text-right"><p>6,618</p></td>
+<td class="text-right"><p>+29%</p></td>
+<td class="text-right"><p>7.05 / 8.64</p></td>
+<td class="text-right"><p>13.55 / 18.14</p></td>
+</tr>
+</tbody>
+</table>
+</section>
 </section>
 </section>
 
@@ -253,6 +504,15 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#where-frameworks-still-differ">Where frameworks still differ</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#performance">Performance</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#where-the-time-goes">Where the time goes</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#results-on-one-machine">Results on one machine</a>
   </li>
 </ul>
 

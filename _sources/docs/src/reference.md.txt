@@ -255,12 +255,12 @@ Prefixes from `Router(prefix=...)` and `include(..., prefix=...)` are joined wit
 
 `PathPattern(template: str)`, implemented in Rust.
 
-| Member            | Description                                                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `template`        | The template string.                                                                                                      |
-| `params`          | List of `(name, converter)` tuples in path order.                                                                         |
-| `render(dialect)` | The template in a framework's syntax. Dialects: `starlette`, `fastapi`, `falcon`, `flask`, `tornado`, `robyn`, `aiohttp`. |
-| `convert(raw)`    | Convert a mapping of raw parameter strings to typed values. Returns `None` if any value is missing or invalid.            |
+| Member            | Description                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `template`        | The template string.                                                                                                                  |
+| `params`          | List of `(name, converter)` tuples in path order.                                                                                     |
+| `render(dialect)` | The template in a framework's syntax. Dialects: `starlette`, `fastapi`, `falcon`, `flask`, `tornado`, `robyn`, `aiohttp`, `litestar`. |
+| `convert(raw)`    | Convert a mapping of raw parameter strings to typed values. Returns `None` if any value is missing or invalid.                        |
 
 ## Handlers
 
@@ -445,7 +445,7 @@ Describes a router as an OpenAPI 3.1 document.
 | `schema(router_or_routes)` | The document as a `dict`. Accepts a `Router` or the routes from `router.compile()[0]`.                                                                                 |
 | `router(routes)`           | A `Router` serving the document at `openapi_url`, Swagger UI at `docs_url`, and ReDoc at `redoc_url`. A URL set to `None` is not served; the pages need `openapi_url`. |
 
-When passed to `apply(app, openapi=...)`, the served routes are added to the app. FastAPI and Robyn apps instead get the routes added to their own OpenAPI document, served at their own URLs, and the `OpenAPI` argument is not used. A Robyn app created with OpenAPI disabled is treated like the other frameworks.
+When passed to `apply(app, openapi=...)`, the served routes are added to the app. FastAPI, Robyn, and Litestar apps instead get the routes added to their own OpenAPI document, served at their own URLs, and the `OpenAPI` argument is not used. A Robyn or Litestar app created with OpenAPI disabled is treated like the other frameworks. On Litestar the routes are added to the served document (`/schema/openapi.json` and the docs pages) but not to `app.openapi_schema`, so `litestar schema openapi` leaves them out.
 
 The document contains:
 
@@ -471,6 +471,7 @@ The document contains:
 | `falcon.App`                                          | yes  | no                                               | streamed            | yes         |
 | `falcon.asgi.App`                                     | yes  | yes                                              | streamed            | yes         |
 | `aiohttp.web.Application`                             | yes  | yes                                              | streamed            | yes         |
+| `litestar.Litestar`                                   | yes  | yes                                              | streamed            | yes         |
 
 Robyn parses multipart bodies itself: `FormData` keys uploaded files by filename instead of field name, with content type `application/octet-stream`.
 
@@ -478,4 +479,4 @@ Quart cancels a websocket handler when the client disconnects, so `receive` does
 
 aiohttp freezes an app's router when the app starts, so `apply` must be called before `web.run_app(app)` or `AppRunner.setup()`; applying to a started app raises `RuntimeError`. aiohttp adds `content-type: application/octet-stream` to responses that have a body but no content type.
 
-Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered, except on Robyn. The framework rejects methods not registered on a path, usually with 405.
+Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered, except on Robyn. The framework rejects methods not registered on a path, usually with 405. Litestar answers `OPTIONS` itself, with 204 and an `Allow` header, on paths without an `OPTIONS` route.
