@@ -66,7 +66,7 @@ Middleware and websocket handlers must be async because they await `call_next` o
 
 baseroute hides most differences, but it cannot add capabilities a framework does not expose:
 
-- Tornado and Robyn read the whole request body before any handler runs, so `request.stream()` yields one chunk there.
+- Robyn's Rust server reads the whole request body before calling Python, so `request.stream()` yields one chunk there.
 - Robyn parses multipart bodies itself and keeps neither the raw body nor the field names of files, so uploads are keyed by filename. Robyn websockets also lack path parameters, request headers, and close codes.
 - `falcon.App` speaks WSGI, which has no websocket support at all.
 - Quart cancels a websocket handler when the client disconnects instead of letting `receive` report it, so the handler never sees `WebSocketDisconnect` or the close code.

@@ -109,7 +109,9 @@ async def ingest(request: Request):
     return {"bytes": total}
 ```
 
-A body can be streamed once. Tornado and Robyn read the whole body before baseroute sees it, so on those frameworks the stream yields one chunk.
+A body can be streamed once. Robyn reads the whole body before baseroute sees it, so on Robyn the stream yields one chunk.
+
+Tornado rejects bodies larger than its `max_body_size`, 100 MB by default. To accept larger uploads, raise it when starting the server: `app.listen(port, max_body_size=1024**3)`.
 
 ### How to read cookies, headers, and the client address
 

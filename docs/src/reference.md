@@ -468,12 +468,14 @@ The document contains:
 | `fastapi.FastAPI`, `starlette.applications.Starlette` | yes  | yes                                              | streamed            | yes         |
 | `flask.Flask`                                         | yes  | with `flask-sock`                                | streamed            | yes         |
 | `quart.Quart`                                         | yes  | yes                                              | streamed            | yes         |
-| `tornado.web.Application`                             | yes  | yes                                              | buffered by Tornado | no          |
-| `robyn.Robyn`                                         | yes  | without path parameters, close codes, or headers | buffered by Robyn   | no          |
+| `tornado.web.Application`                             | yes  | yes                                              | streamed            | no          |
+| `robyn.Robyn`                                         | yes  | without path parameters, close codes, or headers | buffered, see below | no          |
 | `falcon.App`                                          | yes  | no                                               | streamed            | yes         |
 | `falcon.asgi.App`                                     | yes  | yes                                              | streamed            | yes         |
 | `aiohttp.web.Application`                             | yes  | yes                                              | streamed            | yes         |
 | `litestar.Litestar`                                   | yes  | yes                                              | streamed            | yes         |
+
+Tornado passes the body on as it arrives, up to its `max_body_size` (100 MB by default). Robyn's Rust server reads the whole body before it calls Python, and Robyn's `Request` (as of 0.88) exposes only the complete `body`, so `request.stream()` yields it as one chunk.
 
 Robyn parses multipart bodies itself: `FormData` keys uploaded files by filename instead of field name, with content type `application/octet-stream`.
 
