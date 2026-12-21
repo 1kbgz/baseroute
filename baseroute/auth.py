@@ -6,6 +6,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from typing import Any
 
+from ._threads import call_sync
 from .connection import Connection, Identity
 from .exceptions import Forbidden, ServiceUnavailable, Unauthorized
 from .middleware import Middleware
@@ -51,7 +52,8 @@ class APIKey(Middleware):
 
     Pass `keys`, either an iterable of valid keys or a mapping of key to subject, or a `verify` callable. `verify`
     receives the key and returns an `Identity`, a subject string, `True` for a valid key without a subject, or a
-    false value for an invalid key; it may be async.
+    false value for an invalid key; it may be async. A sync `verify` runs like a sync handler: in a worker thread,
+    except on WSGI frameworks.
     """
 
     def __init__(
@@ -96,7 +98,7 @@ class APIKey(Middleware):
         if self.verify is None:
             digest = _digest(key)
             return Identity(self._subjects[digest], scheme="apiKey") if digest in self._subjects else None
-        result = self.verify(key)
+        result = self.verify(key) if inspect.iscoroutinefunction(self.verify) else await call_sync(self.verify, key)
         if inspect.isawaitable(result):
             result = await result
         if isinstance(result, Identity):

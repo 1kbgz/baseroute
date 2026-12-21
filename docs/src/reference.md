@@ -93,14 +93,14 @@ The middleware below set `identity` on the connection, check HTTP requests and w
 
 `APIKey(keys=(), *, verify=None, header="x-api-key", query="api_key", cookie=None, authorization="ApiKey", required=True, scheme_name="APIKey")`
 
-| Parameter                   | Description                                                                                                                                                                           |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `keys`                      | Valid keys: an iterable of keys, or a mapping of key to subject.                                                                                                                      |
-| `verify`                    | Called with the key instead of checking `keys`; sync or async. Returns an `Identity`, a subject `str`, `True` for a valid key without a subject, or a false value for an invalid key. |
-| `authorization`             | Scheme read from `Authorization: <scheme> <key>`, compared without case.                                                                                                              |
-| `header`, `query`, `cookie` | Names of the header, query parameter, and cookie holding the key.                                                                                                                     |
-| `required`                  | When `False`, a connection without a key passes with `identity` unchanged. An invalid key is still rejected.                                                                          |
-| `scheme_name`               | Prefix of the OpenAPI security scheme names.                                                                                                                                          |
+| Parameter                   | Description                                                                                                                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `keys`                      | Valid keys: an iterable of keys, or a mapping of key to subject.                                                                                                                                                                                                   |
+| `verify`                    | Called with the key instead of checking `keys`; sync or async. A sync `verify` runs where a sync handler would (see [Handlers](#handlers)). Returns an `Identity`, a subject `str`, `True` for a valid key without a subject, or a false value for an invalid key. |
+| `authorization`             | Scheme read from `Authorization: <scheme> <key>`, compared without case.                                                                                                                                                                                           |
+| `header`, `query`, `cookie` | Names of the header, query parameter, and cookie holding the key.                                                                                                                                                                                                  |
+| `required`                  | When `False`, a connection without a key passes with `identity` unchanged. An invalid key is still rejected.                                                                                                                                                       |
+| `scheme_name`               | Prefix of the OpenAPI security scheme names.                                                                                                                                                                                                                       |
 
 Exactly one of `keys` and `verify` must be given, otherwise `TypeError`. Set a source to `None` to stop reading it. Sources are read in the order `authorization`, `header`, `query`, `cookie`, and the first one present is used. Keys in `keys` are compared by SHA-256 digest.
 
@@ -355,6 +355,8 @@ Backends construct requests; handlers receive them.
 
 Every response has `status: int`, `headers: Headers`, and `body: bytes` (empty for streaming responses). Streaming responses also have `body_iterator()`, an async generator of `bytes`.
 
+A sync `content` iterable other than a list or tuple, including the file reads of `FileResponse`, is advanced with one `next()` call per item in a worker thread (`asyncio.to_thread`), so a blocking iterator does not block the event loop. If the response stops before the iterable is exhausted, for example because the client disconnected, the iterator's `close()` is called in a worker thread after any `next()` in progress returns. On Flask and `falcon.App` the iterable is advanced on the server's request thread.
+
 `Response.set_cookie(key, value="", *, max_age=None, expires=None, path="/", domain=None, secure=False, httponly=False, samesite="lax")` adds a `set-cookie` header. `expires` is a timezone-aware `datetime` or seconds from now. `samesite` is `"lax"`, `"strict"`, `"none"`, or `None` to omit it.
 
 `Response.delete_cookie(key, *, path="/", domain=None)` adds a `set-cookie` header that expires the cookie.
@@ -480,6 +482,8 @@ Tornado passes the body on as it arrives, up to its `max_body_size` (100 MB by d
 Robyn parses multipart bodies itself: `FormData` keys uploaded files by filename instead of field name, with content type `application/octet-stream`.
 
 Quart cancels a websocket handler when the client disconnects, so `receive` does not raise `WebSocketDisconnect` and code after `async for message in ws` does not run. Cleanup in a `finally` block still runs.
+
+Falcon ASGI checks for client disconnects only while sending its own `resp.sse` events, so on `falcon.asgi.App` a streaming response keeps pulling from its iterable after the client leaves, until the iterable ends.
 
 aiohttp freezes an app's router when the app starts, so `apply` must be called before `web.run_app(app)` or `AppRunner.setup()`; applying to a started app raises `RuntimeError`. aiohttp adds `content-type: application/octet-stream` to responses that have a body but no content type.
 

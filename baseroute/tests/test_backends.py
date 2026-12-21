@@ -213,6 +213,33 @@ def test_sync_handlers_do_not_block_each_other(server):
         assert blocking.result().json() == {"released": True}
 
 
+def test_sync_stream_iterators_do_not_block_each_other(server):
+    _, _, client = server
+    with ThreadPoolExecutor(2) as pool:
+        blocking = pool.submit(client.get, "/api/stream-blocking")
+        unblock = pool.submit(client.get, "/api/stream-unblock")
+        assert unblock.result().text == "data: True\n\n"
+        assert blocking.result().text == "True"
+
+
+def test_sync_stream_iterator_closed_on_disconnect(server):
+    backend, port, client = server
+    if backend == "falcon-asgi":
+        pytest.skip("Falcon ASGI only watches for disconnects on resp.sse, so a plain stream runs until it ends")
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}") as other, other.stream("GET", "/api/endless") as r:
+        next(r.iter_raw())
+    _until(lambda: client.get("/api/endless-closed").json()["closed"])
+
+
+def test_sync_api_key_verify_does_not_block(server):
+    _, _, client = server
+    with ThreadPoolExecutor(2) as pool:
+        first = pool.submit(client.get, "/api/verify", headers={"x-api-key": "first"})
+        second = pool.submit(client.get, "/api/verify", headers={"x-api-key": "second"})
+        assert second.result().json() == {"scheme": "apiKey"}
+        assert first.result().json() == {"scheme": "apiKey"}
+
+
 def test_request_body_reaches_handler_while_client_sends(server):
     backend, port, client = server
     seen_early = False

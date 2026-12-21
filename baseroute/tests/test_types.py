@@ -1,5 +1,6 @@
 import asyncio
 import json
+import threading
 from datetime import UTC, datetime
 
 import pytest
@@ -185,6 +186,42 @@ def test_streaming_response_sync_and_async():
 
     assert asyncio.run(collect(StreamingResponse(agen()))) == b"ab"
     assert asyncio.run(collect(StreamingResponse(iter(["c", b"d"])))) == b"cd"
+
+
+def test_sync_stream_iterator_closed_when_stream_stops_early():
+    waiting, release, closed = threading.Event(), threading.Event(), threading.Event()
+
+    def chunks():
+        try:
+            yield "a"
+            waiting.set()
+            release.wait(5)
+            yield "b"
+        finally:
+            closed.set()
+
+    async def cancel_while_iterating():
+        body = StreamingResponse(chunks()).body_iterator()
+        assert await anext(body) == b"a"
+        task = asyncio.ensure_future(anext(body))
+        assert await asyncio.to_thread(waiting.wait, 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        # close() waits for the next() still running in its thread
+        assert not closed.is_set()
+        release.set()
+        assert await asyncio.to_thread(closed.wait, 5)
+
+    async def abandon():
+        body = StreamingResponse(chunks()).body_iterator()
+        assert await anext(body) == b"a"
+        await body.aclose()
+        assert await asyncio.to_thread(closed.wait, 5)
+
+    asyncio.run(cancel_while_iterating())
+    closed.clear()
+    asyncio.run(abandon())
 
 
 def test_file_response(tmp_path):

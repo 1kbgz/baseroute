@@ -61,6 +61,22 @@ class Widget(NewWidget):
 AUDIENCE = "baseroute-tests"
 
 
+def waiting_pair():
+    """Two sync functions that each wait for the other, so both return True only if they run at the same time."""
+    started, released = threading.Event(), threading.Event()
+
+    def first():
+        started.set()
+        return released.wait(5)
+
+    def second():
+        ok = started.wait(5)
+        released.set()
+        return ok
+
+    return first, second
+
+
 def whoami(identity: Identity):
     return {"subject": identity.subject, "scopes": sorted(identity.scopes), "scheme": identity.scheme}
 
@@ -301,6 +317,45 @@ def build_router() -> Router:
         ok = started.wait(5)
         released.set()
         return {"started": ok}
+
+    # the same pairing for sync stream iterators and a sync APIKey verify, with async handlers
+    stream_first, stream_second = waiting_pair()
+
+    def wait_chunks(wait):
+        yield str(wait())
+
+    @api.get("/stream-blocking")
+    async def stream_blocking():
+        return StreamingResponse(wait_chunks(stream_first))
+
+    @api.get("/stream-unblock")
+    async def stream_unblock():
+        return EventSourceResponse(wait_chunks(stream_second))
+
+    endless_state = {"closed": False}
+
+    @api.get("/endless")
+    async def endless():
+        def chunks():
+            endless_state["closed"] = False
+            try:
+                while True:
+                    time.sleep(0.01)
+                    yield b"x" * 1024
+            finally:
+                endless_state["closed"] = True
+
+        return StreamingResponse(chunks())
+
+    @api.get("/endless-closed")
+    async def endless_closed():
+        return endless_state
+
+    verify_first, verify_second = waiting_pair()
+
+    @api.get("/verify", middleware=[APIKey(verify=lambda key: verify_first() if key == "first" else verify_second())])
+    async def verified(identity: Identity):
+        return {"scheme": identity.scheme}
 
     uploading = {"chunks": 0, "active": False}
 
