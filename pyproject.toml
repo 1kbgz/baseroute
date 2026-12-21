@@ -238,6 +238,11 @@ section-order = [
 [tool.yardang]
 title = "baseroute"
 root = "README.md"
-pages = []
-use-autoapi = true
+pages = [
+    "docs/src/tutorial.md",
+    "docs/src/how-to.md",
+    "docs/src/reference.md",
+    "docs/src/explanation.md",
+]
+use-autoapi = false
 
