@@ -1,3 +1,4 @@
+import functools
 import inspect
 import types
 import typing
@@ -6,8 +7,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from .baseroute import PathPattern, join
+from .connection import Identity
 from .datastructures import FormData, UploadFile
-from .exceptions import BadRequest, HTTPException, MethodNotAllowed, NotFound, WebSocketDisconnect, WebSocketException
+from .exceptions import BadRequest, HTTPException, MethodNotAllowed, NotFound, Unauthorized, WebSocketDisconnect, WebSocketException
+from .middleware import Middleware, as_middleware
 from .requests import Request
 from .responses import Response, to_response
 from .status import Method, WebSocketClose
@@ -16,7 +19,6 @@ from .websocket import WebSocket
 __all__ = ("CompiledRoute", "CompiledWebSocket", "Router")
 
 CallNext = Callable[[Request], Awaitable[Response]]
-Middleware = Callable[[Request, CallNext], Awaitable[Any]]
 HTTPEndpoint = Callable[[Request], Coroutine[Any, Any, Response]]
 WebSocketEndpoint = Callable[[WebSocket], Coroutine[Any, Any, None]]
 
@@ -30,12 +32,14 @@ class _Route:
     path: str
     methods: tuple[str, ...]
     handler: Callable[..., Any]
+    middleware: tuple[Middleware, ...] = ()
 
 
 @dataclass(frozen=True)
 class _WebSocketRoute:
     path: str
     handler: Callable[..., Awaitable[None]]
+    middleware: tuple[Middleware, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,8 @@ def _source(name: str, kind: Any, path_names: set[str], connection: type) -> str
         return "connection"
     if name in path_names:
         return "path"
+    if kind is Identity:
+        return "identity"
     if connection is Request:
         if kind is bytes:
             return "body"
@@ -122,6 +128,10 @@ def _binder(handler: Callable[..., Any], path_names: set[str], connection: type)
                 kwargs[name] = conn
             elif source == "path":
                 kwargs[name] = conn.path_params[name]
+            elif source == "identity":
+                if conn.identity is None and default is _MISSING:
+                    raise Unauthorized()
+                kwargs[name] = conn.identity if conn.identity is not None else default
             elif source == "body":
                 kwargs[name] = await conn.body()
             elif source == "form":
@@ -158,7 +168,7 @@ def _http_endpoint(pattern: PathPattern, handler: Callable[..., Any], middleware
 
     chain: CallNext = call_handler
     for mw in reversed(middleware):
-        chain = _wrap(mw, chain)
+        chain = _wrap(mw.http, chain)
 
     async def endpoint(request: Request) -> Response:
         params = pattern.convert(request.path_params)
@@ -173,7 +183,7 @@ def _http_endpoint(pattern: PathPattern, handler: Callable[..., Any], middleware
     return endpoint
 
 
-def _wrap(mw: Middleware, call_next: CallNext) -> CallNext:
+def _wrap(mw: Callable[[Request, CallNext], Awaitable[Any]], call_next: CallNext) -> CallNext:
     async def wrapped(request: Request) -> Response:
         try:
             return to_response(await mw(request, call_next))
@@ -197,8 +207,17 @@ def _group(pattern: PathPattern, endpoints: dict[str, HTTPEndpoint]) -> Compiled
     return CompiledRoute(pattern, tuple(endpoints), dispatch)
 
 
-def _websocket_endpoint(pattern: PathPattern, handler: Callable[..., Awaitable[None]]) -> CompiledWebSocket:
+def _websocket_endpoint(pattern: PathPattern, handler: Callable[..., Awaitable[None]], middleware: Sequence[Middleware]) -> CompiledWebSocket:
     bind = _binder(handler, {n for n, _ in pattern.params}, WebSocket)
+
+    async def call_handler(ws: WebSocket) -> None:
+        kwargs = await bind(ws)
+        await ws._accept()
+        await handler(**kwargs)
+
+    chain: Callable[[WebSocket], Awaitable[None]] = call_handler
+    for mw in reversed(middleware):
+        chain = functools.partial(mw.websocket, call_next=chain)
 
     async def dispatch(ws: WebSocket) -> None:
         params = pattern.convert(ws.path_params)
@@ -207,21 +226,24 @@ def _websocket_endpoint(pattern: PathPattern, handler: Callable[..., Awaitable[N
             return
         ws.path_params = params
         try:
-            kwargs = await bind(ws)
-        except HTTPException as e:
-            await ws.close(WebSocketClose.POLICY_VIOLATION, str(e.detail))
-            return
-        await ws._accept()
-        try:
-            await handler(**kwargs)
+            await chain(ws)
         except WebSocketDisconnect:
             ws.closed = True
         except WebSocketException as e:
             await ws.close(e.code, e.reason)
+        except HTTPException as e:
+            await ws.close(WebSocketClose.POLICY_VIOLATION, str(e.detail))
         finally:
             await ws.close()
 
     return CompiledWebSocket(pattern, dispatch)
+
+
+def _default_options(allow: str) -> Callable[[], Response]:
+    def options() -> Response:
+        return Response(status=204, headers={"allow": allow})
+
+    return options
 
 
 class Router:
@@ -231,64 +253,72 @@ class Router:
     and applied to any number of apps, of any supported framework.
     """
 
-    def __init__(self, prefix: str = ""):
+    def __init__(self, prefix: str = "", *, middleware: Sequence[Any] = ()):
         self.prefix = prefix
         self._entries: list[_Route | _WebSocketRoute | _Include] = []
-        self._middleware: list[Middleware] = []
+        self._middleware: list[Middleware] = [as_middleware(m) for m in middleware]
 
-    def add_route(self, path: str, handler: Callable[..., Any], methods: Sequence[str] = (Method.GET,)) -> None:
+    def add_route(self, path: str, handler: Callable[..., Any], methods: Sequence[str] = (Method.GET,), *, middleware: Sequence[Any] = ()) -> None:
         PathPattern(path)
-        self._entries.append(_Route(path, tuple(str(m).upper() for m in methods), handler))
+        stack = tuple(as_middleware(m) for m in middleware)
+        self._entries.append(_Route(path, tuple(str(m).upper() for m in methods), handler, stack))
 
-    def add_websocket_route(self, path: str, handler: Callable[..., Awaitable[None]]) -> None:
+    def add_websocket_route(self, path: str, handler: Callable[..., Awaitable[None]], *, middleware: Sequence[Any] = ()) -> None:
         PathPattern(path)
         if not inspect.iscoroutinefunction(handler):
             raise TypeError(f"websocket handler {handler!r} must be an async function")
-        self._entries.append(_WebSocketRoute(path, handler))
+        stack = tuple(as_middleware(m, websocket=True) for m in middleware)
+        self._entries.append(_WebSocketRoute(path, handler, stack))
 
-    def add_middleware(self, middleware: Middleware) -> None:
-        if not inspect.iscoroutinefunction(middleware):
-            raise TypeError(f"middleware {middleware!r} must be an async function")
-        self._middleware.append(middleware)
+    def add_middleware(self, middleware: Any, *, websocket: bool = False) -> None:
+        """Add a Middleware instance, or an async function: `(request, call_next)`, or `(ws, call_next)` with `websocket=True`."""
+        self._middleware.append(as_middleware(middleware, websocket))
 
     def include(self, router: "Router", prefix: str = "") -> None:
         self._entries.append(_Include(router, prefix))
 
-    def route(self, path: str, methods: Sequence[str] = (Method.GET,)) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    def route(
+        self, path: str, methods: Sequence[str] = (Method.GET,), *, middleware: Sequence[Any] = ()
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         def decorator(handler: Callable[..., Any]) -> Callable[..., Any]:
-            self.add_route(path, handler, methods)
+            self.add_route(path, handler, methods, middleware=middleware)
             return handler
 
         return decorator
 
-    def get(self, path: str):
-        return self.route(path, (Method.GET,))
+    def get(self, path: str, **options: Any):
+        return self.route(path, (Method.GET,), **options)
 
-    def post(self, path: str):
-        return self.route(path, (Method.POST,))
+    def post(self, path: str, **options: Any):
+        return self.route(path, (Method.POST,), **options)
 
-    def put(self, path: str):
-        return self.route(path, (Method.PUT,))
+    def put(self, path: str, **options: Any):
+        return self.route(path, (Method.PUT,), **options)
 
-    def patch(self, path: str):
-        return self.route(path, (Method.PATCH,))
+    def patch(self, path: str, **options: Any):
+        return self.route(path, (Method.PATCH,), **options)
 
-    def delete(self, path: str):
-        return self.route(path, (Method.DELETE,))
+    def delete(self, path: str, **options: Any):
+        return self.route(path, (Method.DELETE,), **options)
 
-    def options(self, path: str):
-        return self.route(path, (Method.OPTIONS,))
+    def options(self, path: str, **options: Any):
+        return self.route(path, (Method.OPTIONS,), **options)
 
-    def websocket(self, path: str) -> Callable[[Callable[..., Awaitable[None]]], Callable[..., Awaitable[None]]]:
+    def websocket(self, path: str, *, middleware: Sequence[Any] = ()) -> Callable[[Callable[..., Awaitable[None]]], Callable[..., Awaitable[None]]]:
         def decorator(handler: Callable[..., Awaitable[None]]) -> Callable[..., Awaitable[None]]:
-            self.add_websocket_route(path, handler)
+            self.add_websocket_route(path, handler, middleware=middleware)
             return handler
 
         return decorator
 
-    def middleware(self, middleware: Middleware) -> Middleware:
-        """Register `async def mw(request, call_next)`. The first registered runs outermost."""
+    def middleware(self, middleware: Any) -> Any:
+        """Register a Middleware instance or `async def mw(request, call_next)`. The first registered runs outermost."""
         self.add_middleware(middleware)
+        return middleware
+
+    def websocket_middleware(self, middleware: Callable[[WebSocket, Callable[[WebSocket], Awaitable[None]]], Awaitable[None]]) -> Any:
+        """Register `async def mw(ws, call_next)`, run before the connection is accepted."""
+        self.add_middleware(middleware, websocket=True)
         return middleware
 
     def _flatten(self, prefix: str, middleware: tuple[Middleware, ...]):
@@ -298,24 +328,33 @@ class Router:
             if isinstance(entry, _Include):
                 yield from entry.router._flatten(join(prefix, entry.prefix) if entry.prefix else prefix, middleware)
             else:
-                yield join(prefix, entry.path), entry, middleware
+                yield join(prefix, entry.path), entry, (*middleware, *entry.middleware)
 
     def compile(self) -> tuple[list[CompiledRoute], list[CompiledWebSocket]]:
         """Resolve prefixes, middleware and handler signatures into framework-neutral endpoints."""
         groups: dict[str, tuple[PathPattern, dict[str, HTTPEndpoint]]] = {}
+        preflight: dict[str, tuple[Middleware, ...]] = {}
         sockets: dict[str, CompiledWebSocket] = {}
         for path, entry, middleware in self._flatten("", ()):
             pattern = PathPattern(path)
             if isinstance(entry, _WebSocketRoute):
                 if path in sockets:
                     raise ValueError(f"duplicate websocket route {path}")
-                sockets[path] = _websocket_endpoint(pattern, entry.handler)
+                sockets[path] = _websocket_endpoint(pattern, entry.handler, middleware)
                 continue
             _, endpoints = groups.setdefault(path, (pattern, {}))
             for method in entry.methods:
                 if method in endpoints:
                     raise ValueError(f"duplicate route {method} {path}")
                 endpoints[method] = _http_endpoint(pattern, entry.handler, middleware)
+            if any(m.preflight for m in middleware):
+                preflight.setdefault(path, middleware)
+        # middleware that answers preflight requests needs OPTIONS routed through it on every path
+        for path, middleware in preflight.items():
+            pattern, endpoints = groups[path]
+            if Method.OPTIONS not in endpoints:
+                allow = ", ".join([*endpoints, Method.OPTIONS])
+                endpoints[Method.OPTIONS] = _http_endpoint(pattern, _default_options(allow), middleware)
         return [_group(p, e) for p, e in groups.values()], list(sockets.values())
 
     def apply(self, app: Any) -> Any:

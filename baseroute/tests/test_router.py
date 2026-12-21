@@ -108,7 +108,7 @@ def test_middleware_can_short_circuit_and_return_plain_values():
 def test_sync_middleware_and_websocket_handlers_rejected():
     router = Router()
     with pytest.raises(TypeError, match="async"):
-        router.middleware(lambda request, call_next: None)  # ty: ignore[invalid-argument-type]
+        router.middleware(lambda request, call_next: None)
     with pytest.raises(TypeError, match="async"):
         router.websocket("/ws")(lambda ws: None)  # ty: ignore[invalid-argument-type]
 

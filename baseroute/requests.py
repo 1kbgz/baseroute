@@ -2,13 +2,14 @@ import json
 from collections.abc import AsyncIterable, AsyncIterator, Iterable, Mapping
 from typing import Any
 
-from .datastructures import URL, Address, FormData, Headers, QueryParams, parse_cookies
+from .connection import Connection
+from .datastructures import Address, FormData
 from .forms import parse_form
 
 __all__ = ("Request",)
 
 
-class Request:
+class Request(Connection):
     """A framework-neutral HTTP request.
 
     The body is read lazily: from `stream` (an async iterable of chunks) if given, else from `body`.
@@ -28,31 +29,11 @@ class Request:
         form: FormData | None = None,
         native: Any = None,
     ):
+        super().__init__(url, path_params=path_params, headers=headers, client=client, native=native)
         self.method = method.upper()
-        self.url = URL(url)
-        self.path_params: dict[str, Any] = dict(path_params or {})
-        self.headers = Headers(headers)
-        self.client = Address(*client) if client else None
-        self.native = native
-        self.state: dict[str, Any] = {}
         self._body: bytes | None = None if stream is not None else body
         self._stream = stream
         self._form = form
-
-    @property
-    def path(self) -> str:
-        return self.url.path
-
-    @property
-    def query(self) -> QueryParams:
-        return QueryParams(self.url.query)
-
-    @property
-    def cookies(self) -> dict[str, str]:
-        cookies: dict[str, str] = {}
-        for header in self.headers.getall("cookie"):
-            cookies.update(parse_cookies(header))
-        return cookies
 
     async def stream(self) -> AsyncIterator[bytes]:
         """Yield the body in chunks as they arrive. The body can be streamed once unless `body()` already read it."""

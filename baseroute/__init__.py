@@ -1,8 +1,10 @@
 __version__ = "0.1.0"
 
 from .baseroute import PathPattern
+from .connection import Connection, Identity
 from .datastructures import URL, Address, FormData, Headers, QueryParams, UploadFile
 from .exceptions import *
+from .middleware import CORS, Middleware
 from .requests import Request
 from .responses import (
     EventSourceResponse,

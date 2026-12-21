@@ -5,11 +5,14 @@ import sys
 from pathlib import Path
 
 from baseroute import (
+    CORS,
     EventSourceResponse,
     FileResponse,
     FormData,
     HTMLResponse,
     HTTPException,
+    Identity,
+    Middleware,
     NotFound,
     RedirectResponse,
     Request,
@@ -22,9 +25,27 @@ from baseroute import (
     WebSocket,
     WebSocketException,
 )
+from baseroute.router import _Include, _WebSocketRoute
 
 BACKENDS = ("fastapi", "starlette", "flask", "tornado", "robyn", "falcon", "falcon-asgi")
 HERE = Path(__file__)
+
+
+class TokenAuth(Middleware):
+    """Accepts `authorization: secret`, or `?token=secret` on websockets."""
+
+    async def http(self, request, call_next):
+        self.check(request, request.headers.get("authorization"))
+        return await call_next(request)
+
+    async def websocket(self, ws, call_next):
+        self.check(ws, ws.query.get("token"))
+        await call_next(ws)
+
+    def check(self, conn, token):
+        if token != "secret":
+            raise Unauthorized()
+        conn.identity = Identity("alice", frozenset({"read"}), scheme="token")
 
 
 def build_router() -> Router:
@@ -119,8 +140,30 @@ def build_router() -> Router:
 
     api.include(admin, prefix="/admin")
 
+    cors = Router(prefix="/cors", middleware=[CORS(["https://app.example"], allow_methods=["GET", "PUT"], allow_headers=["x-token"])])
+
+    @cors.get("/data")
+    def cors_data():
+        return {"ok": True}
+
+    @cors.put("/data")
+    def cors_put():
+        return {"put": True}
+
+    secure = Router(prefix="/secure", middleware=[TokenAuth()])
+
+    @secure.get("/me")
+    def me(identity: Identity):
+        return {"subject": identity.subject, "scopes": sorted(identity.scopes)}
+
+    @secure.websocket("/ws")
+    async def secure_ws(ws: WebSocket, identity: Identity):
+        await ws.send_text(f"hello {identity.subject}")
+
     router = Router()
     router.include(api)
+    router.include(cors)
+    router.include(secure)
 
     @router.get("/")
     def index():
@@ -180,7 +223,10 @@ def make_app(backend: str):
 
 
 def _without_websockets(router: Router) -> Router:
-    router._entries = [e for e in router._entries if not type(e).__name__.startswith("_WebSocket")]
+    router._entries = [e for e in router._entries if not isinstance(e, _WebSocketRoute)]
+    for entry in router._entries:
+        if isinstance(entry, _Include):
+            _without_websockets(entry.router)
     return router
 
 

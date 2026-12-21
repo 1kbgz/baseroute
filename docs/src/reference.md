@@ -4,29 +4,30 @@ Everything listed here is importable from the top-level `baseroute` package.
 
 ## Router
 
-`Router(prefix: str = "")`
+`Router(prefix: str = "", *, middleware=())`
 
-Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until `apply`.
+Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method.
 
-| Method                                                                                 | Description                                                                                                     |
-| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `get(path)`, `post(path)`, `put(path)`, `patch(path)`, `delete(path)`, `options(path)` | Decorators registering a handler for one method.                                                                |
-| `route(path, methods=("GET",))`                                                        | Decorator registering a handler for several methods. Methods are `str` or `Method`.                             |
-| `websocket(path)`                                                                      | Decorator registering an async websocket handler.                                                               |
-| `middleware(fn)`                                                                       | Decorator registering async middleware for this router and every router included in it.                         |
-| `add_route(path, handler, methods=("GET",))`                                           | Non-decorator form of `route`.                                                                                  |
-| `add_websocket_route(path, handler)`                                                   | Non-decorator form of `websocket`.                                                                              |
-| `add_middleware(fn)`                                                                   | Non-decorator form of `middleware`.                                                                             |
-| `include(router, prefix="")`                                                           | Include another router's entries under `prefix`.                                                                |
-| `compile()`                                                                            | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`. |
-| `apply(app)`                                                                           | Register every route on `app` and return `app`.                                                                 |
+| Method                                                                                  | Description                                                                                                                        |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `get(path, *, middleware=())`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method, with optional route middleware.                                                   |
+| `route(path, methods=("GET",), *, middleware=())`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                |
+| `websocket(path, *, middleware=())`                                                     | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`.                             |
+| `middleware(mw)`                                                                        | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it. |
+| `websocket_middleware(fn)`                                                              | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                               |
+| `add_route(path, handler, methods=("GET",), *, middleware=())`                          | Non-decorator form of `route`.                                                                                                     |
+| `add_websocket_route(path, handler, *, middleware=())`                                  | Non-decorator form of `websocket`.                                                                                                 |
+| `add_middleware(mw, *, websocket=False)`                                                | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                          |
+| `include(router, prefix="")`                                                            | Include another router's entries under `prefix`.                                                                                   |
+| `compile()`                                                                             | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                    |
+| `apply(app)`                                                                            | Register every route on `app` and return `app`.                                                                                    |
 
 Decorators return the decorated function unchanged.
 
 Errors:
 
 - An invalid path template raises `ValueError` when the route is registered.
-- A non-async websocket handler or middleware raises `TypeError` when registered.
+- A non-async websocket handler, or middleware that is neither a `Middleware` instance nor an async function, raises `TypeError` when registered.
 - The same method registered twice on one path, or the same websocket path registered twice, raises `ValueError` from `compile` and `apply`.
 - `apply` raises `TypeError` for an app of an unsupported framework.
 
@@ -34,9 +35,33 @@ Errors:
 
 ### Middleware
 
-Middleware has the signature `async def middleware(request: Request, call_next) -> Any`. `await call_next(request)` runs the next middleware or the handler and returns a `Response`. The return value is converted like a handler's return value.
+`Middleware` is the base class for middleware objects. Subclasses override either or both methods:
 
-Order: middleware of an outer router runs before middleware of routers included in it. Within one router, the first registered runs outermost. Middleware runs for HTTP routes only. It does not run when a path parameter fails conversion.
+| Method                                         | Description                                                                                                                                                                            |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `async http(request, call_next) -> Any`        | `await call_next(request)` runs the rest of the chain and returns a `Response`. The return value is converted like a handler's. The default passes through.                            |
+| `async websocket(ws, call_next) -> None`       | Runs before the connection is accepted. `await call_next(ws)` accepts the connection and runs the handler. The default passes through.                                                 |
+| `preflight` (class attribute, default `False`) | When `True`, every path whose middleware includes this one gets an `OPTIONS` route if it has none. That route responds 204 with an `allow` header unless the middleware answers first. |
+
+An async function registered with `middleware` becomes HTTP-only middleware; one registered with `websocket_middleware` becomes websocket-only middleware.
+
+Order: middleware of an outer router runs before middleware of routers included in it, and router middleware runs before route middleware. Within one list, the first runs outermost. Middleware does not run when a path parameter fails conversion.
+
+Raising `HTTPException` in HTTP middleware produces its error response. In websocket middleware, `WebSocketException` closes the connection with its code and reason, and `HTTPException` closes it with 1008 and the exception's detail.
+
+### CORS
+
+`CORS(allow_origins=(), *, allow_origin_regex=None, allow_methods=("GET",), allow_headers=(), allow_credentials=False, expose_headers=(), max_age=600)`
+
+A `Middleware` with `preflight = True`. `"*"` in `allow_origins`, `allow_methods`, or `allow_headers` allows any value. `allow_origin_regex` must match the whole origin.
+
+| Request                                                                 | Behavior                                                                                                                                                                                                                |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No `origin` header                                                      | Passed through unchanged.                                                                                                                                                                                               |
+| `OPTIONS` with `origin` and `access-control-request-method` (preflight) | 200 with `access-control-allow-origin`, `-allow-methods`, `-allow-headers` (when headers were requested), and `-max-age`; 400 `Disallowed CORS <origin, method, headers>` if any check fails. The handler does not run. |
+| Any other request with `origin`                                         | Handled normally; if the origin is allowed, `access-control-allow-origin` and `access-control-expose-headers` (when configured) are added.                                                                              |
+
+`access-control-allow-origin` is `*` when any origin is allowed and credentials are not; otherwise it echoes the request origin and `vary: Origin` is added. `allow_credentials=True` adds `access-control-allow-credentials: true`.
 
 ## Path templates
 
@@ -69,15 +94,16 @@ Prefixes from `Router(prefix=...)` and `include(..., prefix=...)` are joined wit
 
 A handler is a sync or async function. Each parameter is filled from the first source that applies:
 
-| Parameter                                                       | Value                                          |
-| --------------------------------------------------------------- | ---------------------------------------------- |
-| annotated `Request`, or named `request`                         | the request                                    |
-| name matches a path parameter                                   | the converted path value                       |
-| annotated `bytes`                                               | `await request.body()`                         |
-| annotated `dict` or `list` (including `dict[...]`, `list[...]`) | `await request.json()`; invalid JSON gives 400 |
-| annotated `FormData`                                            | `await request.form()`                         |
-| annotated `UploadFile`                                          | the file in the form field of the same name    |
-| any other                                                       | the query parameter of the same name           |
+| Parameter                                                       | Value                                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| annotated `Request`, or named `request`                         | the request                                                              |
+| name matches a path parameter                                   | the converted path value                                                 |
+| annotated `Identity`                                            | `request.identity`; 401 if it is `None` and the parameter has no default |
+| annotated `bytes`                                               | `await request.body()`                                                   |
+| annotated `dict` or `list` (including `dict[...]`, `list[...]`) | `await request.json()`; invalid JSON gives 400                           |
+| annotated `FormData`                                            | `await request.form()`                                                   |
+| annotated `UploadFile`                                          | the file in the form field of the same name                              |
+| any other                                                       | the query parameter of the same name                                     |
 
 Query parameters annotated `int`, `float`, or `bool` are converted; `bool` accepts `1/0`, `true/false`, `yes/no`, `on/off`. `X | None` is treated as `X`. A parameter without a value uses its default; with no default the response is 400.
 
@@ -112,6 +138,7 @@ Backends construct requests; handlers receive them.
 | `cookies`     | `dict[str, str]`          | Parsed from every `Cookie` header.                                                                                              |
 | `client`      | `Address \| None`         | Peer address, when the framework reports it.                                                                                    |
 | `state`       | `dict[str, Any]`          | Per-request storage for middleware and handlers.                                                                                |
+| `identity`    | `Identity \| None`        | Set by authentication middleware; `None` by default.                                                                            |
 | `native`      | `Any`                     | The framework's own request object.                                                                                             |
 | `stream()`    | async iterator of `bytes` | Body chunks. Raises `RuntimeError` if the body was already streamed.                                                            |
 | `body()`      | coroutine → `bytes`       | The whole body, cached after the first read.                                                                                    |
@@ -144,18 +171,24 @@ Every response has `status: int`, `headers: Headers`, and `body: bytes` (empty f
 
 ## WebSocket
 
-| Member                                                                                   | Description                                                   |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `url`, `path`, `query`, `path_params`, `headers`, `cookies`, `client`, `state`, `native` | As on `Request`.                                              |
-| `receive()`                                                                              | Next message as `str` (text frame) or `bytes` (binary frame). |
-| `receive_text()`, `receive_bytes()`, `receive_json()`                                    | Next message converted.                                       |
-| `send(data)`                                                                             | Send `str` as a text frame or `bytes` as a binary frame.      |
-| `send_text(data)`, `send_bytes(data)`, `send_json(data)`                                 | Send a typed frame. `send_json` sends text.                   |
-| `close(code=1000, reason="")`                                                            | Close the connection. Further calls do nothing.               |
-| `closed`                                                                                 | `True` after `close` or a disconnect.                         |
-| `async for message in ws`                                                                | Iterate over incoming messages until the client disconnects.  |
+| Member                                                                                               | Description                                                   |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `url`, `path`, `query`, `path_params`, `headers`, `cookies`, `client`, `state`, `identity`, `native` | As on `Request`.                                              |
+| `receive()`                                                                                          | Next message as `str` (text frame) or `bytes` (binary frame). |
+| `receive_text()`, `receive_bytes()`, `receive_json()`                                                | Next message converted.                                       |
+| `send(data)`                                                                                         | Send `str` as a text frame or `bytes` as a binary frame.      |
+| `send_text(data)`, `send_bytes(data)`, `send_json(data)`                                             | Send a typed frame. `send_json` sends text.                   |
+| `close(code=1000, reason="")`                                                                        | Close the connection. Further calls do nothing.               |
+| `closed`                                                                                             | `True` after `close` or a disconnect.                         |
+| `async for message in ws`                                                                            | Iterate over incoming messages until the client disconnects.  |
 
 The connection is accepted before the handler is called and closed with 1000 after it returns. Receives and sends after the client has disconnected raise `WebSocketDisconnect`. If the handler raises `WebSocketException`, the connection is closed with its code and reason. A missing required query parameter closes the connection with 1008 before it is accepted.
+
+`Request` and `WebSocket` both subclass `Connection`, which holds the members they share: `url`, `path`, `query`, `path_params`, `headers`, `cookies`, `client`, `state`, `identity`, and `native`.
+
+## Identity
+
+`Identity(subject=None, scopes=frozenset(), claims={}, scheme="")`, a frozen dataclass describing who made a request. `subject` identifies the caller, `scopes` holds granted permissions, `claims` holds any extra attributes (for example, token claims), and `scheme` names the authentication method that set it.
 
 ## Data structures
 
