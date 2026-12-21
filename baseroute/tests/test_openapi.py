@@ -1,12 +1,13 @@
 import enum
 import json
 from dataclasses import dataclass
-from typing import Annotated, TypedDict
+from typing import Annotated
 
 import msgspec
 import pytest
 from openapi_spec_validator import validate
 from pydantic import BaseModel, Field
+from typing_extensions import TypedDict  # pydantic needs this TypedDict before Python 3.12
 
 from baseroute import Body, Cookie, Header, Middleware, OpenAPI, Path, Query, Response, Router, UploadFile
 from baseroute.models import _PlainAdapter, adapter_for, jsonable

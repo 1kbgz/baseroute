@@ -52,7 +52,7 @@ Keyword options accepted by the HTTP route decorators and `add_route`:
 | `include_in_schema` | `True`                  | When `False`, the route is left out of the OpenAPI document.                                                                          |
 | `responses`         | `{}`                    | Extra responses by status code. A value is a response object (a `model` key becomes its JSON content) or a type for the JSON content. |
 
-Model types are pydantic models, dataclasses, `TypedDict`s, msgspec `Struct`s, and `dict`, `list`, `tuple`, and `set` (with or without type arguments), including unions of these with `None`.
+Model types are pydantic models, dataclasses, `TypedDict`s (from `typing_extensions` before Python 3.12, as pydantic requires), msgspec `Struct`s, and `dict`, `list`, `tuple`, and `set` (with or without type arguments), including unions of these with `None`.
 
 ### Middleware
 
