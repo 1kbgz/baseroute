@@ -206,7 +206,7 @@
 <h2>Where frameworks still differ<a class="headerlink" href="#where-frameworks-still-differ" title="Link to this heading">¶</a></h2>
 <p>baseroute hides most differences, but it cannot add capabilities a framework does not expose:</p>
 <ul class="simple">
-<li><p>Tornado and Robyn read the whole request body before any handler runs, so <code class="docutils literal notranslate"><span class="pre">request.stream()</span></code> yields one chunk there.</p></li>
+<li><p>Robyn’s Rust server reads the whole request body before calling Python, so <code class="docutils literal notranslate"><span class="pre">request.stream()</span></code> yields one chunk there.</p></li>
 <li><p>Robyn parses multipart bodies itself and keeps neither the raw body nor the field names of files, so uploads are keyed by filename. Robyn websockets also lack path parameters, request headers, and close codes.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">falcon.App</span></code> speaks WSGI, which has no websocket support at all.</p></li>
 <li><p>Quart cancels a websocket handler when the client disconnects instead of letting <code class="docutils literal notranslate"><span class="pre">receive</span></code> report it, so the handler never sees <code class="docutils literal notranslate"><span class="pre">WebSocketDisconnect</span></code> or the close code.</p></li>

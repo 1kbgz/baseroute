@@ -358,7 +358,8 @@
     <span class="k">return</span> <span class="p">{</span><span class="s2">"bytes"</span><span class="p">:</span> <span class="n">total</span><span class="p">}</span>
 </pre></div>
 </div>
-<p>A body can be streamed once. Tornado and Robyn read the whole body before baseroute sees it, so on those frameworks the stream yields one chunk.</p>
+<p>A body can be streamed once. Robyn reads the whole body before baseroute sees it, so on Robyn the stream yields one chunk.</p>
+<p>Tornado rejects bodies larger than its <code class="docutils literal notranslate"><span class="pre">max_body_size</span></code>, 100 MB by default. To accept larger uploads, raise it when starting the server: <code class="docutils literal notranslate"><span class="pre">app.listen(port,</span> <span class="pre">max_body_size=1024**3)</span></code>.</p>
 </section>
 <section id="how-to-read-cookies-headers-and-the-client-address">
 <h3>How to read cookies, headers, and the client address<a class="headerlink" href="#how-to-read-cookies-headers-and-the-client-address" title="Link to this heading">¶</a></h3>
