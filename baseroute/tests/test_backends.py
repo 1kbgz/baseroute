@@ -67,6 +67,11 @@ def test_path_and_query_params(server):
     assert client.get("/api/items/42").json() == {"id": 42, "q": None, "limit": 10}
 
 
+def test_encoded_query(server):
+    _, _, client = server
+    assert client.get("/api/items/1", params={"q": "a b+c&d"}).json()["q"] == "a b+c&d"
+
+
 def test_bad_params(server):
     _, _, client = server
     assert client.get("/api/items/abc").status_code == 404
@@ -281,3 +286,63 @@ def test_openapi_document(server):
     docs = client.get("/docs")
     assert docs.status_code == 200
     assert "swagger" in docs.text.lower()
+
+
+def _token(client, sub="alice", scope="read", expires_in=300) -> str:
+    return client.get("/idp/token", params={"sub": sub, "scope": scope, "expires_in": expires_in}).json()["access_token"]
+
+
+def test_oauth_bearer_jwt(server):
+    _, _, client = server
+    token = _token(client)
+    for _ in range(2):
+        me = client.get("/oauth/me", headers={"authorization": f"Bearer {token}"})
+        assert me.status_code == 200
+        assert me.json() == {"subject": "alice", "scopes": ["read"], "scheme": "bearer"}
+    missing = client.get("/oauth/me")
+    assert (missing.status_code, missing.headers["www-authenticate"]) == (401, "Bearer")
+    invalid = client.get("/oauth/me", headers={"authorization": "Bearer not-a-jwt"})
+    assert invalid.status_code == 401
+    assert invalid.headers["www-authenticate"].startswith('Bearer error="invalid_token"')
+    expired = client.get("/oauth/me", headers={"authorization": f"Bearer {_token(client, expires_in=-600)}"})
+    assert expired.status_code == 401
+
+
+def test_oauth_scopes(server):
+    _, _, client = server
+    forbidden = client.get("/oauth/admin", headers={"authorization": f"Bearer {_token(client)}"})
+    assert forbidden.status_code == 403
+    assert forbidden.headers["www-authenticate"] == 'Bearer error="insufficient_scope", scope="admin"'
+    allowed = client.get("/oauth/admin", headers={"authorization": f"Bearer {_token(client, scope='read admin')}"})
+    assert allowed.status_code == 200
+
+
+def test_oauth_introspection(server):
+    _, _, client = server
+    me = client.get("/opaque/me", headers={"authorization": "Bearer opaque-bob"})
+    assert me.json() == {"subject": "bob", "scopes": ["read"], "scheme": "bearer"}
+    assert client.get("/opaque/me", headers={"authorization": "Bearer opaque-bob"}).status_code == 200
+    assert client.get("/opaque/me", headers={"authorization": "Bearer revoked"}).status_code == 401
+
+
+def test_api_key_sources(server):
+    _, _, client = server
+    expected = {"subject": "service", "scopes": [], "scheme": "apiKey"}
+    assert client.get("/keys/me", headers={"x-api-key": "key-1"}).json() == expected
+    assert client.get("/keys/me", headers={"authorization": "ApiKey key-1"}).json() == expected
+    assert client.get("/keys/me", params={"api_key": "key-1"}).json() == expected
+    assert client.get("/keys/me", cookies={"api_key": "key-1"}).json() == expected
+    assert client.get("/keys/me").status_code == 401
+    wrong = client.get("/keys/me", headers={"x-api-key": "key-2"})
+    assert (wrong.status_code, wrong.headers["www-authenticate"]) == (401, "ApiKey")
+
+
+def test_auth_websockets(server):
+    backend, port, client = server
+    if backend == "falcon":
+        pytest.skip("falcon.App has no websockets")
+    token = _token(client)
+    with ws_client.connect(f"ws://127.0.0.1:{port}/oauth/ws?access_token={token}") as ws:
+        assert ws.recv(timeout=5) == "hello alice"
+    with ws_client.connect(f"ws://127.0.0.1:{port}/keys/ws?api_key=key-1") as ws:
+        assert ws.recv(timeout=5) == "hello service"

@@ -9,7 +9,7 @@ Write request handlers, websocket handlers, and middleware once, then apply them
 
 ## Overview
 
-baseroute lets you write HTTP handlers, websocket handlers, and middleware once and apply them to FastAPI, Starlette, Flask, Tornado, Robyn, or Falcon. Requests, responses, forms, uploads, cookies, streaming, server-sent events, errors, middleware for HTTP and websockets, and CORS all use framework-neutral types, and a small Rust core parses and converts path parameters so routes match the same URLs on every framework. Type annotations validate parameters and bodies with pydantic or msgspec and describe each route in an OpenAPI document, with Swagger UI and ReDoc pages.
+baseroute lets you write HTTP handlers, websocket handlers, and middleware once and apply them to FastAPI, Starlette, Flask, Tornado, Robyn, or Falcon. Requests, responses, forms, uploads, cookies, streaming, server-sent events, errors, middleware for HTTP and websockets, CORS, and API key and OAuth 2.0 bearer authentication all use framework-neutral types, and a small Rust core parses and converts path parameters so routes match the same URLs on every framework. Type annotations validate parameters and bodies with pydantic or msgspec and describe each route in an OpenAPI document, with Swagger UI and ReDoc pages.
 
 ```python
 from pydantic import BaseModel
@@ -65,7 +65,7 @@ Install with the extras for the frameworks you use, plus `pydantic` or `msgspec`
 
 ## Documentation
 
-[Serve one router from FastAPI and Flask](docs/src/tutorial.md) walks through a first app. The [how-to guides](docs/src/how-to.md) cover parameters, headers, validated JSON and form bodies, uploads, cookies, files, streaming, server-sent events, errors, middleware, API docs, websockets, and each framework. The [API reference](docs/src/reference.md) lists every type and the differences between frameworks, and [About baseroute](docs/src/explanation.md) explains the design.
+[Serve one router from FastAPI and Flask](docs/src/tutorial.md) walks through a first app. The [how-to guides](docs/src/how-to.md) cover parameters, headers, validated JSON and form bodies, uploads, cookies, files, streaming, server-sent events, errors, authentication, middleware, API docs, websockets, and each framework. The [API reference](docs/src/reference.md) lists every type and the differences between frameworks, and [About baseroute](docs/src/explanation.md) explains the design.
 
 > [!NOTE]
 > This library was generated using [copier](https://copier.readthedocs.io/en/stable/) from the [Base Python Project Template repository](https://github.com/python-project-templates/base).

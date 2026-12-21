@@ -1,14 +1,20 @@
 """One router, served by every supported backend. Run as `python apps.py <backend> <port>`."""
 
 import asyncio
+import base64
 import sys
+import time
 from pathlib import Path
 from typing import Annotated
 
+import jwt
+from cryptography.hazmat.primitives.asymmetric import rsa
+from jwt.algorithms import RSAAlgorithm
 from pydantic import BaseModel, Field
 
 from baseroute import (
     CORS,
+    APIKey,
     EventSourceResponse,
     FileResponse,
     FormData,
@@ -18,6 +24,7 @@ from baseroute import (
     Identity,
     Middleware,
     NotFound,
+    OAuthBearer,
     OpenAPI,
     Query,
     RedirectResponse,
@@ -44,6 +51,72 @@ class NewWidget(BaseModel):
 
 class Widget(NewWidget):
     id: int
+
+
+AUDIENCE = "baseroute-tests"
+
+
+def whoami(identity: Identity):
+    return {"subject": identity.subject, "scopes": sorted(identity.scopes), "scheme": identity.scheme}
+
+
+def idp_router(issuer: str) -> Router:
+    """A minimal OpenID provider: discovery, a key set, a token minting endpoint, and introspection."""
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_jwk = {**RSAAlgorithm.to_jwk(private_key.public_key(), as_dict=True), "kid": "test", "alg": "RS256", "use": "sig"}
+    idp = Router(prefix="/idp")
+
+    @idp.get("/.well-known/openid-configuration")
+    def discovery():
+        return {"issuer": issuer, "jwks_uri": f"{issuer}/jwks", "introspection_endpoint": f"{issuer}/introspect"}
+
+    @idp.get("/jwks")
+    def jwks():
+        return {"keys": [public_jwk]}
+
+    @idp.get("/token")
+    def token(sub: str, scope: str = "", expires_in: int = 300):
+        claims = {"iss": issuer, "aud": AUDIENCE, "sub": sub, "scope": scope, "exp": int(time.time()) + expires_in}
+        return {"access_token": jwt.encode(claims, private_key, "RS256", headers={"kid": "test"})}
+
+    @idp.post("/introspect")
+    def introspect(form: FormData, request: Request):
+        if request.headers.get("authorization") != "Basic " + base64.b64encode(b"tests:secret").decode():
+            raise Unauthorized()
+        token = form.get("token", "")
+        if not isinstance(token, str) or not token.startswith("opaque-"):
+            return {"active": False}
+        return {"active": True, "sub": token.removeprefix("opaque-"), "scope": "read", "aud": AUDIENCE, "iss": issuer}
+
+    return idp
+
+
+def auth_router(issuer: str) -> Router:
+    oauth = OAuthBearer(issuer=issuer, audience=AUDIENCE)
+    bearer = Router(prefix="/oauth", middleware=[oauth])
+    bearer.get("/me")(whoami)
+    bearer.get("/admin", middleware=[oauth.requires("admin")])(whoami)
+
+    @bearer.websocket("/ws")
+    async def bearer_ws(ws: WebSocket, identity: Identity):
+        await ws.send_text(f"hello {identity.subject}")
+
+    opaque = Router(prefix="/opaque", middleware=[OAuthBearer(introspection_url=f"{issuer}/introspect", client_id="tests", client_secret="secret")])
+    opaque.get("/me")(whoami)
+
+    keys = Router(prefix="/keys", middleware=[APIKey({"key-1": "service"}, cookie="api_key")])
+    keys.get("/me")(whoami)
+
+    @keys.websocket("/ws")
+    async def keys_ws(ws: WebSocket, identity: Identity):
+        await ws.send_text(f"hello {identity.subject}")
+
+    router = Router()
+    router.include(idp_router(issuer))
+    router.include(bearer)
+    router.include(opaque)
+    router.include(keys)
+    return router
 
 
 class TokenAuth(Middleware):
@@ -212,8 +285,9 @@ def build_router() -> Router:
     return router
 
 
-def make_app(backend: str):
+def make_app(backend: str, port: int = 0):
     router = build_router()
+    router.include(auth_router(f"http://127.0.0.1:{port}/idp"))
     if backend == "fastapi":
         from fastapi import FastAPI
 
@@ -257,7 +331,7 @@ def _without_websockets(router: Router) -> Router:
 
 
 def serve(backend: str, port: int) -> None:
-    app = make_app(backend)
+    app = make_app(backend, port)
     if backend in ("fastapi", "starlette", "falcon-asgi"):
         import uvicorn
 
