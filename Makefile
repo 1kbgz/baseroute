@@ -37,8 +37,8 @@ install:  ## install python library
 #########
 .PHONY: lint-py lint-rs lint-docs lint lints
 lint-py:  ## run python linter with ruff
-	python -m ruff check baseroute
-	python -m ruff format --check baseroute
+	python -m ruff check baseroute benchmarks
+	python -m ruff format --check baseroute benchmarks
 
 lint-rs:  ## run rust linter
 	make -C rust lint
@@ -54,8 +54,8 @@ lints: lint
 
 .PHONY: fix-py fix-rs fix-docs fix format
 fix-py:  ## fix python formatting with ruff
-	python -m ruff check --fix baseroute
-	python -m ruff format baseroute
+	python -m ruff check --fix baseroute benchmarks
+	python -m ruff format baseroute benchmarks
 
 fix-rs:  ## fix rust formatting
 	make -C rust fix
@@ -115,6 +115,17 @@ coverage: coverage-py coverage-rs  ## run all tests and collect test coverage
 
 # alias
 tests: test
+
+##############
+# BENCHMARKS #
+##############
+.PHONY: benchmark benchmark-http
+
+benchmark:  ## time baseroute's per-request work in process
+	python -m pytest -p no:cacheprovider benchmarks
+
+benchmark-http:  ## compare native and baseroute handlers over HTTP on each framework
+	python -m benchmarks.http
 
 ###########
 # VERSION #
