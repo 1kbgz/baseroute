@@ -286,14 +286,16 @@ def build_router() -> Router:
 
         return StreamingResponse(chunks(), media_type="text/plain")
 
-    streaming = {"open": 0}
+    streaming = {"open": 0, "stop": False}
 
     @api.get("/endless-async")
     def endless_async():
         async def chunks():
-            streaming["open"] += 1
+            streaming.update(open=streaming["open"] + 1, stop=False)
             try:
                 for i in range(1000):
+                    if streaming["stop"]:
+                        return
                     await asyncio.sleep(0.01)
                     yield f"chunk{i};"
             finally:
@@ -304,6 +306,10 @@ def build_router() -> Router:
     @api.get("/endless-async/open")
     def endless_async_open():
         return streaming
+
+    @api.post("/endless-async/stop")
+    def endless_async_stop():
+        streaming["stop"] = True
 
     request_tag: ContextVar[str | None] = ContextVar("request_tag", default=None)
 
