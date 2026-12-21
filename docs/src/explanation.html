@@ -130,6 +130,9 @@
     <a href="#types-validation-and-the-api-document">Types, validation, and the API document</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#authentication-across-event-loops">Authentication across event loops</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#sync-and-async">Sync and async</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -144,7 +147,7 @@
       <div class="fd-prose">
   <section class="tex2jax_ignore mathjax_ignore" id="about-baseroute">
 <h1>About baseroute<a class="headerlink" href="#about-baseroute" title="Link to this heading">¶</a></h1>
-<p>This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, and where the frameworks still differ.</p>
+<p>This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, how authentication works on every event loop model, and where the frameworks still differ.</p>
 <section id="routers-describe-apps-execute">
 <h2>Routers describe, apps execute<a class="headerlink" href="#routers-describe-apps-execute" title="Link to this heading">¶</a></h2>
 <p>Most Python web frameworks register a route the moment the decorator runs: <code class="docutils literal notranslate"><span class="pre">&#64;app.get</span></code> needs an <code class="docutils literal notranslate"><span class="pre">app</span></code>. That ties every handler to one framework and to one application object, and it makes the order of registration matter.</p>
@@ -175,6 +178,12 @@
 <p>Validation is delegated to pydantic or msgspec instead of being written again. Pydantic covers the widest range of types, including dataclasses and <code class="docutils literal notranslate"><span class="pre">TypedDict</span></code>s, and produces the error format that FastAPI users already know, so baseroute uses it by default and shapes msgspec’s errors to match. msgspec is used only for types that involve a <code class="docutils literal notranslate"><span class="pre">Struct</span></code>, because those are the cases where someone chose msgspec. Neither library is a hard dependency: a router that only uses <code class="docutils literal notranslate"><span class="pre">str</span></code>, <code class="docutils literal notranslate"><span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code>, and <code class="docutils literal notranslate"><span class="pre">bool</span></code> parameters works without either.</p>
 <p>Path parameters are the one place where a bad value gives 404 instead of 422. A path like <code class="docutils literal notranslate"><span class="pre">/items/{id:int}</span></code> is a statement about which URLs exist: <code class="docutils literal notranslate"><span class="pre">/items/abc</span></code> is not an item with an invalid id but a URL that matches nothing. Query parameters, headers, and bodies are inputs to a URL that does exist, so their errors are 422.</p>
 <p>FastAPI and Robyn already publish an OpenAPI document and serve docs pages for it. Serving a second document from baseroute would split the API across two pages, so on those frameworks <code class="docutils literal notranslate"><span class="pre">apply</span></code> merges baseroute’s operations and component schemas into the framework’s own document. The native routes and the baseroute routes then appear together, and settings such as FastAPI’s <code class="docutils literal notranslate"><span class="pre">docs_url</span></code> keep working. Other frameworks have no document to merge into, so baseroute serves its own when asked.</p>
+</section>
+<section id="authentication-across-event-loops">
+<h2>Authentication across event loops<a class="headerlink" href="#authentication-across-event-loops" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> has to fetch signing keys and call introspection endpoints, and the obvious way to do that is to keep one <code class="docutils literal notranslate"><span class="pre">httpx2.AsyncClient</span></code> for the life of the middleware. That breaks on Flask and Falcon WSGI, where each request runs in its own short-lived event loop: a client created during one request is tied to that request’s loop and fails when the next request uses it. So the middleware keeps only plain data between requests (the key set, the discovery document, and introspection answers) and opens a client for each fetch. Fetches are rare, because keys are cached for <code class="docutils literal notranslate"><span class="pre">cache_seconds</span></code>, so the cost of a new connection does not matter.</p>
+<p>Caching keys raises the question of key rotation. When a token names a key that is not in the cached set, the server may have rotated keys, so the middleware fetches the set again. Anyone can send a token with a made-up key ID, so that refetch is limited to once every 30 seconds; otherwise each such request would also hit the authorization server.</p>
+<p>An unreachable authorization server gives 503 rather than 401. The token may well be valid, and telling a client its credentials are wrong would send it to log in again when retrying later is the right response.</p>
 </section>
 <section id="sync-and-async">
 <h2>Sync and async<a class="headerlink" href="#sync-and-async" title="Link to this heading">¶</a></h2>
@@ -233,6 +242,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#types-validation-and-the-api-document">Types, validation, and the API document</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#authentication-across-event-loops">Authentication across event loops</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#sync-and-async">Sync and async</a>

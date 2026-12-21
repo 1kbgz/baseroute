@@ -170,10 +170,28 @@
     <a href="#how-to-return-an-error-from-anywhere-in-a-request">How to return an error from anywhere in a request</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
-    <a href="#middleware">Middleware</a>
+    <a href="#authentication">Authentication</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
-    <a href="#how-to-require-authentication-for-a-group-of-routes">How to require authentication for a group of routes</a>
+    <a href="#how-to-require-an-api-key">How to require an API key</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-accept-oauth-2-0-access-tokens">How to accept OAuth 2.0 access tokens</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-check-opaque-tokens-with-token-introspection">How to check opaque tokens with token introspection</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-require-scopes-on-a-route">How to require scopes on a route</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-authenticate-websockets-with-a-token">How to authenticate websockets with a token</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-write-your-own-authentication-middleware">How to write your own authentication middleware</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#middleware">Middleware</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-add-middleware-to-a-single-route">How to add middleware to a single route</a>
@@ -485,11 +503,97 @@
 <p>For a status without a named class, raise <code class="docutils literal notranslate"><span class="pre">HTTPException(status,</span> <span class="pre">detail)</span></code>. Middleware outside the raising point still sees the error response, so headers added by middleware are still sent.</p>
 </section>
 </section>
-<section id="middleware">
-<h2>Middleware<a class="headerlink" href="#middleware" title="Link to this heading">¶</a></h2>
-<section id="how-to-require-authentication-for-a-group-of-routes">
-<h3>How to require authentication for a group of routes<a class="headerlink" href="#how-to-require-authentication-for-a-group-of-routes" title="Link to this heading">¶</a></h3>
-<p>Subclass <code class="docutils literal notranslate"><span class="pre">Middleware</span></code> so one class checks both HTTP requests and websockets. Set <code class="docutils literal notranslate"><span class="pre">identity</span></code> on the connection, then put the routes on their own router with the middleware:</p>
+<section id="authentication">
+<h2>Authentication<a class="headerlink" href="#authentication" title="Link to this heading">¶</a></h2>
+<section id="how-to-require-an-api-key">
+<h3>How to require an API key<a class="headerlink" href="#how-to-require-an-api-key" title="Link to this heading">¶</a></h3>
+<p>Add <code class="docutils literal notranslate"><span class="pre">APIKey</span></code> to the router that holds the protected routes. Map each key to the subject it identifies:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIKey</span><span class="p">,</span> <span class="n">Identity</span>
+
+<span class="n">service</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/service"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">APIKey</span><span class="p">({</span><span class="s2">"k3y-for-billing"</span><span class="p">:</span> <span class="s2">"billing"</span><span class="p">,</span> <span class="s2">"k3y-for-search"</span><span class="p">:</span> <span class="s2">"search"</span><span class="p">})])</span>
+
+
+<span class="nd">@service</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/whoami"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">service_whoami</span><span class="p">(</span><span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"caller"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">}</span>
+
+
+<span class="n">router</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">service</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Clients send the key as <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">ApiKey</span> <span class="pre">&lt;key&gt;</span></code>, in the <code class="docutils literal notranslate"><span class="pre">x-api-key</span></code> header, or in the <code class="docutils literal notranslate"><span class="pre">api_key</span></code> query parameter. Requests without a valid key get 401. To change where the key is read, pass <code class="docutils literal notranslate"><span class="pre">header=</span></code>, <code class="docutils literal notranslate"><span class="pre">query=</span></code>, <code class="docutils literal notranslate"><span class="pre">cookie=</span></code>, or <code class="docutils literal notranslate"><span class="pre">authorization=</span></code> with the new name, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to stop reading from that place.</p>
+<p>To look keys up somewhere else, such as a database, pass <code class="docutils literal notranslate"><span class="pre">verify</span></code> instead of a key list. It receives the key and returns the subject, an <code class="docutils literal notranslate"><span class="pre">Identity</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for an unknown key, and it may be async:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lookup_key</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Identity</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">record</span> <span class="o">=</span> <span class="k">await</span> <span class="n">keys_table</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>  <span class="c1"># your own storage</span>
+    <span class="k">return</span> <span class="n">Identity</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">owner</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">scopes</span><span class="p">))</span> <span class="k">if</span> <span class="n">record</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="n">partners</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/partners"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">APIKey</span><span class="p">(</span><span class="n">verify</span><span class="o">=</span><span class="n">lookup_key</span><span class="p">)])</span>
+</pre></div>
+</div>
+</section>
+<section id="how-to-accept-oauth-2-0-access-tokens">
+<h3>How to accept OAuth 2.0 access tokens<a class="headerlink" href="#how-to-accept-oauth-2-0-access-tokens" title="Link to this heading">¶</a></h3>
+<p>Install the <code class="docutils literal notranslate"><span class="pre">oauth</span></code> extra (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;baseroute[oauth]&quot;</span></code>), then add <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> with your authorization server’s issuer URL and the audience your API expects:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">OAuthBearer</span>
+
+<span class="n">oauth</span> <span class="o">=</span> <span class="n">OAuthBearer</span><span class="p">(</span><span class="n">issuer</span><span class="o">=</span><span class="s2">"https://login.example.com"</span><span class="p">,</span> <span class="n">audience</span><span class="o">=</span><span class="s2">"https://api.example.com"</span><span class="p">)</span>
+<span class="n">api</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/v1"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">oauth</span><span class="p">])</span>
+
+
+<span class="nd">@api</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/profile"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">profile</span><span class="p">(</span><span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"user"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">claims</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)}</span>
+</pre></div>
+</div>
+<p>Clients send <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">&lt;token&gt;</span></code>. The middleware reads the issuer’s OpenID Connect discovery document to find its signing keys, then checks each token’s signature, expiry, issuer, and audience. A missing token gets 401 with <code class="docutils literal notranslate"><span class="pre">WWW-Authenticate:</span> <span class="pre">Bearer</span></code>, and a token that fails a check gets 401 with <code class="docutils literal notranslate"><span class="pre">error=&quot;invalid_token&quot;</span></code>.</p>
+<p>If your server does not publish discovery metadata, pass <code class="docutils literal notranslate"><span class="pre">jwks_url=</span></code> instead. For tokens signed with a shared secret, pass <code class="docutils literal notranslate"><span class="pre">key=</span></code> and <code class="docutils literal notranslate"><span class="pre">algorithms=[&quot;HS256&quot;]</span></code>.</p>
+</section>
+<section id="how-to-check-opaque-tokens-with-token-introspection">
+<h3>How to check opaque tokens with token introspection<a class="headerlink" href="#how-to-check-opaque-tokens-with-token-introspection" title="Link to this heading">¶</a></h3>
+<p>If your authorization server issues tokens that are not JWTs, give <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> its introspection endpoint and the credentials your API uses to call it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">oauth</span> <span class="o">=</span> <span class="n">OAuthBearer</span><span class="p">(</span>
+    <span class="n">introspection_url</span><span class="o">=</span><span class="s2">"https://login.example.com/oauth2/introspect"</span><span class="p">,</span>
+    <span class="n">client_id</span><span class="o">=</span><span class="s2">"inventory-api"</span><span class="p">,</span>
+    <span class="n">client_secret</span><span class="o">=</span><span class="s2">"from-your-secret-store"</span><span class="p">,</span>
+    <span class="n">audience</span><span class="o">=</span><span class="s2">"https://api.example.com"</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>Each new token is sent to the endpoint once. The answer is cached until the token expires, or for <code class="docutils literal notranslate"><span class="pre">cache_seconds</span></code> (300 by default) if that is sooner.</p>
+</section>
+<section id="how-to-require-scopes-on-a-route">
+<h3>How to require scopes on a route<a class="headerlink" href="#how-to-require-scopes-on-a-route" title="Link to this heading">¶</a></h3>
+<p>Add <code class="docutils literal notranslate"><span class="pre">oauth.requires(...)</span></code> as route middleware, after <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> has run on the router:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">oauth</span> <span class="o">=</span> <span class="n">OAuthBearer</span><span class="p">(</span><span class="n">issuer</span><span class="o">=</span><span class="s2">"https://login.example.com"</span><span class="p">,</span> <span class="n">audience</span><span class="o">=</span><span class="s2">"https://api.example.com"</span><span class="p">)</span>
+<span class="n">orders</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/orders"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">oauth</span><span class="p">])</span>
+
+
+<span class="nd">@orders</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">list_orders</span><span class="p">():</span>
+    <span class="k">return</span> <span class="p">[]</span>
+
+
+<span class="nd">@orders</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/{order_id:int}"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">oauth</span><span class="o">.</span><span class="n">requires</span><span class="p">(</span><span class="s2">"orders:write"</span><span class="p">)])</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">cancel_order</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+    <span class="k">return</span> <span class="kc">None</span>
+</pre></div>
+</div>
+<p>A token without every listed scope gets 403 with <code class="docutils literal notranslate"><span class="pre">error=&quot;insufficient_scope&quot;</span></code>, and the API docs list the scope on that route. With API keys or your own middleware, use <code class="docutils literal notranslate"><span class="pre">requires_scopes(&quot;orders:write&quot;)</span></code> instead; it checks <code class="docutils literal notranslate"><span class="pre">identity.scopes</span></code> whatever set them.</p>
+</section>
+<section id="how-to-authenticate-websockets-with-a-token">
+<h3>How to authenticate websockets with a token<a class="headerlink" href="#how-to-authenticate-websockets-with-a-token" title="Link to this heading">¶</a></h3>
+<p>Browsers cannot set headers when opening a websocket, so both middleware also read a query parameter on websockets: <code class="docutils literal notranslate"><span class="pre">?access_token=&lt;token&gt;</span></code> for <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> and <code class="docutils literal notranslate"><span class="pre">?api_key=&lt;key&gt;</span></code> for <code class="docutils literal notranslate"><span class="pre">APIKey</span></code>. Put the websocket route behind the same middleware as your HTTP routes:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@api</span><span class="o">.</span><span class="n">websocket</span><span class="p">(</span><span class="s2">"/notifications"</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">notifications</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send_json</span><span class="p">({</span><span class="s2">"hello"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>A connection that fails the check is closed with code 1008 before it is accepted. Query strings are often written to access logs, so prefer short-lived tokens here.</p>
+</section>
+<section id="how-to-write-your-own-authentication-middleware">
+<h3>How to write your own authentication middleware<a class="headerlink" href="#how-to-write-your-own-authentication-middleware" title="Link to this heading">¶</a></h3>
+<p>When neither API keys nor OAuth fits, subclass <code class="docutils literal notranslate"><span class="pre">Middleware</span></code> so one class checks both HTTP requests and websockets. Set <code class="docutils literal notranslate"><span class="pre">identity</span></code> on the connection, then put the routes on their own router with the middleware:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identity</span><span class="p">,</span> <span class="n">Middleware</span><span class="p">,</span> <span class="n">Unauthorized</span>
 
 
@@ -522,6 +626,9 @@
 </div>
 <p>A handler parameter annotated <code class="docutils literal notranslate"><span class="pre">Identity</span></code> receives <code class="docutils literal notranslate"><span class="pre">conn.identity</span></code>, and the request gets 401 if no middleware set one. Annotate it <code class="docutils literal notranslate"><span class="pre">Identity</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></code> to allow anonymous requests. A websocket middleware runs before the connection is accepted, so raising there rejects the handshake.</p>
 </section>
+</section>
+<section id="middleware">
+<h2>Middleware<a class="headerlink" href="#middleware" title="Link to this heading">¶</a></h2>
 <section id="how-to-add-middleware-to-a-single-route">
 <h3>How to add middleware to a single route<a class="headerlink" href="#how-to-add-middleware-to-a-single-route" title="Link to this heading">¶</a></h3>
 <p>Pass <code class="docutils literal notranslate"><span class="pre">middleware=</span></code> to the route decorator. Route middleware runs inside the router’s middleware:</p>
@@ -657,7 +764,7 @@
 </section>
 <section id="how-to-show-authentication-in-the-api-docs">
 <h3>How to show authentication in the API docs<a class="headerlink" href="#how-to-show-authentication-in-the-api-docs" title="Link to this heading">¶</a></h3>
-<p>Override <code class="docutils literal notranslate"><span class="pre">openapi_security</span></code> in your authentication middleware. Return the security schemes and the requirements that satisfy the middleware:</p>
+<p><code class="docutils literal notranslate"><span class="pre">APIKey</span></code> and <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> add themselves to the API docs. For your own authentication middleware, override <code class="docutils literal notranslate"><span class="pre">openapi_security</span></code>. Return the security schemes and the requirements that satisfy the middleware:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Middleware</span><span class="p">,</span> <span class="n">Unauthorized</span>
 
 
@@ -831,10 +938,28 @@
     <a href="#how-to-return-an-error-from-anywhere-in-a-request">How to return an error from anywhere in a request</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
-    <a href="#middleware">Middleware</a>
+    <a href="#authentication">Authentication</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
-    <a href="#how-to-require-authentication-for-a-group-of-routes">How to require authentication for a group of routes</a>
+    <a href="#how-to-require-an-api-key">How to require an API key</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-accept-oauth-2-0-access-tokens">How to accept OAuth 2.0 access tokens</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-check-opaque-tokens-with-token-introspection">How to check opaque tokens with token introspection</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-require-scopes-on-a-route">How to require scopes on a route</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-authenticate-websockets-with-a-token">How to authenticate websockets with a token</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-write-your-own-authentication-middleware">How to write your own authentication middleware</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#middleware">Middleware</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-add-middleware-to-a-single-route">How to add middleware to a single route</a>

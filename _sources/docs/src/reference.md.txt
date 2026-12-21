@@ -85,6 +85,87 @@ A `Middleware` with `preflight = True`. `"*"` in `allow_origins`, `allow_methods
 
 `access-control-allow-origin` is `*` when any origin is allowed and credentials are not; otherwise it echoes the request origin and `vary: Origin` is added. `allow_credentials=True` adds `access-control-allow-credentials: true`.
 
+## Authentication
+
+The middleware below set `identity` on the connection, check HTTP requests and websockets alike, and describe themselves to the [OpenAPI](#openapi) document. A failed websocket check closes the connection with 1008 and the error detail as the reason, before the connection is accepted.
+
+### APIKey
+
+`APIKey(keys=(), *, verify=None, header="x-api-key", query="api_key", cookie=None, authorization="ApiKey", required=True, scheme_name="APIKey")`
+
+| Parameter                   | Description                                                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keys`                      | Valid keys: an iterable of keys, or a mapping of key to subject.                                                                                                                      |
+| `verify`                    | Called with the key instead of checking `keys`; sync or async. Returns an `Identity`, a subject `str`, `True` for a valid key without a subject, or a false value for an invalid key. |
+| `authorization`             | Scheme read from `Authorization: <scheme> <key>`, compared without case.                                                                                                              |
+| `header`, `query`, `cookie` | Names of the header, query parameter, and cookie holding the key.                                                                                                                     |
+| `required`                  | When `False`, a connection without a key passes with `identity` unchanged. An invalid key is still rejected.                                                                          |
+| `scheme_name`               | Prefix of the OpenAPI security scheme names.                                                                                                                                          |
+
+Exactly one of `keys` and `verify` must be given, otherwise `TypeError`. Set a source to `None` to stop reading it. Sources are read in the order `authorization`, `header`, `query`, `cookie`, and the first one present is used. Keys in `keys` are compared by SHA-256 digest.
+
+The identity has `scheme="apiKey"` and, for `keys`, the mapped subject or `None`.
+
+| Condition             | Response              |
+| --------------------- | --------------------- |
+| No key and `required` | 401 `missing API key` |
+| Key not valid         | 401 `invalid API key` |
+
+401 responses carry `WWW-Authenticate: <authorization>` when `authorization` is set.
+
+OpenAPI: one `apiKey` scheme per enabled source, named `<scheme_name>Authorization`, `<scheme_name>Header`, `<scheme_name>Query`, and `<scheme_name>Cookie`. Each is an alternative requirement; with `required=False` an empty requirement is added too.
+
+### OAuthBearer
+
+`OAuthBearer(*, issuer=None, audience=None, key=None, algorithms=("RS256",), jwks_url=None, metadata_url=None, introspection_url=None, client_id=None, client_secret=None, required=True, leeway=30, cache_seconds=300, timeout=5, websocket_query="access_token", scheme_name="OAuth", openapi_scheme=None)`
+
+Requires the `oauth` extra (PyJWT and httpx2). At least one of `key`, `jwks_url`, `issuer`, and `introspection_url` must be given, otherwise `TypeError`.
+
+| Parameter                    | Description                                                                                                      |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `issuer`                     | Expected `iss` claim. Also sets `metadata_url` when that is not given.                                           |
+| `audience`                   | Expected `aud`: a string, or a sequence of which the token must contain one. Not checked when `None`.            |
+| `key`                        | Verification key for JWTs (a shared secret or public key in a form PyJWT accepts). Skips fetching keys.          |
+| `algorithms`                 | Accepted JWT signing algorithms.                                                                                 |
+| `jwks_url`                   | URL of the JSON Web Key Set. Defaults to `jwks_uri` from the metadata document.                                  |
+| `metadata_url`               | Discovery document URL. Defaults to `<issuer>/.well-known/openid-configuration`.                                 |
+| `introspection_url`          | RFC 7662 introspection endpoint. When set, every token is introspected instead of decoded.                       |
+| `client_id`, `client_secret` | HTTP Basic credentials for the introspection endpoint.                                                           |
+| `required`                   | When `False`, a connection without a token passes with `identity` unchanged. An invalid token is still rejected. |
+| `leeway`                     | Seconds of clock skew allowed for `exp`, `nbf`, and `iat`.                                                       |
+| `cache_seconds`              | How long fetched keys and introspection results are reused.                                                      |
+| `timeout`                    | Seconds before a request to the authorization server fails.                                                      |
+| `websocket_query`            | Query parameter read for the token on websockets when no `Authorization` header is present. `None` turns it off. |
+| `scheme_name`                | Name of the OpenAPI security scheme.                                                                             |
+| `openapi_scheme`             | OpenAPI security scheme object to publish instead of the default.                                                |
+
+Tokens are read from `Authorization: Bearer <token>`, the scheme compared without case.
+
+JWTs must carry `exp`. They are checked for signature, algorithm, expiry, not-before, issuer, and audience. The signing key is chosen by the token's `kid` header, or is the only key in the set when the token has no `kid`. Keys are fetched on first use and again after `cache_seconds`. A token naming an unknown `kid` causes a refetch, at most once every 30 seconds.
+
+Introspected tokens must have `"active": true`. `iss` and `aud`, when present in the answer, must match `issuer` and `audience`. Results are cached per token until `exp` or for `cache_seconds`, whichever is sooner, for up to 1024 tokens.
+
+The identity has `scheme="bearer"`, `subject` from `sub`, `claims` with every claim, and `scopes` from `scope` (space-separated) or `scp` (a list).
+
+| Condition                                                   | Response                                                                       |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| No token and `required`                                     | 401, `WWW-Authenticate: Bearer`                                                |
+| Token fails a check                                         | 401, `WWW-Authenticate: Bearer error="invalid_token", error_description="..."` |
+| Authorization server unreachable, or its answer is not JSON | 503                                                                            |
+
+| Method                                         | Description                                                                   |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| `requires(*scopes)`                            | `requires_scopes(*scopes, scheme=scheme_name)`.                               |
+| `async authenticate(conn, *, websocket=False)` | Set `conn.identity` from the token, or raise. Used by `http` and `websocket`. |
+
+OpenAPI: `openapi_scheme` if given; otherwise `openIdConnect` with `metadata_url` when `issuer` is set, else `http` `bearer` (with `bearerFormat: JWT` unless introspecting).
+
+### requires_scopes
+
+`requires_scopes(*scopes, scheme=None)`
+
+Returns middleware that checks `identity.scopes` contains every scope in `scopes`. Without an identity the response is 401. With missing scopes it is 403; when the identity's scheme is `bearer`, the response carries `WWW-Authenticate: Bearer error="insufficient_scope", scope="..."`. Place it after the authentication middleware. When `scheme` is given, the API docs list the scopes as the requirement for that security scheme.
+
 ## Path templates
 
 Paths start with `/`. A segment written as `{name}` or `{name:converter}` is a parameter. A parameter must fill a whole segment, and names must be unique Python identifiers.

@@ -131,6 +131,18 @@
     <a href="#cors">CORS</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#authentication">Authentication</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#apikey">APIKey</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#oauthbearer">OAuthBearer</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#requires-scopes">requires_scopes</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#path-templates">Path templates</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -348,6 +360,162 @@
 </tbody>
 </table>
 <p><code class="docutils literal notranslate"><span class="pre">access-control-allow-origin</span></code> is <code class="docutils literal notranslate"><span class="pre">*</span></code> when any origin is allowed and credentials are not; otherwise it echoes the request origin and <code class="docutils literal notranslate"><span class="pre">vary:</span> <span class="pre">Origin</span></code> is added. <code class="docutils literal notranslate"><span class="pre">allow_credentials=True</span></code> adds <code class="docutils literal notranslate"><span class="pre">access-control-allow-credentials:</span> <span class="pre">true</span></code>.</p>
+</section>
+</section>
+<section id="authentication">
+<h2>Authentication<a class="headerlink" href="#authentication" title="Link to this heading">¶</a></h2>
+<p>The middleware below set <code class="docutils literal notranslate"><span class="pre">identity</span></code> on the connection, check HTTP requests and websockets alike, and describe themselves to the <a class="reference internal" href="#openapi"><span class="xref myst">OpenAPI</span></a> document. A failed websocket check closes the connection with 1008 and the error detail as the reason, before the connection is accepted.</p>
+<section id="apikey">
+<h3>APIKey<a class="headerlink" href="#apikey" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">APIKey(keys=(),</span> <span class="pre">*,</span> <span class="pre">verify=None,</span> <span class="pre">header=&quot;x-api-key&quot;,</span> <span class="pre">query=&quot;api_key&quot;,</span> <span class="pre">cookie=None,</span> <span class="pre">authorization=&quot;ApiKey&quot;,</span> <span class="pre">required=True,</span> <span class="pre">scheme_name=&quot;APIKey&quot;)</span></code></p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">keys</span></code></p></td>
+<td><p>Valid keys: an iterable of keys, or a mapping of key to subject.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">verify</span></code></p></td>
+<td><p>Called with the key instead of checking <code class="docutils literal notranslate"><span class="pre">keys</span></code>; sync or async. Returns an <code class="docutils literal notranslate"><span class="pre">Identity</span></code>, a subject <code class="docutils literal notranslate"><span class="pre">str</span></code>, <code class="docutils literal notranslate"><span class="pre">True</span></code> for a valid key without a subject, or a false value for an invalid key.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">authorization</span></code></p></td>
+<td><p>Scheme read from <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">&lt;scheme&gt;</span> <span class="pre">&lt;key&gt;</span></code>, compared without case.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">query</span></code>, <code class="docutils literal notranslate"><span class="pre">cookie</span></code></p></td>
+<td><p>Names of the header, query parameter, and cookie holding the key.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">required</span></code></p></td>
+<td><p>When <code class="docutils literal notranslate"><span class="pre">False</span></code>, a connection without a key passes with <code class="docutils literal notranslate"><span class="pre">identity</span></code> unchanged. An invalid key is still rejected.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scheme_name</span></code></p></td>
+<td><p>Prefix of the OpenAPI security scheme names.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Exactly one of <code class="docutils literal notranslate"><span class="pre">keys</span></code> and <code class="docutils literal notranslate"><span class="pre">verify</span></code> must be given, otherwise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. Set a source to <code class="docutils literal notranslate"><span class="pre">None</span></code> to stop reading it. Sources are read in the order <code class="docutils literal notranslate"><span class="pre">authorization</span></code>, <code class="docutils literal notranslate"><span class="pre">header</span></code>, <code class="docutils literal notranslate"><span class="pre">query</span></code>, <code class="docutils literal notranslate"><span class="pre">cookie</span></code>, and the first one present is used. Keys in <code class="docutils literal notranslate"><span class="pre">keys</span></code> are compared by SHA-256 digest.</p>
+<p>The identity has <code class="docutils literal notranslate"><span class="pre">scheme=&quot;apiKey&quot;</span></code> and, for <code class="docutils literal notranslate"><span class="pre">keys</span></code>, the mapped subject or <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Condition</p></th>
+<th class="head"><p>Response</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>No key and <code class="docutils literal notranslate"><span class="pre">required</span></code></p></td>
+<td><p>401 <code class="docutils literal notranslate"><span class="pre">missing</span> <span class="pre">API</span> <span class="pre">key</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Key not valid</p></td>
+<td><p>401 <code class="docutils literal notranslate"><span class="pre">invalid</span> <span class="pre">API</span> <span class="pre">key</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>401 responses carry <code class="docutils literal notranslate"><span class="pre">WWW-Authenticate:</span> <span class="pre">&lt;authorization&gt;</span></code> when <code class="docutils literal notranslate"><span class="pre">authorization</span></code> is set.</p>
+<p>OpenAPI: one <code class="docutils literal notranslate"><span class="pre">apiKey</span></code> scheme per enabled source, named <code class="docutils literal notranslate"><span class="pre">&lt;scheme_name&gt;Authorization</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;scheme_name&gt;Header</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;scheme_name&gt;Query</span></code>, and <code class="docutils literal notranslate"><span class="pre">&lt;scheme_name&gt;Cookie</span></code>. Each is an alternative requirement; with <code class="docutils literal notranslate"><span class="pre">required=False</span></code> an empty requirement is added too.</p>
+</section>
+<section id="oauthbearer">
+<h3>OAuthBearer<a class="headerlink" href="#oauthbearer" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">OAuthBearer(*,</span> <span class="pre">issuer=None,</span> <span class="pre">audience=None,</span> <span class="pre">key=None,</span> <span class="pre">algorithms=(&quot;RS256&quot;,),</span> <span class="pre">jwks_url=None,</span> <span class="pre">metadata_url=None,</span> <span class="pre">introspection_url=None,</span> <span class="pre">client_id=None,</span> <span class="pre">client_secret=None,</span> <span class="pre">required=True,</span> <span class="pre">leeway=30,</span> <span class="pre">cache_seconds=300,</span> <span class="pre">timeout=5,</span> <span class="pre">websocket_query=&quot;access_token&quot;,</span> <span class="pre">scheme_name=&quot;OAuth&quot;,</span> <span class="pre">openapi_scheme=None)</span></code></p>
+<p>Requires the <code class="docutils literal notranslate"><span class="pre">oauth</span></code> extra (PyJWT and httpx2). At least one of <code class="docutils literal notranslate"><span class="pre">key</span></code>, <code class="docutils literal notranslate"><span class="pre">jwks_url</span></code>, <code class="docutils literal notranslate"><span class="pre">issuer</span></code>, and <code class="docutils literal notranslate"><span class="pre">introspection_url</span></code> must be given, otherwise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">issuer</span></code></p></td>
+<td><p>Expected <code class="docutils literal notranslate"><span class="pre">iss</span></code> claim. Also sets <code class="docutils literal notranslate"><span class="pre">metadata_url</span></code> when that is not given.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">audience</span></code></p></td>
+<td><p>Expected <code class="docutils literal notranslate"><span class="pre">aud</span></code>: a string, or a sequence of which the token must contain one. Not checked when <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">key</span></code></p></td>
+<td><p>Verification key for JWTs (a shared secret or public key in a form PyJWT accepts). Skips fetching keys.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">algorithms</span></code></p></td>
+<td><p>Accepted JWT signing algorithms.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">jwks_url</span></code></p></td>
+<td><p>URL of the JSON Web Key Set. Defaults to <code class="docutils literal notranslate"><span class="pre">jwks_uri</span></code> from the metadata document.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">metadata_url</span></code></p></td>
+<td><p>Discovery document URL. Defaults to <code class="docutils literal notranslate"><span class="pre">&lt;issuer&gt;/.well-known/openid-configuration</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">introspection_url</span></code></p></td>
+<td><p>RFC 7662 introspection endpoint. When set, every token is introspected instead of decoded.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">client_id</span></code>, <code class="docutils literal notranslate"><span class="pre">client_secret</span></code></p></td>
+<td><p>HTTP Basic credentials for the introspection endpoint.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">required</span></code></p></td>
+<td><p>When <code class="docutils literal notranslate"><span class="pre">False</span></code>, a connection without a token passes with <code class="docutils literal notranslate"><span class="pre">identity</span></code> unchanged. An invalid token is still rejected.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">leeway</span></code></p></td>
+<td><p>Seconds of clock skew allowed for <code class="docutils literal notranslate"><span class="pre">exp</span></code>, <code class="docutils literal notranslate"><span class="pre">nbf</span></code>, and <code class="docutils literal notranslate"><span class="pre">iat</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cache_seconds</span></code></p></td>
+<td><p>How long fetched keys and introspection results are reused.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">timeout</span></code></p></td>
+<td><p>Seconds before a request to the authorization server fails.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">websocket_query</span></code></p></td>
+<td><p>Query parameter read for the token on websockets when no <code class="docutils literal notranslate"><span class="pre">Authorization</span></code> header is present. <code class="docutils literal notranslate"><span class="pre">None</span></code> turns it off.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scheme_name</span></code></p></td>
+<td><p>Name of the OpenAPI security scheme.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">openapi_scheme</span></code></p></td>
+<td><p>OpenAPI security scheme object to publish instead of the default.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Tokens are read from <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">&lt;token&gt;</span></code>, the scheme compared without case.</p>
+<p>JWTs must carry <code class="docutils literal notranslate"><span class="pre">exp</span></code>. They are checked for signature, algorithm, expiry, not-before, issuer, and audience. The signing key is chosen by the token’s <code class="docutils literal notranslate"><span class="pre">kid</span></code> header, or is the only key in the set when the token has no <code class="docutils literal notranslate"><span class="pre">kid</span></code>. Keys are fetched on first use and again after <code class="docutils literal notranslate"><span class="pre">cache_seconds</span></code>. A token naming an unknown <code class="docutils literal notranslate"><span class="pre">kid</span></code> causes a refetch, at most once every 30 seconds.</p>
+<p>Introspected tokens must have <code class="docutils literal notranslate"><span class="pre">&quot;active&quot;:</span> <span class="pre">true</span></code>. <code class="docutils literal notranslate"><span class="pre">iss</span></code> and <code class="docutils literal notranslate"><span class="pre">aud</span></code>, when present in the answer, must match <code class="docutils literal notranslate"><span class="pre">issuer</span></code> and <code class="docutils literal notranslate"><span class="pre">audience</span></code>. Results are cached per token until <code class="docutils literal notranslate"><span class="pre">exp</span></code> or for <code class="docutils literal notranslate"><span class="pre">cache_seconds</span></code>, whichever is sooner, for up to 1024 tokens.</p>
+<p>The identity has <code class="docutils literal notranslate"><span class="pre">scheme=&quot;bearer&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">subject</span></code> from <code class="docutils literal notranslate"><span class="pre">sub</span></code>, <code class="docutils literal notranslate"><span class="pre">claims</span></code> with every claim, and <code class="docutils literal notranslate"><span class="pre">scopes</span></code> from <code class="docutils literal notranslate"><span class="pre">scope</span></code> (space-separated) or <code class="docutils literal notranslate"><span class="pre">scp</span></code> (a list).</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Condition</p></th>
+<th class="head"><p>Response</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>No token and <code class="docutils literal notranslate"><span class="pre">required</span></code></p></td>
+<td><p>401, <code class="docutils literal notranslate"><span class="pre">WWW-Authenticate:</span> <span class="pre">Bearer</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Token fails a check</p></td>
+<td><p>401, <code class="docutils literal notranslate"><span class="pre">WWW-Authenticate:</span> <span class="pre">Bearer</span> <span class="pre">error=&quot;invalid_token&quot;,</span> <span class="pre">error_description=&quot;...&quot;</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Authorization server unreachable, or its answer is not JSON</p></td>
+<td><p>503</p></td>
+</tr>
+</tbody>
+</table>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">requires(*scopes)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">requires_scopes(*scopes,</span> <span class="pre">scheme=scheme_name)</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">authenticate(conn,</span> <span class="pre">*,</span> <span class="pre">websocket=False)</span></code></p></td>
+<td><p>Set <code class="docutils literal notranslate"><span class="pre">conn.identity</span></code> from the token, or raise. Used by <code class="docutils literal notranslate"><span class="pre">http</span></code> and <code class="docutils literal notranslate"><span class="pre">websocket</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>OpenAPI: <code class="docutils literal notranslate"><span class="pre">openapi_scheme</span></code> if given; otherwise <code class="docutils literal notranslate"><span class="pre">openIdConnect</span></code> with <code class="docutils literal notranslate"><span class="pre">metadata_url</span></code> when <code class="docutils literal notranslate"><span class="pre">issuer</span></code> is set, else <code class="docutils literal notranslate"><span class="pre">http</span></code> <code class="docutils literal notranslate"><span class="pre">bearer</span></code> (with <code class="docutils literal notranslate"><span class="pre">bearerFormat:</span> <span class="pre">JWT</span></code> unless introspecting).</p>
+</section>
+<section id="requires-scopes">
+<h3>requires_scopes<a class="headerlink" href="#requires-scopes" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">requires_scopes(*scopes,</span> <span class="pre">scheme=None)</span></code></p>
+<p>Returns middleware that checks <code class="docutils literal notranslate"><span class="pre">identity.scopes</span></code> contains every scope in <code class="docutils literal notranslate"><span class="pre">scopes</span></code>. Without an identity the response is 401. With missing scopes it is 403; when the identity’s scheme is <code class="docutils literal notranslate"><span class="pre">bearer</span></code>, the response carries <code class="docutils literal notranslate"><span class="pre">WWW-Authenticate:</span> <span class="pre">Bearer</span> <span class="pre">error=&quot;insufficient_scope&quot;,</span> <span class="pre">scope=&quot;...&quot;</span></code>. Place it after the authentication middleware. When <code class="docutils literal notranslate"><span class="pre">scheme</span></code> is given, the API docs list the scopes as the requirement for that security scheme.</p>
 </section>
 </section>
 <section id="path-templates">
@@ -935,6 +1103,18 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#cors">CORS</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#authentication">Authentication</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#apikey">APIKey</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#oauthbearer">OAuthBearer</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#requires-scopes">requires_scopes</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#path-templates">Path templates</a>
