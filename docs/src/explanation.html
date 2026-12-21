@@ -127,6 +127,9 @@
     <a href="#why-path-parameters-are-converted-in-one-place">Why path parameters are converted in one place</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#types-validation-and-the-api-document">Types, validation, and the API document</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#sync-and-async">Sync and async</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -141,7 +144,7 @@
       <div class="fd-prose">
   <section class="tex2jax_ignore mathjax_ignore" id="about-baseroute">
 <h1>About baseroute<a class="headerlink" href="#about-baseroute" title="Link to this heading">¶</a></h1>
-<p>This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, and where the frameworks still differ.</p>
+<p>This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, how types become validation and API docs, and where the frameworks still differ.</p>
 <section id="routers-describe-apps-execute">
 <h2>Routers describe, apps execute<a class="headerlink" href="#routers-describe-apps-execute" title="Link to this heading">¶</a></h2>
 <p>Most Python web frameworks register a route the moment the decorator runs: <code class="docutils literal notranslate"><span class="pre">&#64;app.get</span></code> needs an <code class="docutils literal notranslate"><span class="pre">app</span></code>. That ties every handler to one framework and to one application object, and it makes the order of registration matter.</p>
@@ -164,6 +167,14 @@
 <p>Frameworks disagree on path syntax (<code class="docutils literal notranslate"><span class="pre">{id}</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;id&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">:id</span></code>, <code class="docutils literal notranslate"><span class="pre">(?P&lt;id&gt;...)</span></code>) and on converters: Flask’s <code class="docutils literal notranslate"><span class="pre">float</span></code> requires a decimal point while Starlette’s does not, Robyn has no converters at all, and Tornado only has regular expressions. If baseroute passed <code class="docutils literal notranslate"><span class="pre">{id:int}</span></code> through to each framework’s own converter, the same route would match different URLs depending on where it ran.</p>
 <p>Instead, the Rust core parses the template once and renders it with untyped parameters in each framework’s syntax. The framework only matches the shape of the path. The raw strings come back to baseroute, and the Rust core converts them, so <code class="docutils literal notranslate"><span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code>, and <code class="docutils literal notranslate"><span class="pre">uuid</span></code> accept exactly the same values everywhere and a mismatch always produces 404. The <code class="docutils literal notranslate"><span class="pre">path</span></code> converter is the exception that must be rendered natively, because only the framework can match across <code class="docutils literal notranslate"><span class="pre">/</span></code>.</p>
 <p>One consequence is that <code class="docutils literal notranslate"><span class="pre">/items/{id:int}</span></code> and <code class="docutils literal notranslate"><span class="pre">/items/{name}</span></code> on the same router look identical to the framework. The first registered wins, and a non-numeric id returns 404 instead of falling through to the second route.</p>
+</section>
+<section id="types-validation-and-the-api-document">
+<h2>Types, validation, and the API document<a class="headerlink" href="#types-validation-and-the-api-document" title="Link to this heading">¶</a></h2>
+<p>FastAPI showed that one set of type annotations can drive parsing, validation, error messages, and documentation. baseroute follows the same approach, but it has to do so without FastAPI’s machinery, because the same handler might run on Flask or Tornado.</p>
+<p>When a router compiles, each handler’s signature is turned into a list of parameters, each with a source (path, query, header, cookie, body, and so on) and a validator for its type. That list is used twice: once per request to bind arguments, and once to describe the route in OpenAPI. Because both come from one list, the document cannot drift from what the handler accepts.</p>
+<p>Validation is delegated to pydantic or msgspec instead of being written again. Pydantic covers the widest range of types, including dataclasses and <code class="docutils literal notranslate"><span class="pre">TypedDict</span></code>s, and produces the error format that FastAPI users already know, so baseroute uses it by default and shapes msgspec’s errors to match. msgspec is used only for types that involve a <code class="docutils literal notranslate"><span class="pre">Struct</span></code>, because those are the cases where someone chose msgspec. Neither library is a hard dependency: a router that only uses <code class="docutils literal notranslate"><span class="pre">str</span></code>, <code class="docutils literal notranslate"><span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code>, and <code class="docutils literal notranslate"><span class="pre">bool</span></code> parameters works without either.</p>
+<p>Path parameters are the one place where a bad value gives 404 instead of 422. A path like <code class="docutils literal notranslate"><span class="pre">/items/{id:int}</span></code> is a statement about which URLs exist: <code class="docutils literal notranslate"><span class="pre">/items/abc</span></code> is not an item with an invalid id but a URL that matches nothing. Query parameters, headers, and bodies are inputs to a URL that does exist, so their errors are 422.</p>
+<p>FastAPI and Robyn already publish an OpenAPI document and serve docs pages for it. Serving a second document from baseroute would split the API across two pages, so on those frameworks <code class="docutils literal notranslate"><span class="pre">apply</span></code> merges baseroute’s operations and component schemas into the framework’s own document. The native routes and the baseroute routes then appear together, and settings such as FastAPI’s <code class="docutils literal notranslate"><span class="pre">docs_url</span></code> keep working. Other frameworks have no document to merge into, so baseroute serves its own when asked.</p>
 </section>
 <section id="sync-and-async">
 <h2>Sync and async<a class="headerlink" href="#sync-and-async" title="Link to this heading">¶</a></h2>
@@ -219,6 +230,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#why-path-parameters-are-converted-in-one-place">Why path parameters are converted in one place</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#types-validation-and-the-api-document">Types, validation, and the API document</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#sync-and-async">Sync and async</a>

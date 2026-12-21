@@ -125,7 +125,10 @@
     <a href="#how-to-read-path-and-query-parameters">How to read path and query parameters</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
-    <a href="#how-to-read-a-json-body">How to read a JSON body</a>
+    <a href="#how-to-read-headers-and-cookies-as-parameters">How to read headers and cookies as parameters</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-validate-a-json-body">How to validate a JSON body</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-accept-form-posts-and-file-uploads">How to accept form posts and file uploads</a>
@@ -156,6 +159,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-push-server-sent-events">How to push server-sent events</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-control-what-a-handler-returns">How to control what a handler returns</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#handling-errors">Handling errors</a>
@@ -191,6 +197,18 @@
     <a href="#how-to-reject-or-close-a-websocket-with-a-code">How to reject or close a websocket with a code</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#api-docs">API docs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-serve-interactive-api-docs">How to serve interactive API docs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-describe-a-route-in-the-api-docs">How to describe a route in the API docs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-show-authentication-in-the-api-docs">How to show authentication in the API docs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#frameworks">Frameworks</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -222,23 +240,59 @@
 <h2>Reading requests<a class="headerlink" href="#reading-requests" title="Link to this heading">¶</a></h2>
 <section id="how-to-read-path-and-query-parameters">
 <h3>How to read path and query parameters<a class="headerlink" href="#how-to-read-path-and-query-parameters" title="Link to this heading">¶</a></h3>
-<p>Name a handler parameter after the path parameter or query parameter you want. Annotate query parameters with <code class="docutils literal notranslate"><span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code>, or <code class="docutils literal notranslate"><span class="pre">bool</span></code> to have them converted, and give a default to make them optional:</p>
+<p>Name a handler parameter after the path parameter or query parameter you want. Annotate it with the type you want, and give a default to make a query parameter optional:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/users/{user_id:int}/posts"</span><span class="p">)</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">list_posts</span><span class="p">(</span><span class="n">user_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">page</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span> <span class="n">drafts</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span> <span class="n">tag</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"user"</span><span class="p">:</span> <span class="n">user_id</span><span class="p">,</span> <span class="s2">"page"</span><span class="p">:</span> <span class="n">page</span><span class="p">,</span> <span class="s2">"drafts"</span><span class="p">:</span> <span class="n">drafts</span><span class="p">,</span> <span class="s2">"tag"</span><span class="p">:</span> <span class="n">tag</span><span class="p">}</span>
 </pre></div>
 </div>
-<p>A path value that does not match its converter returns 404. A missing required query parameter, or one that fails conversion, returns 400. For repeated keys such as <code class="docutils literal notranslate"><span class="pre">?tag=a&amp;tag=b</span></code>, read <code class="docutils literal notranslate"><span class="pre">request.query.getall(&quot;tag&quot;)</span></code>.</p>
-</section>
-<section id="how-to-read-a-json-body">
-<h3>How to read a JSON body<a class="headerlink" href="#how-to-read-a-json-body" title="Link to this heading">¶</a></h3>
-<p>Annotate a parameter as <code class="docutils literal notranslate"><span class="pre">dict</span></code> or <code class="docutils literal notranslate"><span class="pre">list</span></code> to receive the decoded JSON body. Invalid JSON returns 400:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/items"</span><span class="p">)</span>
-<span class="k">def</span><span class="w"> </span><span class="nf">create_item</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="nb">dict</span><span class="p">):</span>
-    <span class="k">return</span> <span class="n">item</span><span class="p">,</span> <span class="mi">201</span>
+<p>A path value that does not match its converter returns 404. A missing required query parameter, or one that fails validation, returns 422 with the errors in the body. With pydantic installed, any type pydantic validates works, including enums, <code class="docutils literal notranslate"><span class="pre">datetime</span></code>, and <code class="docutils literal notranslate"><span class="pre">Literal</span></code>. Without it, <code class="docutils literal notranslate"><span class="pre">str</span></code>, <code class="docutils literal notranslate"><span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">float</span></code>, <code class="docutils literal notranslate"><span class="pre">bool</span></code>, and enums still work.</p>
+<p>To read a repeated key such as <code class="docutils literal notranslate"><span class="pre">?tag=a&amp;tag=b</span></code>, or a query parameter whose name is not a valid Python identifier, use <code class="docutils literal notranslate"><span class="pre">Query</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Query</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/search"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">search</span><span class="p">(</span><span class="n">tags</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span> <span class="n">Query</span><span class="p">(</span><span class="n">alias</span><span class="o">=</span><span class="s2">"tag"</span><span class="p">)]</span> <span class="o">=</span> <span class="p">[],</span> <span class="n">sort_by</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Query</span><span class="p">(</span><span class="n">alias</span><span class="o">=</span><span class="s2">"sort-by"</span><span class="p">)]</span> <span class="o">=</span> <span class="s2">"date"</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"tags"</span><span class="p">:</span> <span class="n">tags</span><span class="p">,</span> <span class="s2">"sort"</span><span class="p">:</span> <span class="n">sort_by</span><span class="p">}</span>
 </pre></div>
 </div>
-<p>In an async handler you can also call <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.json()</span></code>, <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.body()</span></code>, or <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.text()</span></code>.</p>
+</section>
+<section id="how-to-read-headers-and-cookies-as-parameters">
+<h3>How to read headers and cookies as parameters<a class="headerlink" href="#how-to-read-headers-and-cookies-as-parameters" title="Link to this heading">¶</a></h3>
+<p>Annotate the parameter with <code class="docutils literal notranslate"><span class="pre">Header()</span></code> or <code class="docutils literal notranslate"><span class="pre">Cookie()</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Cookie</span><span class="p">,</span> <span class="n">Header</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/session"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">session</span><span class="p">(</span><span class="n">user_agent</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Header</span><span class="p">()],</span> <span class="n">session_id</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">Cookie</span><span class="p">(</span><span class="n">alias</span><span class="o">=</span><span class="s2">"session"</span><span class="p">)]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"agent"</span><span class="p">:</span> <span class="n">user_agent</span><span class="p">,</span> <span class="s2">"session"</span><span class="p">:</span> <span class="n">session_id</span><span class="p">}</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">Header()</span></code> turns underscores into hyphens, so <code class="docutils literal notranslate"><span class="pre">user_agent</span></code> reads the <code class="docutils literal notranslate"><span class="pre">user-agent</span></code> header. Pass <code class="docutils literal notranslate"><span class="pre">alias</span></code> to name the header or cookie directly. Validation works as it does for query parameters.</p>
+</section>
+<section id="how-to-validate-a-json-body">
+<h3>How to validate a JSON body<a class="headerlink" href="#how-to-validate-a-json-body" title="Link to this heading">¶</a></h3>
+<p>Annotate a parameter with a pydantic model, a dataclass, a <code class="docutils literal notranslate"><span class="pre">TypedDict</span></code>, or a msgspec <code class="docutils literal notranslate"><span class="pre">Struct</span></code>. The body is decoded and validated before the handler runs:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span><span class="p">,</span> <span class="n">Field</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">NewItem</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">price</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">Field</span><span class="p">(</span><span class="n">gt</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">tags</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/items"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">create_item</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="n">NewItem</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"name"</span><span class="p">:</span> <span class="n">item</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="s2">"price"</span><span class="p">:</span> <span class="n">item</span><span class="o">.</span><span class="n">price</span><span class="p">},</span> <span class="mi">201</span>
+</pre></div>
+</div>
+<p>Invalid JSON, or a body that fails validation, returns 422 with each error’s location, such as <code class="docutils literal notranslate"><span class="pre">[&quot;body&quot;,</span> <span class="pre">&quot;price&quot;]</span></code>. Pydantic validates models, dataclasses, and <code class="docutils literal notranslate"><span class="pre">TypedDict</span></code>s; install <code class="docutils literal notranslate"><span class="pre">baseroute[pydantic]</span></code>. msgspec validates <code class="docutils literal notranslate"><span class="pre">Struct</span></code>s; install <code class="docutils literal notranslate"><span class="pre">baseroute[msgspec]</span></code>.</p>
+<p>For an unvalidated body, annotate the parameter as <code class="docutils literal notranslate"><span class="pre">dict</span></code> or <code class="docutils literal notranslate"><span class="pre">list</span></code>. To read a single value such as a bare number as the body, use <code class="docutils literal notranslate"><span class="pre">Annotated[int,</span> <span class="pre">Body()]</span></code>. In an async handler you can also call <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.json()</span></code>, <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.body()</span></code>, or <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.text()</span></code>.</p>
 </section>
 <section id="how-to-accept-form-posts-and-file-uploads">
 <h3>How to accept form posts and file uploads<a class="headerlink" href="#how-to-accept-form-posts-and-file-uploads" title="Link to this heading">¶</a></h3>
@@ -252,7 +306,7 @@
     <span class="k">return</span> <span class="p">{</span><span class="s2">"title"</span><span class="p">:</span> <span class="n">form</span><span class="p">[</span><span class="s2">"title"</span><span class="p">],</span> <span class="s2">"filename"</span><span class="p">:</span> <span class="n">report</span><span class="o">.</span><span class="n">filename</span><span class="p">,</span> <span class="s2">"bytes"</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">data</span><span class="p">)}</span>
 </pre></div>
 </div>
-<p>This works for both <code class="docutils literal notranslate"><span class="pre">application/x-www-form-urlencoded</span></code> and <code class="docutils literal notranslate"><span class="pre">multipart/form-data</span></code> bodies. If the <code class="docutils literal notranslate"><span class="pre">report</span></code> field is missing or is not a file, the request gets a 400 response. Give the parameter a default of <code class="docutils literal notranslate"><span class="pre">None</span></code> to make it optional. Other content types return 415.</p>
+<p>This works for both <code class="docutils literal notranslate"><span class="pre">application/x-www-form-urlencoded</span></code> and <code class="docutils literal notranslate"><span class="pre">multipart/form-data</span></code> bodies. If the <code class="docutils literal notranslate"><span class="pre">report</span></code> field is missing or is not a file, the request gets a 422 response. Give the parameter a default of <code class="docutils literal notranslate"><span class="pre">None</span></code> to make it optional. Other content types return 415.</p>
 </section>
 <section id="how-to-process-a-large-body-without-loading-it-into-memory">
 <h3>How to process a large body without loading it into memory<a class="headerlink" href="#how-to-process-a-large-body-without-loading-it-into-memory" title="Link to this heading">¶</a></h3>
@@ -282,7 +336,7 @@
     <span class="p">}</span>
 </pre></div>
 </div>
-<p>Header lookups ignore case. <code class="docutils literal notranslate"><span class="pre">request.client.port</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code> on frameworks that do not report it.</p>
+<p>Header lookups ignore case. <code class="docutils literal notranslate"><span class="pre">request.client.port</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code> on frameworks that do not report it. To receive a single header or cookie as a parameter, see <a class="reference internal" href="#how-to-read-headers-and-cookies-as-parameters"><span class="xref myst">How to read headers and cookies as parameters</span></a>.</p>
 </section>
 </section>
 <section id="sending-responses">
@@ -385,6 +439,25 @@
     <span class="k">return</span> <span class="n">EventSourceResponse</span><span class="p">(</span><span class="n">events</span><span class="p">())</span>
 </pre></div>
 </div>
+</section>
+<section id="how-to-control-what-a-handler-returns">
+<h3>How to control what a handler returns<a class="headerlink" href="#how-to-control-what-a-handler-returns" title="Link to this heading">¶</a></h3>
+<p>Annotate the return type with a model, or pass <code class="docutils literal notranslate"><span class="pre">response_model</span></code>. The returned value is validated against the model and serialized from it, so fields not in the model are left out:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Item</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="nb">id</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/items/{item_id:int}"</span><span class="p">,</span> <span class="n">response_model</span><span class="o">=</span><span class="n">Item</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">read_item</span><span class="p">(</span><span class="n">item_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="n">item_id</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"widget"</span><span class="p">,</span> <span class="s2">"cost_price"</span><span class="p">:</span> <span class="mf">3.5</span><span class="p">}</span>
+</pre></div>
+</div>
+<p>The response is <code class="docutils literal notranslate"><span class="pre">{&quot;id&quot;:</span> <span class="pre">1,</span> <span class="pre">&quot;name&quot;:</span> <span class="pre">&quot;widget&quot;}</span></code>. A return value that fails validation raises an error, which the framework reports as a 500. Returning a <code class="docutils literal notranslate"><span class="pre">Response</span></code> skips the model.</p>
+<p>To change the success status, pass <code class="docutils literal notranslate"><span class="pre">status</span></code>, for example <code class="docutils literal notranslate"><span class="pre">&#64;router.post(&quot;/items&quot;,</span> <span class="pre">status=201)</span></code>. A status returned in a tuple still takes precedence.</p>
 </section>
 </section>
 <section id="handling-errors">
@@ -551,6 +624,56 @@
 <p>Robyn closes the connection without sending a code or reason.</p>
 </section>
 </section>
+<section id="api-docs">
+<h2>API docs<a class="headerlink" href="#api-docs" title="Link to this heading">¶</a></h2>
+<section id="how-to-serve-interactive-api-docs">
+<h3>How to serve interactive API docs<a class="headerlink" href="#how-to-serve-interactive-api-docs" title="Link to this heading">¶</a></h3>
+<p>On FastAPI and Robyn there is nothing to do: <code class="docutils literal notranslate"><span class="pre">apply</span></code> adds the routes to the framework’s own document, so they appear at <code class="docutils literal notranslate"><span class="pre">/docs</span></code> and <code class="docutils literal notranslate"><span class="pre">/openapi.json</span></code> next to the app’s native routes.</p>
+<p>On every other framework, pass an <code class="docutils literal notranslate"><span class="pre">OpenAPI</span></code> to <code class="docutils literal notranslate"><span class="pre">apply</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">OpenAPI</span>
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">router</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">Flask</span><span class="p">(</span><span class="vm">__name__</span><span class="p">),</span> <span class="n">openapi</span><span class="o">=</span><span class="n">OpenAPI</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Inventory"</span><span class="p">,</span> <span class="n">version</span><span class="o">=</span><span class="s2">"1.2.0"</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>This serves the document at <code class="docutils literal notranslate"><span class="pre">/openapi.json</span></code>, Swagger UI at <code class="docutils literal notranslate"><span class="pre">/docs</span></code>, and ReDoc at <code class="docutils literal notranslate"><span class="pre">/redoc</span></code>. Pass <code class="docutils literal notranslate"><span class="pre">docs_url=None</span></code> or <code class="docutils literal notranslate"><span class="pre">redoc_url=None</span></code> to leave a page out, or different paths to move them. The pages load their scripts from the jsDelivr CDN.</p>
+<p>To write the document to a file instead, for example to generate a client, call <code class="docutils literal notranslate"><span class="pre">OpenAPI(...).schema(router)</span></code> and dump the result as JSON.</p>
+</section>
+<section id="how-to-describe-a-route-in-the-api-docs">
+<h3>How to describe a route in the API docs<a class="headerlink" href="#how-to-describe-a-route-in-the-api-docs" title="Link to this heading">¶</a></h3>
+<p>Pass route options to the decorator. A docstring becomes the description:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@router</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span>
+    <span class="s2">"/items/{item_id:int}"</span><span class="p">,</span>
+    <span class="n">summary</span><span class="o">=</span><span class="s2">"Delete an item"</span><span class="p">,</span>
+    <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"items"</span><span class="p">],</span>
+    <span class="n">status</span><span class="o">=</span><span class="mi">204</span><span class="p">,</span>
+    <span class="n">responses</span><span class="o">=</span><span class="p">{</span><span class="mi">404</span><span class="p">:</span> <span class="p">{</span><span class="s2">"description"</span><span class="p">:</span> <span class="s2">"No such item"</span><span class="p">}},</span>
+<span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">delete_item</span><span class="p">(</span><span class="n">item_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Delete the item permanently. This cannot be undone."""</span>
+</pre></div>
+</div>
+<p>Add <code class="docutils literal notranslate"><span class="pre">deprecated=True</span></code> to mark a route as deprecated, <code class="docutils literal notranslate"><span class="pre">include_in_schema=False</span></code> to leave it out, and <code class="docutils literal notranslate"><span class="pre">operation_id</span></code> to fix the name that generated clients use. In <code class="docutils literal notranslate"><span class="pre">responses</span></code>, a value can also be a model, or a mapping with a <code class="docutils literal notranslate"><span class="pre">model</span></code> key, to document the error body.</p>
+<p>To describe a parameter, pass <code class="docutils literal notranslate"><span class="pre">description</span></code>, <code class="docutils literal notranslate"><span class="pre">examples</span></code>, or <code class="docutils literal notranslate"><span class="pre">deprecated</span></code> to its <code class="docutils literal notranslate"><span class="pre">Query</span></code>, <code class="docutils literal notranslate"><span class="pre">Header</span></code>, <code class="docutils literal notranslate"><span class="pre">Cookie</span></code>, <code class="docutils literal notranslate"><span class="pre">Path</span></code>, or <code class="docutils literal notranslate"><span class="pre">Body</span></code> marker.</p>
+</section>
+<section id="how-to-show-authentication-in-the-api-docs">
+<h3>How to show authentication in the API docs<a class="headerlink" href="#how-to-show-authentication-in-the-api-docs" title="Link to this heading">¶</a></h3>
+<p>Override <code class="docutils literal notranslate"><span class="pre">openapi_security</span></code> in your authentication middleware. Return the security schemes and the requirements that satisfy the middleware:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Middleware</span><span class="p">,</span> <span class="n">Unauthorized</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">KeyAuth</span><span class="p">(</span><span class="n">Middleware</span><span class="p">):</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">http</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">call_next</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"x-api-key"</span><span class="p">)</span> <span class="o">!=</span> <span class="s2">"secret"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Unauthorized</span><span class="p">()</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="n">call_next</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">openapi_security</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"apiKey"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"apiKey"</span><span class="p">,</span> <span class="s2">"in"</span><span class="p">:</span> <span class="s2">"header"</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">:</span> <span class="s2">"x-api-key"</span><span class="p">}},</span> <span class="p">[{</span><span class="s2">"apiKey"</span><span class="p">:</span> <span class="p">[]}]</span>
+</pre></div>
+</div>
+<p>Every route behind this middleware is listed with that requirement, and the docs page shows an <strong>Authorize</strong> button. Several requirements in the list are alternatives; when several middleware add requirements, a request must satisfy all of them.</p>
+</section>
+</section>
 <section id="frameworks">
 <h2>Frameworks<a class="headerlink" href="#frameworks" title="Link to this heading">¶</a></h2>
 <section id="how-to-apply-a-router-to-each-framework">
@@ -663,7 +786,10 @@
     <a href="#how-to-read-path-and-query-parameters">How to read path and query parameters</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
-    <a href="#how-to-read-a-json-body">How to read a JSON body</a>
+    <a href="#how-to-read-headers-and-cookies-as-parameters">How to read headers and cookies as parameters</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-validate-a-json-body">How to validate a JSON body</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-accept-form-posts-and-file-uploads">How to accept form posts and file uploads</a>
@@ -694,6 +820,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-push-server-sent-events">How to push server-sent events</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-control-what-a-handler-returns">How to control what a handler returns</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#handling-errors">Handling errors</a>
@@ -727,6 +856,18 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-reject-or-close-a-websocket-with-a-code">How to reject or close a websocket with a code</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#api-docs">API docs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-serve-interactive-api-docs">How to serve interactive API docs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-describe-a-route-in-the-api-docs">How to describe a route in the API docs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-show-authentication-in-the-api-docs">How to show authentication in the API docs</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#frameworks">Frameworks</a>

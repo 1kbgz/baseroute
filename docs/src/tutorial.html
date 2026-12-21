@@ -128,6 +128,9 @@
     <a href="#serve-it-with-fastapi">Serve it with FastAPI</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
+    <a href="#open-the-api-docs">Open the API docs</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
     <a href="#serve-the-same-router-with-flask">Serve the same router with Flask</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -142,20 +145,27 @@
       <div class="fd-prose">
   <section class="tex2jax_ignore mathjax_ignore" id="tutorial-serve-one-router-from-fastapi-and-flask">
 <h1>Tutorial: serve one router from FastAPI and Flask<a class="headerlink" href="#tutorial-serve-one-router-from-fastapi-and-flask" title="Link to this heading">¶</a></h1>
-<p>In this tutorial we will write a small greeting API once, serve it with FastAPI, and then serve the same code with Flask without changing it.</p>
+<p>In this tutorial we will write a small greeting API once, serve it with FastAPI, look at its interactive API docs, and then serve the same code with Flask without changing it.</p>
 <section id="install">
 <h2>Install<a class="headerlink" href="#install" title="Link to this heading">¶</a></h2>
-<p>Create a virtual environment, then install baseroute with FastAPI and Flask support, plus uvicorn to run the FastAPI app:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"baseroute[fastapi,flask]"</span><span class="w"> </span>uvicorn
+<p>Create a virtual environment, then install baseroute with FastAPI, Flask, and pydantic support, plus uvicorn to run the FastAPI app:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"baseroute[fastapi,flask,pydantic]"</span><span class="w"> </span>uvicorn
 </pre></div>
 </div>
 </section>
 <section id="write-the-router">
 <h2>Write the router<a class="headerlink" href="#write-the-router" title="Link to this heading">¶</a></h2>
 <p>Create a file named <code class="docutils literal notranslate"><span class="pre">greetings.py</span></code>:</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Request</span><span class="p">,</span> <span class="n">Router</span>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">pydantic</span><span class="w"> </span><span class="kn">import</span> <span class="n">BaseModel</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Router</span>
 
 <span class="n">router</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/api"</span><span class="p">)</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">Greeting</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
+    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+    <span class="n">times</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span>
 
 
 <span class="nd">@router</span><span class="o">.</span><span class="n">middleware</span>
@@ -165,14 +175,16 @@
     <span class="k">return</span> <span class="n">response</span>
 
 
-<span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/hello/</span><span class="si">{name}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/hello/</span><span class="si">{name}</span><span class="s2">"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"greetings"</span><span class="p">])</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">hello</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">excited</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Greet one person."""</span>
     <span class="k">return</span> <span class="p">{</span><span class="s2">"message"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"Hello, </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span> <span class="o">+</span> <span class="p">(</span><span class="s2">"!"</span> <span class="k">if</span> <span class="n">excited</span> <span class="k">else</span> <span class="s2">"."</span><span class="p">)}</span>
 
 
-<span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/echo"</span><span class="p">)</span>
-<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">echo</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
-    <span class="k">return</span> <span class="p">{</span><span class="s2">"you sent"</span><span class="p">:</span> <span class="k">await</span> <span class="n">request</span><span class="o">.</span><span class="n">json</span><span class="p">()}</span>
+<span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/greetings"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"greetings"</span><span class="p">])</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">greet_many</span><span class="p">(</span><span class="n">greeting</span><span class="p">:</span> <span class="n">Greeting</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Greet one person several times."""</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"messages"</span><span class="p">:</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Hello, </span><span class="si">{</span><span class="n">greeting</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">."</span><span class="p">]</span> <span class="o">*</span> <span class="n">greeting</span><span class="o">.</span><span class="n">times</span><span class="p">}</span>
 </pre></div>
 </div>
 <p>Nothing in this file mentions a web framework. <code class="docutils literal notranslate"><span class="pre">router</span></code> only records the two routes and the middleware.</p>
@@ -201,13 +213,25 @@
 <span class="p">{</span><span class="s2">"message"</span><span class="p">:</span><span class="s2">"Hello, Ada!"</span><span class="p">}</span>
 </pre></div>
 </div>
-<p>Notice the <code class="docutils literal notranslate"><span class="pre">x-greeter</span></code> header: the middleware ran around the handler. Now send some JSON to the second route:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://127.0.0.1:8000/api/echo<span class="w"> </span>-H<span class="w"> </span><span class="s2">"content-type: application/json"</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">'{"n": 1}'</span>
+<p>Notice the <code class="docutils literal notranslate"><span class="pre">x-greeter</span></code> header: the middleware ran around the handler. Now send a greeting to the second route:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://127.0.0.1:8000/api/greetings<span class="w"> </span>-H<span class="w"> </span><span class="s2">"content-type: application/json"</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">'{"name": "Ada", "times": 2}'</span>
 </pre></div>
 </div>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="s2">"you sent"</span><span class="p">:{</span><span class="s2">"n"</span><span class="p">:</span><span class="mi">1</span><span class="p">}}</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="s2">"messages"</span><span class="p">:[</span><span class="s2">"Hello, Ada."</span><span class="p">,</span><span class="s2">"Hello, Ada."</span><span class="p">]}</span>
 </pre></div>
 </div>
+<p>The body was checked against <code class="docutils literal notranslate"><span class="pre">Greeting</span></code> before <code class="docutils literal notranslate"><span class="pre">greet_many</span></code> ran. Send a value that is not a number and see what happens:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://127.0.0.1:8000/api/greetings<span class="w"> </span>-H<span class="w"> </span><span class="s2">"content-type: application/json"</span><span class="w"> </span>-d<span class="w"> </span><span class="s1">'{"name": "Ada", "times": "lots"}'</span>
+</pre></div>
+</div>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="p">{</span><span class="s2">"detail"</span><span class="p">:[{</span><span class="s2">"type"</span><span class="p">:</span><span class="s2">"int_parsing"</span><span class="p">,</span><span class="s2">"loc"</span><span class="p">:[</span><span class="s2">"body"</span><span class="p">,</span><span class="s2">"times"</span><span class="p">],</span><span class="s2">"msg"</span><span class="p">:</span><span class="s2">"Input should be a valid integer, unable to parse string as an integer"</span><span class="p">,</span><span class="s2">"input"</span><span class="p">:</span><span class="s2">"lots"</span><span class="p">}]}</span>
+</pre></div>
+</div>
+<p>The response has status 422, and <code class="docutils literal notranslate"><span class="pre">loc</span></code> points at the field that failed.</p>
+</section>
+<section id="open-the-api-docs">
+<h2>Open the API docs<a class="headerlink" href="#open-the-api-docs" title="Link to this heading">¶</a></h2>
+<p>With uvicorn still running, open <a class="reference external" href="http://127.0.0.1:8000/docs">http://127.0.0.1:8000/docs</a> in a browser. FastAPI’s docs page lists both routes under a <strong>greetings</strong> heading, with the docstrings as descriptions. Expand <strong>POST /api/greetings</strong> and you will see the <code class="docutils literal notranslate"><span class="pre">Greeting</span></code> schema with its <code class="docutils literal notranslate"><span class="pre">name</span></code> and <code class="docutils literal notranslate"><span class="pre">times</span></code> fields. Click <strong>Try it out</strong>, then <strong>Execute</strong>, and the page sends the example body to your server.</p>
 <p>Stop uvicorn with Ctrl+C.</p>
 </section>
 <section id="serve-the-same-router-with-flask">
@@ -215,11 +239,13 @@
 <p>Create <code class="docutils literal notranslate"><span class="pre">flask_app.py</span></code>:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">flask</span><span class="w"> </span><span class="kn">import</span> <span class="n">Flask</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">OpenAPI</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">greetings</span><span class="w"> </span><span class="kn">import</span> <span class="n">router</span>
 
-<span class="n">app</span> <span class="o">=</span> <span class="n">router</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">Flask</span><span class="p">(</span><span class="vm">__name__</span><span class="p">))</span>
+<span class="n">app</span> <span class="o">=</span> <span class="n">router</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">Flask</span><span class="p">(</span><span class="vm">__name__</span><span class="p">),</span> <span class="n">openapi</span><span class="o">=</span><span class="n">OpenAPI</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Greetings"</span><span class="p">))</span>
 </pre></div>
 </div>
+<p>Flask has no API docs of its own, so <code class="docutils literal notranslate"><span class="pre">openapi=OpenAPI(...)</span></code> asks baseroute to serve them.</p>
 <p>Start Flask’s development server:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>flask<span class="w"> </span>--app<span class="w"> </span>flask_app<span class="w"> </span>run<span class="w"> </span>--port<span class="w"> </span><span class="m">8001</span>
 </pre></div>
@@ -229,11 +255,12 @@
 </pre></div>
 </div>
 <p>You should see the same <code class="docutils literal notranslate"><span class="pre">x-greeter:</span> <span class="pre">baseroute</span></code> header and the same body, <code class="docutils literal notranslate"><span class="pre">{&quot;message&quot;:&quot;Hello,</span> <span class="pre">Ada!&quot;}</span></code>. Try <code class="docutils literal notranslate"><span class="pre">/api/hello/Ada</span></code> without the query string and the message ends with a period instead.</p>
+<p>Open <a class="reference external" href="http://127.0.0.1:8001/docs">http://127.0.0.1:8001/docs</a>. The same two routes appear, this time on a page served by baseroute.</p>
 </section>
 <section id="what-we-built">
 <h2>What we built<a class="headerlink" href="#what-we-built" title="Link to this heading">¶</a></h2>
-<p>We now have one <code class="docutils literal notranslate"><span class="pre">greetings.py</span></code> that runs unchanged on two frameworks. The handlers read path and query parameters by name, the middleware wraps every route, and each app received the routes through <code class="docutils literal notranslate"><span class="pre">router.apply</span></code>.</p>
-<p>From here, the <a class="reference internal" href="how-to.html"><span class="std std-doc">how-to guides</span></a> cover forms, uploads, streaming, websockets, and the other frameworks. <a class="reference internal" href="explanation.html"><span class="std std-doc">About baseroute</span></a> describes what <code class="docutils literal notranslate"><span class="pre">apply</span></code> does with your routes.</p>
+<p>We now have one <code class="docutils literal notranslate"><span class="pre">greetings.py</span></code> that runs unchanged on two frameworks. The handlers read path and query parameters by name and a validated body by type, the middleware wraps every route, and each app received the routes, and their API docs, through <code class="docutils literal notranslate"><span class="pre">router.apply</span></code>.</p>
+<p>From here, the <a class="reference internal" href="how-to.html"><span class="std std-doc">how-to guides</span></a> cover headers, forms, uploads, streaming, websockets, API docs, and the other frameworks. <a class="reference internal" href="explanation.html"><span class="std std-doc">About baseroute</span></a> describes what <code class="docutils literal notranslate"><span class="pre">apply</span></code> does with your routes.</p>
 </section>
 </section>
 
@@ -278,6 +305,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#serve-it-with-fastapi">Serve it with FastAPI</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#open-the-api-docs">Open the API docs</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#serve-the-same-router-with-flask">Serve the same router with Flask</a>
