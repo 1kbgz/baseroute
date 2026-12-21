@@ -1,0 +1,228 @@
+import asyncio
+from datetime import UTC, datetime
+
+import pytest
+
+from baseroute import (
+    URL,
+    Address,
+    BadRequest,
+    EventSourceResponse,
+    FileResponse,
+    FormData,
+    HTTPException,
+    HTTPStatus,
+    JSONResponse,
+    Method,
+    NotFound,
+    PlainTextResponse,
+    RedirectResponse,
+    Request,
+    Response,
+    Router,
+    ServerSentEvent,
+    StreamingResponse,
+    TooManyRequests,
+    UnsupportedMediaType,
+    UploadFile,
+    WebSocketClose,
+)
+from baseroute.datastructures import QueryParams, parse_cookies
+
+
+async def collect(response: StreamingResponse) -> bytes:
+    return b"".join([chunk async for chunk in response.body_iterator()])
+
+
+def multipart(boundary: str, parts: list[tuple[str, str | None, str | None, bytes]]) -> bytes:
+    out = b""
+    for name, filename, content_type, data in parts:
+        out += f"--{boundary}\r\n".encode()
+        disposition = f'form-data; name="{name}"' + (f'; filename="{filename}"' if filename else "")
+        out += f"Content-Disposition: {disposition}\r\n".encode()
+        if content_type:
+            out += f"Content-Type: {content_type}\r\n".encode()
+        out += b"\r\n" + data + b"\r\n"
+    return out + f"--{boundary}--\r\n".encode()
+
+
+def chunked(data: bytes, size: int):
+    async def gen():
+        for i in range(0, len(data), size):
+            yield data[i : i + size]
+
+    return gen()
+
+
+def test_url():
+    url = URL("https://user@example.com:8443/a/b?x=1&x=2#frag")
+    assert (url.scheme, url.hostname, url.port, url.path, url.query, url.fragment) == ("https", "example.com", 8443, "/a/b", "x=1&x=2", "frag")
+    assert url == "https://user@example.com:8443/a/b?x=1&x=2#frag"
+    assert URL("/relative").path == "/relative" and URL("").path == "/"
+
+
+def test_query_params_from_string():
+    query = QueryParams("a=1&a=2&b=")
+    assert query["a"] == "1" and query.getall("a") == ["1", "2"] and query["b"] == ""
+
+
+def test_request_url_query_client_cookies():
+    request = Request("GET", "http://h/p?x=1", headers=[("Cookie", 'a=1; b="two"'), ("cookie", "c=3")], client=("10.0.0.1", 5000))
+    assert request.path == "/p" and request.query["x"] == "1"
+    assert request.client == Address("10.0.0.1", 5000)
+    assert request.cookies == {"a": "1", "b": "two", "c": "3"}
+    assert parse_cookies("bad; =x; k=v") == {"k": "v"}
+
+
+def test_request_streams_once():
+    request = Request("POST", "/", stream=chunked(b"abcdef", 2))
+
+    async def run():
+        chunks = [c async for c in request.stream()]
+        with pytest.raises(RuntimeError):
+            await request.body()
+        return chunks
+
+    assert asyncio.run(run()) == [b"ab", b"cd", b"ef"]
+
+
+def test_request_body_is_cached():
+    request = Request("POST", "/", stream=chunked(b"hello", 2))
+
+    async def run():
+        return await request.body(), await request.text(), [c async for c in request.stream()]
+
+    assert asyncio.run(run()) == (b"hello", "hello", [b"hello"])
+
+
+def test_urlencoded_form():
+    request = Request("POST", "/", headers={"content-type": "application/x-www-form-urlencoded"}, body=b"a=1&b=two+words&a=3")
+    form = asyncio.run(request.form())
+    assert form.getall("a") == ["1", "3"] and form["b"] == "two words"
+
+
+def test_multipart_form():
+    body = multipart("XyZ", [("name", None, None, b"report"), ("file", "data.csv", "text/csv", b"a,b\r\n1,2"), ("empty", "e.bin", None, b"")])
+    request = Request("POST", "/", headers={"content-type": "multipart/form-data; boundary=XyZ"}, stream=chunked(body, 7))
+
+    async def run():
+        form = await request.form()
+        upload = form["file"]
+        return form, upload, await upload.read()
+
+    form, upload, data = asyncio.run(run())
+    assert form["name"] == "report"
+    assert isinstance(upload, UploadFile)
+    assert (upload.filename, upload.content_type, upload.size, data) == ("data.csv", "text/csv", 8, b"a,b\r\n1,2")
+    assert form["empty"].content_type == "application/octet-stream" and form["empty"].size == 0
+    asyncio.run(form.close())
+    assert upload.file.closed
+
+
+def test_form_errors():
+    with pytest.raises(UnsupportedMediaType):
+        asyncio.run(Request("POST", "/", headers={"content-type": "text/plain"}).form())
+    with pytest.raises(BadRequest, match="boundary"):
+        asyncio.run(Request("POST", "/", headers={"content-type": "multipart/form-data"}).form())
+    with pytest.raises(BadRequest, match="malformed"):
+        asyncio.run(Request("POST", "/", headers={"content-type": "multipart/form-data; boundary=x"}, body=b"garbage").form())
+
+
+def test_body_injection():
+    router = Router()
+
+    @router.post("/raw")
+    def raw(body: bytes):
+        return {"len": len(body)}
+
+    @router.post("/json")
+    def as_json(payload: dict[str, int]):
+        return payload
+
+    @router.post("/form")
+    def as_form(form: FormData, file: UploadFile, note: str = "none"):
+        return {"fields": sorted(form), "file": file.filename, "note": note}
+
+    routes = {r.pattern.template: r for r in router.compile()[0]}
+
+    def post(path, body, content_type="application/json"):
+        return asyncio.run(routes[path].dispatch(Request("POST", path, headers={"content-type": content_type}, body=body)))
+
+    assert post("/raw", b"12345").text == '{"len":5}'
+    assert post("/json", b'{"a": 1}').text == '{"a":1}'
+    assert post("/json", b"{").status == 400
+    body = multipart("b", [("file", "x.txt", "text/plain", b"x")])
+    assert post("/form", body, "multipart/form-data; boundary=b").text == '{"fields":["file"],"file":"x.txt","note":"none"}'
+    missing = post("/form", multipart("b", [("other", None, None, b"1")]), "multipart/form-data; boundary=b")
+    assert missing.status == 400 and missing.text == "missing file 'file'"
+
+
+def test_response_types():
+    assert PlainTextResponse("hi").headers["content-type"] == "text/plain; charset=utf-8"
+    assert Response(b"x").headers.get("content-type") is None
+    assert JSONResponse({"a": "é"}).body == '{"a":"é"}'.encode()
+    redirect = RedirectResponse("/a b?x=1")
+    assert redirect.status == 307 and redirect.headers["location"] == "/a%20b?x=1"
+    assert Response(status=HTTPStatus.CREATED).status == 201
+
+
+def test_cookies():
+    response = Response()
+    response.set_cookie("s", "v", max_age=60, httponly=True, secure=True, samesite="strict", domain="example.com")
+    response.set_cookie("t", "1", expires=datetime(2030, 1, 1, tzinfo=UTC), samesite=None)
+    response.delete_cookie("old")
+    first, second, third = response.headers.getall("set-cookie")
+    assert first == "s=v; Domain=example.com; HttpOnly; Max-Age=60; Path=/; SameSite=strict; Secure"
+    assert second == "t=1; expires=Tue, 01 Jan 2030 00:00:00 GMT; Path=/"
+    assert third.startswith('old=""; expires=') and "Max-Age=0" in third
+
+
+def test_streaming_response_sync_and_async():
+    async def agen():
+        yield "a"
+        yield b"b"
+
+    assert asyncio.run(collect(StreamingResponse(agen()))) == b"ab"
+    assert asyncio.run(collect(StreamingResponse(iter(["c", b"d"])))) == b"cd"
+
+
+def test_file_response(tmp_path):
+    path = tmp_path / "report.csv"
+    path.write_bytes(b"a" * 100_000)
+    response = FileResponse(path, filename="résumé.csv")
+    assert response.headers["content-type"] == "text/csv"
+    assert response.headers["content-length"] == "100000"
+    assert response.headers["content-disposition"] == "attachment; filename*=utf-8''r%C3%A9sum%C3%A9.csv"
+    assert asyncio.run(collect(response)) == b"a" * 100_000
+    assert FileResponse(tmp_path / "report.csv", media_type="text/plain").headers["content-type"] == "text/plain"
+
+
+def test_server_sent_events():
+    assert ServerSentEvent("a\nb", event="e", id="1", retry=5, comment="hi").encode() == b": hi\nevent: e\nid: 1\nretry: 5\ndata: a\ndata: b\n\n"
+    assert ServerSentEvent(comment="keepalive").encode() == b": keepalive\n\n"
+    assert ServerSentEvent("").encode() == b"data: \n\n"
+
+    async def events():
+        yield {"n": 1}
+        yield ServerSentEvent("x", event="done")
+
+    response = EventSourceResponse(events())
+    assert response.headers["content-type"] == "text/event-stream"
+    assert response.headers["cache-control"] == "no-cache"
+    assert asyncio.run(collect(response)) == b'data: {"n":1}\n\nevent: done\ndata: x\n\n'
+    assert asyncio.run(collect(EventSourceResponse(["plain"]))) == b"data: plain\n\n"
+
+
+def test_http_exceptions():
+    assert NotFound().status == 404 and NotFound().detail == "Not Found"
+    limited = TooManyRequests({"retry": 5}, headers={"retry-after": "5"}).to_response()
+    assert (limited.status, limited.text, limited.headers["retry-after"]) == (429, '{"retry":5}', "5")
+    assert isinstance(BadRequest(), HTTPException)
+    assert HTTPException().status == 500
+
+
+def test_enums():
+    assert Method.GET == "GET" and WebSocketClose.POLICY_VIOLATION == 1008
+    router = Router()
+    router.route("/a", methods=[Method.GET, "post"])(lambda: "ok")
+    assert router.compile()[0][0].methods == ("GET", "POST")

@@ -1,0 +1,107 @@
+import falcon
+import falcon.asgi
+
+from ..exceptions import WebSocketDisconnect
+from ..requests import Request
+from ..responses import Response, StreamingResponse
+from ..router import CompiledRoute, CompiledWebSocket
+from ..websocket import WebSocket
+from ._sync import read_chunks, run_response
+
+
+class FalconWebSocket(WebSocket):
+    async def _accept(self) -> None:
+        await self.native.accept()
+
+    async def _receive(self) -> str | bytes:
+        # falcon only exposes typed receives (text or binary); read the raw event to accept either
+        try:
+            event = await self.native._receive()
+        except falcon.WebSocketDisconnected as e:
+            raise WebSocketDisconnect(e.code) from None
+        return event["text"] if event.get("text") is not None else event["bytes"]
+
+    async def _send(self, data: str | bytes) -> None:
+        try:
+            if isinstance(data, str):
+                await self.native.send_text(data)
+            else:
+                await self.native.send_data(data)
+        except falcon.WebSocketDisconnected as e:
+            raise WebSocketDisconnect(e.code) from None
+
+    async def _close(self, code: int, reason: str) -> None:
+        await self.native.close(code, reason or None)
+
+
+def _client(req) -> tuple[str, int | None] | None:
+    if not req.remote_addr:
+        return None
+    port = req.scope.get("client", (None, None))[1] if hasattr(req, "scope") else req.env.get("REMOTE_PORT")
+    return req.remote_addr, int(port) if port else None
+
+
+def _request(req, path_params: dict, stream) -> Request:
+    return Request(req.method, req.url, path_params=path_params, headers=req.headers.items(), client=_client(req), stream=stream, native=req)
+
+
+def _write(resp, response: Response) -> None:
+    resp.status = response.status
+    resp.content_type = None
+    for k, v in response.headers.multi_items():
+        resp.append_header(k, v)
+
+
+def _wsgi_body(req):
+    # bounded_stream needs a content length; servers that de-chunk input mark it as terminated instead
+    if req.content_length is None and req.env.get("wsgi.input_terminated"):
+        return read_chunks(req.stream)
+    return read_chunks(req.bounded_stream)
+
+
+def _wsgi_responder(route: CompiledRoute):
+    def responder(self, req, resp, **path_params):
+        response, chunks = run_response(route.dispatch(_request(req, path_params, _wsgi_body(req))))
+        _write(resp, response)
+        if chunks is None:
+            resp.data = response.body
+        else:
+            resp.stream = chunks
+
+    return responder
+
+
+def _asgi_responder(route: CompiledRoute):
+    async def responder(self, req, resp, **path_params):
+        response = await route.dispatch(_request(req, path_params, req.stream))
+        _write(resp, response)
+        if isinstance(response, StreamingResponse):
+            resp.stream = response.body_iterator()
+        else:
+            resp.data = response.body
+
+    return responder
+
+
+def _websocket_responder(route: CompiledWebSocket):
+    async def on_websocket(self, req, native, **path_params):
+        await route.dispatch(FalconWebSocket(req.url, path_params=path_params, headers=req.headers.items(), client=_client(req), native=native))
+
+    return on_websocket
+
+
+def apply(app: falcon.App, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:
+    is_asgi = isinstance(app, falcon.asgi.App)
+    if sockets and not is_asgi:
+        raise ValueError("websocket routes need falcon.asgi.App; falcon.App (WSGI) has no websocket support")
+    resources: dict[str, dict] = {}
+    for route in routes:
+        responder = _asgi_responder(route) if is_asgi else _wsgi_responder(route)
+        methods = resources.setdefault(route.pattern.render("falcon"), {})
+        methods.update({f"on_{m.lower()}": responder for m in route.methods})
+        if "GET" in route.methods:
+            methods.setdefault("on_head", responder)
+    for socket in sockets:
+        resources.setdefault(socket.pattern.render("falcon"), {})["on_websocket"] = _websocket_responder(socket)
+    for path, methods in resources.items():
+        app.add_route(path, type("BaserouteResource", (), methods)())

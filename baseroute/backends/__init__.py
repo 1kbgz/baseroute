@@ -1,0 +1,32 @@
+import importlib
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ..router import Router
+
+__all__ = ("apply", "backend_for")
+
+# top-level package of the app's class (or a base class) -> backend module
+_BACKENDS = {
+    "fastapi": "starlette",
+    "starlette": "starlette",
+    "flask": "flask",
+    "tornado": "tornado",
+    "robyn": "robyn",
+    "falcon": "falcon",
+}
+
+
+def backend_for(app: Any) -> str:
+    for cls in type(app).__mro__:
+        name = _BACKENDS.get(cls.__module__.partition(".")[0])
+        if name:
+            return name
+    raise TypeError(f"baseroute does not know how to apply routes to {type(app).__name__}; expected one of {sorted(_BACKENDS)}")
+
+
+def apply(router: "Router", app: Any) -> Any:
+    module = importlib.import_module(f"{__name__}.{backend_for(app)}")
+    routes, sockets = router.compile()
+    module.apply(app, routes, sockets)
+    return app

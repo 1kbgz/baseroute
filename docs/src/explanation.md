@@ -1,0 +1,50 @@
+# About baseroute
+
+This page discusses why baseroute is built the way it is: why routers are lazy, why every framework receives untyped routes, and where the frameworks still differ.
+
+## Routers describe, apps execute
+
+Most Python web frameworks register a route the moment the decorator runs: `@app.get` needs an `app`. That ties every handler to one framework and to one application object, and it makes the order of registration matter.
+
+A baseroute `Router` is a description instead. Decorators append entries to a list, `include` appends a reference to another router, and `middleware` appends to the router's own middleware list. Nothing is resolved until `apply` (or `compile`) walks the tree. Because of this, a middleware registered after `include` still applies to the included routes, the same router can be applied to a FastAPI app for production and a Flask app for an internal tool, and a library can ship a router without knowing which framework its users run.
+
+The cost is that mistakes such as a duplicate route surface at `apply` time rather than at import time. Malformed path templates are still rejected when the decorator runs, since that check needs no other routes.
+
+## What apply does
+
+`apply` first compiles the router into framework-neutral endpoints:
+
+1. Prefixes are joined and each route's middleware stack is collected, outer routers first.
+1. Each handler's signature is inspected once to decide where every parameter comes from. Requests never pay for `inspect` again.
+1. Routes with the same path are grouped, so a `GET` and a `DELETE` on `/items/{id}` become one endpoint that dispatches by method. Tornado and Falcon register one handler class per path, so grouping is what lets them host several baseroute handlers on one path.
+
+A backend then turns each endpoint into a native route. The adapter converts the framework's request into a `Request`, awaits the endpoint, and converts the resulting `Response` back. Middleware runs inside the endpoint, so it behaves the same on every framework; it does not interact with the framework's own middleware, which still runs outside baseroute's.
+
+## Why path parameters are converted in one place
+
+Frameworks disagree on path syntax (`{id}`, `<id>`, `:id`, `(?P<id>...)`) and on converters: Flask's `float` requires a decimal point while Starlette's does not, Robyn has no converters at all, and Tornado only has regular expressions. If baseroute passed `{id:int}` through to each framework's own converter, the same route would match different URLs depending on where it ran.
+
+Instead, the Rust core parses the template once and renders it with untyped parameters in each framework's syntax. The framework only matches the shape of the path. The raw strings come back to baseroute, and the Rust core converts them, so `int`, `float`, and `uuid` accept exactly the same values everywhere and a mismatch always produces 404. The `path` converter is the exception that must be rendered natively, because only the framework can match across `/`.
+
+One consequence is that `/items/{id:int}` and `/items/{name}` on the same router look identical to the framework. The first registered wins, and a non-numeric id returns 404 instead of falling through to the second route.
+
+## Sync and async
+
+The core of baseroute is async: endpoints, middleware, and body access are coroutines. Each kind of framework runs that core differently.
+
+ASGI frameworks (FastAPI, Starlette, Falcon ASGI), Tornado, and Robyn already run an event loop, and baseroute awaits endpoints on it directly. A sync handler is called on that loop, so a slow sync handler blocks other requests just as a blocking call in an async handler would. Starlette users may expect sync handlers to run in a thread pool; baseroute does not do that, because Flask and Falcon WSGI users would pay for a thread hop they do not need.
+
+WSGI frameworks (Flask, Falcon WSGI) call handlers in a worker thread with no loop. There, each request runs in its own short-lived event loop. For streaming responses the loop stays open while the server pulls chunks, so async generators work on WSGI servers too. Flask websockets run the handler's loop on the connection's thread, and `flask-sock`'s blocking calls are made directly inside it; that is safe because nothing else shares that loop.
+
+Middleware and websocket handlers must be async because they await `call_next` or the socket. Plain handlers can stay sync. Annotating a parameter as `bytes`, `dict`, `FormData`, or `UploadFile` lets a sync handler receive the body without awaiting it, because baseroute reads the body before calling the handler.
+
+## Where frameworks still differ
+
+baseroute hides most differences, but it cannot add capabilities a framework does not expose:
+
+- Tornado and Robyn read the whole request body before any handler runs, so `request.stream()` yields one chunk there.
+- Robyn parses multipart bodies itself and keeps neither the raw body nor the field names of files, so uploads are keyed by filename. Robyn websockets also lack path parameters, request headers, and close codes.
+- `falcon.App` speaks WSGI, which has no websocket support at all.
+- Flask has no built-in websockets; baseroute uses `flask-sock`, which works with the development server and some production servers but not every WSGI server.
+
+The [reference](reference.md#framework-support) lists these per framework. When a difference matters for one route, `request.native` and `ws.native` give access to the framework's own objects.

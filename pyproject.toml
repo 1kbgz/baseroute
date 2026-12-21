@@ -15,7 +15,19 @@ readme = "README.md"
 license = { text = "Apache-2.0" }
 version = "0.1.0"
 requires-python = ">=3.11"
-keywords = []
+keywords = [
+    "asgi",
+    "falcon",
+    "fastapi",
+    "flask",
+    "middleware",
+    "robyn",
+    "routing",
+    "starlette",
+    "tornado",
+    "websocket",
+    "wsgi",
+]
 
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -31,26 +43,44 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
 ]
 
-dependencies = []
+dependencies = [
+    "python-multipart>=0.0.20",
+]
 
 [project.optional-dependencies]
+fastapi = ["fastapi"]
+starlette = ["starlette"]
+flask = ["flask", "flask-sock"]
+tornado = ["tornado"]
+robyn = ["robyn"]
+falcon = ["falcon"]
 develop = [
     "build",
     "bump-my-version",
     "check-dist",
     "cibuildwheel",
     "codespell",
+    "falcon",
+    "fastapi",
+    "flask",
+    "flask-sock",
     "hatch-rs>=0.6.1",
     "hatchling",
+    "httpx",
     "mdformat",
     "mdformat-myst",
     "mdformat-tables>=1",
     "pytest",
     "pytest-cov",
+    "robyn",
     "ruff",
+    "starlette",
+    "tornado",
     "twine",
     "ty",
     "uv",
+    "uvicorn",
+    "websockets",
     "wheel",
 ]
 
@@ -118,6 +148,9 @@ skip = "*win32 *arm64"
 
 [tool.coverage.run]
 branch = true
+# the backend tests run each framework's server in a subprocess
+patch = ["subprocess"]
+sigterm = true
 omit = [
     "baseroute/tests/integration/*",
 ]
@@ -208,6 +241,11 @@ section-order = [
 [tool.yardang]
 title = "baseroute"
 root = "README.md"
-pages = []
-use-autoapi = true
+pages = [
+    "docs/src/tutorial.md",
+    "docs/src/how-to.md",
+    "docs/src/reference.md",
+    "docs/src/explanation.md",
+]
+use-autoapi = false
 
