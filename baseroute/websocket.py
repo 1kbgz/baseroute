@@ -1,51 +1,21 @@
 import json
-from collections.abc import AsyncIterator, Iterable, Mapping
+from collections.abc import AsyncIterator
 from typing import Any
 
-from .datastructures import URL, Address, Headers, QueryParams, parse_cookies
+from .connection import Connection
 from .exceptions import WebSocketDisconnect
 from .status import WebSocketClose
 
 __all__ = ("WebSocket",)
 
 
-class WebSocket:
+class WebSocket(Connection):
     """A framework-neutral websocket. Backends subclass this and implement the four `_` hooks.
 
     baseroute accepts the connection before calling your handler and closes it after the handler returns.
     """
 
-    def __init__(
-        self,
-        url: str,
-        *,
-        path_params: Mapping[str, Any] | None = None,
-        headers: Iterable[tuple[str, str]] | Mapping[str, str] = (),
-        client: Address | tuple[str, int | None] | None = None,
-        native: Any = None,
-    ):
-        self.url = URL(url)
-        self.path_params: dict[str, Any] = dict(path_params or {})
-        self.headers = Headers(headers)
-        self.client = Address(*client) if client else None
-        self.native = native
-        self.state: dict[str, Any] = {}
-        self.closed = False
-
-    @property
-    def path(self) -> str:
-        return self.url.path
-
-    @property
-    def query(self) -> QueryParams:
-        return QueryParams(self.url.query)
-
-    @property
-    def cookies(self) -> dict[str, str]:
-        cookies: dict[str, str] = {}
-        for header in self.headers.getall("cookie"):
-            cookies.update(parse_cookies(header))
-        return cookies
+    closed = False
 
     async def _accept(self) -> None:
         raise NotImplementedError

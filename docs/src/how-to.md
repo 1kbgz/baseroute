@@ -222,31 +222,99 @@ For a status without a named class, raise `HTTPException(status, detail)`. Middl
 
 ### How to require authentication for a group of routes
 
-Put the routes on their own router, register the middleware there, and include it:
+Subclass `Middleware` so one class checks both HTTP requests and websockets. Set `identity` on the connection, then put the routes on their own router with the middleware:
 
 ```python
-from baseroute import Unauthorized
-
-admin = Router()
+from baseroute import Identity, Middleware, Unauthorized
 
 
-@admin.middleware
-async def require_token(request, call_next):
-    if request.headers.get("authorization") != "Bearer secret":
-        raise Unauthorized()
-    request.state["user"] = "admin"
-    return await call_next(request)
+class TokenAuth(Middleware):
+    async def http(self, request, call_next):
+        self.authenticate(request, request.headers.get("authorization"))
+        return await call_next(request)
+
+    async def websocket(self, ws, call_next):
+        # browsers cannot set headers on websockets, so accept a query parameter too
+        self.authenticate(ws, ws.headers.get("authorization") or ws.query.get("token"))
+        await call_next(ws)
+
+    def authenticate(self, conn, token):
+        if token != "Bearer secret":
+            raise Unauthorized()
+        conn.identity = Identity(subject="admin", scopes=frozenset({"stats:read"}), scheme="token")
+
+
+admin = Router(middleware=[TokenAuth()])
 
 
 @admin.get("/stats")
-def stats(request: Request):
-    return {"user": request.state["user"]}
+def stats(identity: Identity):
+    return {"user": identity.subject}
 
 
 router.include(admin, prefix="/admin")
 ```
 
-Middleware on `router` itself would run for every route, including the admin ones, and would run before `require_token`.
+A handler parameter annotated `Identity` receives `conn.identity`, and the request gets 401 if no middleware set one. Annotate it `Identity | None = None` to allow anonymous requests. A websocket middleware runs before the connection is accepted, so raising there rejects the handshake.
+
+### How to add middleware to a single route
+
+Pass `middleware=` to the route decorator. Route middleware runs inside the router's middleware:
+
+```python
+@router.get("/reports/{report_id:int}", middleware=[TokenAuth()])
+def get_report(report_id: int, identity: Identity):
+    return {"report": report_id, "owner": identity.subject}
+```
+
+`websocket` accepts `middleware=` as well.
+
+### How to allow cross-origin requests
+
+Add `CORS` to the router that serves browser clients:
+
+```python
+from baseroute import CORS
+
+public_api = Router(
+    prefix="/public",
+    middleware=[
+        CORS(
+            ["https://app.example.com"],
+            allow_methods=["GET", "POST"],
+            allow_headers=["authorization", "content-type"],
+            allow_credentials=True,
+        )
+    ],
+)
+
+
+@public_api.get("/items")
+def public_items():
+    return [{"id": 1}]
+
+
+router.include(public_api)
+```
+
+baseroute registers an `OPTIONS` route on every path under that router so preflight requests reach `CORS`. Use `["*"]` to allow any origin, method, or header, or `allow_origin_regex=r"https://.*\.example\.com"` to match a pattern.
+
+### How to check websockets with a function
+
+For websocket-only checks, register an async function with `websocket_middleware`:
+
+```python
+from baseroute import WebSocketClose, WebSocketException
+
+
+@router.websocket_middleware
+async def same_origin(ws, call_next):
+    if ws.headers.get("origin") not in {None, "https://app.example.com"}:
+        raise WebSocketException(WebSocketClose.POLICY_VIOLATION, "origin not allowed")
+    await call_next(ws)
+```
+
+Functions registered with `middleware` run for HTTP requests only.
 
 ### How to change every response
 
@@ -262,7 +330,7 @@ async def timing(request, call_next):
     return response
 ```
 
-Middleware must be an `async def`. It may return a `Response` or anything a handler may return.
+Middleware must be an `async def` or a `Middleware` instance. It may return a `Response` or anything a handler may return.
 
 ## Websockets
 

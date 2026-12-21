@@ -185,6 +185,32 @@ def test_streaming_request(server):
     assert r.json() == {"bytes": 100000}
 
 
+def test_cors_preflight(server):
+    _, _, client = server
+    headers = {"origin": "https://app.example", "access-control-request-method": "PUT", "access-control-request-headers": "x-token"}
+    r = client.options("/cors/data", headers=headers)
+    assert r.status_code == 200
+    assert r.headers["access-control-allow-origin"] == "https://app.example"
+    assert r.headers["access-control-allow-methods"] == "GET, PUT"
+    assert r.headers["access-control-allow-headers"] == "x-token"
+    denied = client.options("/cors/data", headers={**headers, "origin": "https://evil.example"})
+    assert denied.status_code == 400
+
+
+def test_cors_actual_request(server):
+    _, _, client = server
+    r = client.get("/cors/data", headers={"origin": "https://app.example"})
+    assert r.json() == {"ok": True}
+    assert r.headers["access-control-allow-origin"] == "https://app.example"
+    assert "access-control-allow-origin" not in client.get("/cors/data", headers={"origin": "https://evil.example"}).headers
+
+
+def test_identity_from_middleware(server):
+    _, _, client = server
+    assert client.get("/secure/me").status_code == 401
+    assert client.get("/secure/me", headers={"authorization": "secret"}).json() == {"subject": "alice", "scopes": ["read"]}
+
+
 def _skip_without_websockets(backend):
     if backend == "falcon":
         pytest.skip("falcon.App (WSGI) has no websocket support")
@@ -217,3 +243,15 @@ def test_websocket_exception_closes_with_code(server):
         ws.recv(timeout=5)
     close = info.value.rcvd
     assert close is not None and (close.code, close.reason) == (4001, "go away")
+
+
+def test_websocket_middleware(server):
+    backend, port, _ = server
+    _skip_without_websockets(backend)
+    with ws_client.connect(f"ws://127.0.0.1:{port}/secure/ws?token=secret") as ws:
+        assert ws.recv(timeout=5) == "hello alice"
+    received = []
+    with pytest.raises((ws_exceptions.InvalidStatus, ws_exceptions.ConnectionClosed)), ws_client.connect(f"ws://127.0.0.1:{port}/secure/ws") as ws:
+        while True:
+            received.append(ws.recv(timeout=5))
+    assert "hello alice" not in received

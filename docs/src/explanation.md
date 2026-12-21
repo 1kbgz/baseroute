@@ -18,7 +18,9 @@ The cost is that mistakes such as a duplicate route surface at `apply` time rath
 1. Each handler's signature is inspected once to decide where every parameter comes from. Requests never pay for `inspect` again.
 1. Routes with the same path are grouped, so a `GET` and a `DELETE` on `/items/{id}` become one endpoint that dispatches by method. Tornado and Falcon register one handler class per path, so grouping is what lets them host several baseroute handlers on one path.
 
-A backend then turns each endpoint into a native route. The adapter converts the framework's request into a `Request`, awaits the endpoint, and converts the resulting `Response` back. Middleware runs inside the endpoint, so it behaves the same on every framework; it does not interact with the framework's own middleware, which still runs outside baseroute's.
+Middleware that sets `preflight`, such as `CORS`, changes step 3. Browsers send a CORS preflight as an `OPTIONS` request, and if no `OPTIONS` route exists the framework rejects it before baseroute runs. So when a path's middleware includes a preflight middleware, compiling adds an `OPTIONS` route for that path, and the middleware answers it. Paths without such middleware are left alone, so `OPTIONS` behaves as the framework defines it.
+
+A backend then turns each endpoint into a native route. The adapter converts the framework's request into a `Request`, awaits the endpoint, and converts the resulting `Response` back. Middleware runs inside the endpoint, so it behaves the same on every framework; it does not interact with the framework's own middleware, which still runs outside baseroute's. Websocket middleware runs before baseroute accepts the connection, which is what lets an authentication check reject the handshake rather than closing an open socket.
 
 ## Why path parameters are converted in one place
 
