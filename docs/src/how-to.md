@@ -745,7 +745,7 @@ To compare handlers written natively with the same handlers written with baserou
 make benchmark-http
 ```
 
-Install [oha](https://github.com/hatoo/oha) first (`cargo install oha`, or your package manager) and make sure it is on `PATH`. Without it, the script falls back to an httpx2 client running in the same Python process, which is slower than most of the servers and hides most of the difference; the output says which load generator was used. A full run takes about five minutes.
+Install [oha](https://github.com/hatoo/oha) first (`cargo install oha`, or your package manager) and make sure it is on `PATH`. Without it, the script falls back to an httpx2 client running in the same Python process, which is slower than most of the servers and hides most of the difference; the output says which load generator was used. A full run takes about seven minutes.
 
 To limit the run or change the load, call the script directly:
 
@@ -753,6 +753,6 @@ To limit the run or change the load, call the script directly:
 python -m benchmarks.http --frameworks fastapi flask --duration 10 --concurrency 32
 ```
 
-`--duration` is seconds of load per endpoint (default 5), after a one-second warm-up, and `--concurrency` is the number of open connections (default 64). The script prints a Markdown table of requests per second and p50 and p99 latency for each endpoint. Before measuring, it checks that the native and baseroute apps return the same status and body for every endpoint, and it stops if any request under load gets an error or a status other than 200.
+`--frameworks` takes any of `fastapi`, `starlette`, `flask`, `quart`, `tornado`, `robyn`, `falcon`, `falcon-asgi`, `aiohttp`, and `litestar` (default: all). `--duration` is seconds of load per endpoint (default 5), after a one-second warm-up, and `--concurrency` is the number of open connections (default 64). The script prints a Markdown table of requests per second and p50 and p99 latency for each endpoint. Before measuring, it checks that the native and baseroute apps return the same status and body for every endpoint, and it stops if any request under load gets an error or a status other than 200.
 
 To add a framework, write a function in `benchmarks/http.py` that returns the native app when called with `native=True` and the framework's empty app with the baseroute router applied otherwise, then add a line for it to `FRAMEWORKS` with the function that serves it.
