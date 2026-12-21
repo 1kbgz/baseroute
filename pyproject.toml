@@ -148,6 +148,9 @@ skip = "*win32 *arm64"
 
 [tool.coverage.run]
 branch = true
+# the backend tests run each framework's server in a subprocess
+patch = ["subprocess"]
+sigterm = true
 omit = [
     "baseroute/tests/integration/*",
 ]
