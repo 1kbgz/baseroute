@@ -21,6 +21,7 @@ keywords = [
     "falcon",
     "fastapi",
     "flask",
+    "litestar",
     "middleware",
     "quart",
     "robyn",
@@ -58,6 +59,7 @@ tornado = ["tornado"]
 robyn = ["robyn"]
 falcon = ["falcon"]
 aiohttp = ["aiohttp"]
+litestar = ["litestar"]
 pydantic = ["pydantic>=2"]
 msgspec = ["msgspec"]
 oauth = ["httpx2", "pyjwt[crypto]>=2.8"]
@@ -76,6 +78,7 @@ develop = [
     "hatchling",
     "httpx",
     "httpx2",
+    "litestar",
     "mdformat",
     "mdformat-myst",
     "mdformat-tables>=1",

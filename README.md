@@ -9,7 +9,7 @@ Write request handlers, websocket handlers, and middleware once, then apply them
 
 ## Overview
 
-baseroute lets you write HTTP handlers, websocket handlers, and middleware once and apply them to FastAPI, Starlette, Flask, Quart, Tornado, Robyn, Falcon, or aiohttp. Requests, responses, forms, uploads, cookies, streaming, server-sent events, errors, middleware for HTTP and websockets, CORS, sessions, API key and OAuth 2.0 bearer authentication, and OAuth browser login all use framework-neutral types, and a small Rust core parses and converts path parameters so routes match the same URLs on every framework. Type annotations validate parameters and bodies with pydantic or msgspec and describe each route in an OpenAPI document, with Swagger UI and ReDoc pages.
+baseroute lets you write HTTP handlers, websocket handlers, and middleware once and apply them to FastAPI, Starlette, Litestar, Flask, Quart, Tornado, Robyn, Falcon, or aiohttp. Requests, responses, forms, uploads, cookies, streaming, server-sent events, errors, middleware for HTTP and websockets, CORS, sessions, API key and OAuth 2.0 bearer authentication, and OAuth browser login all use framework-neutral types, and a small Rust core parses and converts path parameters so routes match the same URLs on every framework. Type annotations validate parameters and bodies with pydantic or msgspec and describe each route in an OpenAPI document, with Swagger UI and ReDoc pages.
 
 ```python
 from pydantic import BaseModel
@@ -59,7 +59,7 @@ fastapi_app = router.apply(FastAPI())
 flask_app = router.apply(Flask(__name__), openapi=OpenAPI(title="Items"))
 ```
 
-FastAPI lists the routes in its own `/docs`; on Flask, `openapi=` serves `/openapi.json`, `/docs`, and `/redoc`.
+FastAPI lists the routes in its own `/docs`, and Litestar in its own `/schema` pages; on Flask, `openapi=` serves `/openapi.json`, `/docs`, and `/redoc`.
 
 Install with the extras for the frameworks you use, plus `pydantic` or `msgspec` for model validation, for example `pip install "baseroute[fastapi,flask,pydantic]"`.
 
