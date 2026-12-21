@@ -140,6 +140,12 @@
     <a href="#oauthbearer">OAuthBearer</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#sessions">Sessions</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#oauthlogin">OAuthLogin</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#requires-scopes">requires_scopes</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -512,6 +518,162 @@
 </table>
 <p>OpenAPI: <code class="docutils literal notranslate"><span class="pre">openapi_scheme</span></code> if given; otherwise <code class="docutils literal notranslate"><span class="pre">openIdConnect</span></code> with <code class="docutils literal notranslate"><span class="pre">metadata_url</span></code> when <code class="docutils literal notranslate"><span class="pre">issuer</span></code> is set, else <code class="docutils literal notranslate"><span class="pre">http</span></code> <code class="docutils literal notranslate"><span class="pre">bearer</span></code> (with <code class="docutils literal notranslate"><span class="pre">bearerFormat:</span> <span class="pre">JWT</span></code> unless introspecting).</p>
 </section>
+<section id="sessions">
+<h3>Sessions<a class="headerlink" href="#sessions" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">Sessions(secret,</span> <span class="pre">*,</span> <span class="pre">cookie=&quot;session&quot;,</span> <span class="pre">max_age=1209600,</span> <span class="pre">path=&quot;/&quot;,</span> <span class="pre">domain=None,</span> <span class="pre">secure=False,</span> <span class="pre">samesite=&quot;lax&quot;)</span></code></p>
+<p>Middleware that loads a session into <code class="docutils literal notranslate"><span class="pre">request.session</span></code> and <code class="docutils literal notranslate"><span class="pre">ws.session</span></code> from a signed cookie.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">secret</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">str</span></code> or <code class="docutils literal notranslate"><span class="pre">bytes</span></code> used to derive the HMAC-SHA256 signing key.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cookie</span></code></p></td>
+<td><p>Cookie name.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_age</span></code></p></td>
+<td><p>Seconds a session stays valid after it was last written, and the cookie’s <code class="docutils literal notranslate"><span class="pre">Max-Age</span></code>. <code class="docutils literal notranslate"><span class="pre">None</span></code> makes a browser-session cookie that never expires on the server.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">domain</span></code>, <code class="docutils literal notranslate"><span class="pre">secure</span></code>, <code class="docutils literal notranslate"><span class="pre">samesite</span></code></p></td>
+<td><p>Cookie attributes. The cookie is always <code class="docutils literal notranslate"><span class="pre">HttpOnly</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The session is a <code class="docutils literal notranslate"><span class="pre">dict</span></code> whose contents must be JSON-serializable. A missing, malformed, tampered, or expired cookie gives an empty session. After an HTTP request, the cookie is set if the session changed and is not empty, deleted if it changed to empty, and left alone otherwise. Websocket middleware loads the session but never writes it.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">dumps(session)</span></code></p></td>
+<td><p>The signed cookie value for a session.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">loads(value)</span></code></p></td>
+<td><p>The session in a cookie value, or <code class="docutils literal notranslate"><span class="pre">{}</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">Connection.session</span></code> raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> when no <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> middleware ran for the connection.</p>
+</section>
+<section id="oauthlogin">
+<h3>OAuthLogin<a class="headerlink" href="#oauthlogin" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">OAuthLogin(*,</span> <span class="pre">client_id,</span> <span class="pre">client_secret=None,</span> <span class="pre">issuer=None,</span> <span class="pre">metadata_url=None,</span> <span class="pre">authorization_url=None,</span> <span class="pre">token_url=None,</span> <span class="pre">userinfo_url=None,</span> <span class="pre">jwks_url=None,</span> <span class="pre">scopes=(&quot;openid&quot;,</span> <span class="pre">&quot;profile&quot;,</span> <span class="pre">&quot;email&quot;),</span> <span class="pre">redirect_uri=None,</span> <span class="pre">prefix=&quot;/auth&quot;,</span> <span class="pre">after_logout=&quot;/&quot;,</span> <span class="pre">token_auth=&quot;client_secret_basic&quot;,</span> <span class="pre">algorithms=(&quot;RS256&quot;,),</span> <span class="pre">timeout=5)</span></code></p>
+<p>Browser login with the OAuth 2.0 authorization code flow and PKCE (S256). Requires the <code class="docutils literal notranslate"><span class="pre">oauth</span></code> extra. Pass <code class="docutils literal notranslate"><span class="pre">issuer</span></code>, or both <code class="docutils literal notranslate"><span class="pre">authorization_url</span></code> and <code class="docutils literal notranslate"><span class="pre">token_url</span></code>, otherwise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">client_id</span></code>, <code class="docutils literal notranslate"><span class="pre">client_secret</span></code></p></td>
+<td><p>Client credentials. Without a secret, the client is public and sends only <code class="docutils literal notranslate"><span class="pre">client_id</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">issuer</span></code></p></td>
+<td><p>Provider issuer. Endpoints are read from its discovery document, and ID tokens are checked against it.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">metadata_url</span></code></p></td>
+<td><p>Discovery document URL. Defaults to <code class="docutils literal notranslate"><span class="pre">&lt;issuer&gt;/.well-known/openid-configuration</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">authorization_url</span></code>, <code class="docutils literal notranslate"><span class="pre">token_url</span></code>, <code class="docutils literal notranslate"><span class="pre">userinfo_url</span></code>, <code class="docutils literal notranslate"><span class="pre">jwks_url</span></code></p></td>
+<td><p>Endpoints, overriding the discovery document.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scopes</span></code></p></td>
+<td><p>Scopes requested at login.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">redirect_uri</span></code></p></td>
+<td><p>Callback URL sent to the provider. Defaults to the request’s scheme and host followed by <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/callback</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prefix</span></code></p></td>
+<td><p>Path prefix of the login routes.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">after_logout</span></code></p></td>
+<td><p>Where <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/logout</span></code> redirects.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">token_auth</span></code></p></td>
+<td><p>How the client authenticates to the token endpoint: <code class="docutils literal notranslate"><span class="pre">client_secret_basic</span></code> (HTTP Basic) or <code class="docutils literal notranslate"><span class="pre">client_secret_post</span></code> (form fields).</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">algorithms</span></code></p></td>
+<td><p>Accepted ID token signing algorithms.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">timeout</span></code></p></td>
+<td><p>Seconds before a request to the provider fails.</p></td>
+</tr>
+</tbody>
+</table>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Member</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">router</span></code></p></td>
+<td><p>A <code class="docutils literal notranslate"><span class="pre">Router</span></code> with the routes below. Include it without a prefix in a router that has <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> middleware.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">required()</span></code></p></td>
+<td><p>Middleware setting <code class="docutils literal notranslate"><span class="pre">identity</span></code> from the session. Without a signed-in user: a <code class="docutils literal notranslate"><span class="pre">GET</span></code> or <code class="docutils literal notranslate"><span class="pre">HEAD</span></code> request whose <code class="docutils literal notranslate"><span class="pre">Accept</span></code> header contains <code class="docutils literal notranslate"><span class="pre">text/html</span></code> gets a 303 redirect to <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/login?next=&lt;path</span> <span class="pre">and</span> <span class="pre">query&gt;</span></code>; other requests and websockets get 401.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">access_token(request)</span></code></p></td>
+<td><p>The user’s access token, or <code class="docutils literal notranslate"><span class="pre">None</span></code> without one. When the token expires within 30 seconds and a refresh token is stored, it is refreshed first and the session updated.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">login_path</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/login</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Route</p></th>
+<th class="head"><p>Behavior</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;/login?next=</span></code></p></td>
+<td><p>Stores a new state, nonce, PKCE verifier, and <code class="docutils literal notranslate"><span class="pre">next</span></code> in the session, then 303-redirects to the authorization endpoint. <code class="docutils literal notranslate"><span class="pre">next</span></code> must be a path on this site; anything else becomes <code class="docutils literal notranslate"><span class="pre">/</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;/callback</span></code></p></td>
+<td><p>Consumes the stored login attempt, exchanges the code for tokens, and signs the user in, then 303-redirects to <code class="docutils literal notranslate"><span class="pre">next</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;/logout</span></code></p></td>
+<td><p>Clears the session and 303-redirects to <code class="docutils literal notranslate"><span class="pre">after_logout</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The callback reads claims from the ID token when <code class="docutils literal notranslate"><span class="pre">issuer</span></code> is set and the token response has an <code class="docutils literal notranslate"><span class="pre">id_token</span></code>: the token is checked as by <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> with the issuer and <code class="docutils literal notranslate"><span class="pre">client_id</span></code> as audience, and its <code class="docutils literal notranslate"><span class="pre">nonce</span></code> must match. Otherwise claims come from the userinfo endpoint, called with the access token.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Callback condition</p></th>
+<th class="head"><p>Response</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">error</span></code> parameter from the provider</p></td>
+<td><p>401 <code class="docutils literal notranslate"><span class="pre">login</span> <span class="pre">failed:</span> <span class="pre">&lt;description&gt;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>No stored login attempt, no <code class="docutils literal notranslate"><span class="pre">code</span></code>, or <code class="docutils literal notranslate"><span class="pre">state</span></code> does not match</p></td>
+<td><p>400</p></td>
+</tr>
+<tr class="row-even"><td><p>Token endpoint answers 4xx, or without <code class="docutils literal notranslate"><span class="pre">access_token</span></code></p></td>
+<td><p>401 <code class="docutils literal notranslate"><span class="pre">token</span> <span class="pre">request</span> <span class="pre">failed:</span> <span class="pre">&lt;description&gt;</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>ID token invalid or nonce mismatch, or userinfo request fails</p></td>
+<td><p>401</p></td>
+</tr>
+<tr class="row-even"><td><p>Provider unreachable or answers 5xx</p></td>
+<td><p>503</p></td>
+</tr>
+</tbody>
+</table>
+<p>The stored login attempt is removed on every callback, so a callback URL works at most once.</p>
+<p>Session keys used: <code class="docutils literal notranslate"><span class="pre">login</span></code> during a login; afterwards <code class="docutils literal notranslate"><span class="pre">user</span></code> (<code class="docutils literal notranslate"><span class="pre">sub</span></code>, <code class="docutils literal notranslate"><span class="pre">scopes</span></code>, <code class="docutils literal notranslate"><span class="pre">claims</span></code>) and <code class="docutils literal notranslate"><span class="pre">tokens</span></code> (<code class="docutils literal notranslate"><span class="pre">access_token</span></code>, <code class="docutils literal notranslate"><span class="pre">refresh_token</span></code>, <code class="docutils literal notranslate"><span class="pre">expires_at</span></code>). The identity set by <code class="docutils literal notranslate"><span class="pre">required()</span></code> has <code class="docutils literal notranslate"><span class="pre">scheme=&quot;session&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">subject</span></code> from the <code class="docutils literal notranslate"><span class="pre">sub</span></code> claim or else <code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">scopes</span></code> from the token response’s <code class="docutils literal notranslate"><span class="pre">scope</span></code> or else the requested scopes, and the claims.</p>
+</section>
 <section id="requires-scopes">
 <h3>requires_scopes<a class="headerlink" href="#requires-scopes" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">requires_scopes(*scopes,</span> <span class="pre">scheme=None)</span></code></p>
@@ -743,27 +905,31 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">Identity</span> <span class="pre">|</span> <span class="pre">None</span></code></p></td>
 <td><p>Set by authentication middleware; <code class="docutils literal notranslate"><span class="pre">None</span></code> by default.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">native</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">session</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">dict[str,</span> <span class="pre">Any]</span></code></p></td>
+<td><p>Session data from <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> middleware. Raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> without it.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">native</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">Any</span></code></p></td>
 <td><p>The framework’s own request object.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stream()</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stream()</span></code></p></td>
 <td><p>async iterator of <code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
 <td><p>Body chunks. Raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> if the body was already streamed.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">body()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">body()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
 <td><p>The whole body, cached after the first read.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">text()</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">text()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">str</span></code></p></td>
 <td><p>The body decoded as UTF-8.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">json()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">json()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">Any</span></code></p></td>
 <td><p>The body decoded as JSON; an empty body gives <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">form()</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">form()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">FormData</span></code></p></td>
 <td><p>The parsed form, cached. Raises <code class="docutils literal notranslate"><span class="pre">UnsupportedMediaType</span></code> for other content types and <code class="docutils literal notranslate"><span class="pre">BadRequest</span></code> for malformed multipart bodies.</p></td>
 </tr>
@@ -1112,6 +1278,12 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#oauthbearer">OAuthBearer</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#sessions">Sessions</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#oauthlogin">OAuthLogin</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#requires-scopes">requires_scopes</a>
