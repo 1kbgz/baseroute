@@ -1,15 +1,15 @@
 """Work out once, per handler, where each parameter comes from, then bind connections to keyword arguments."""
 
 import inspect
-import json
 import typing
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Annotated, Any
 
 from .connection import Identity
 from .datastructures import FormData, UploadFile
 from .exceptions import RequestValidationError, Unauthorized
-from .models import Adapter, ValidationFailure, adapter_for, is_model
+from .models import Adapter, ValidationFailure, adapter_for, is_model, parse_json
 from .params import Body, Param
 from .requests import Request
 
@@ -18,6 +18,7 @@ __all__ = ("Parameter", "Signature")
 MISSING = inspect.Parameter.empty
 _PASSTHROUGH = (MISSING, Any, str)
 _MULTI = (list, tuple, set, frozenset)
+_BODIES = ("json", "body", "form", "file")
 
 
 @dataclass
@@ -30,20 +31,20 @@ class Parameter:
     marker: Param | None
     adapter: Adapter | None
 
-    @property
+    @cached_property
     def wire(self) -> str:
         return self.marker.wire_name(self.name) if self.marker else self.name
 
-    @property
+    @cached_property
     def required(self) -> bool:
         return self.default is MISSING
 
-    @property
+    @cached_property
     def location(self) -> list[str]:
         """The start of `loc` in validation errors: ["body"] for the JSON body, else [source, wire name]."""
         return ["body"] if self.source == "json" else [self.source, self.wire]
 
-    @property
+    @cached_property
     def multi(self) -> bool:
         return typing.get_origin(self.annotation) in _MULTI
 
@@ -96,7 +97,8 @@ class Signature:
             needs_adapter = source in ("path", "query", "header", "cookie", "json") and annotation not in _PASSTHROUGH
             adapter = adapter_for(annotation) if needs_adapter else None
             self.parameters.append(Parameter(name, source, annotation, param.default, marker, adapter))
-        bodies = [p for p in self.parameters if p.source in ("json", "body", "form", "file")]
+        self._readers = [(p, _READERS[p.source]) for p in self.parameters]
+        bodies = [p for p in self.parameters if p.source in _BODIES]
         if len(bodies) > 1 and not all(p.source in ("form", "file") for p in bodies):
             raise TypeError(f"{handler!r} reads the request body more than one way: {[p.name for p in bodies]}")
         self.returns = hints.get("return", inspect.signature(handler).return_annotation)
@@ -104,15 +106,17 @@ class Signature:
     async def bind(self, conn: Any) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
         errors: list[dict[str, Any]] = []
-        for p in self.parameters:
+        for p, read in self._readers:
             try:
-                value = await self._value(p, conn)
+                value = read(p, conn)
+                if p.source in _BODIES:
+                    value = await value
             except ValidationFailure as e:
                 errors += [{**err, "loc": [*p.location, *err["loc"]]} for err in e.errors]
                 continue
             if value is MISSING:
                 if p.required:
-                    errors.append({"type": "missing", "loc": p.location, "msg": "Field required", "input": None})
+                    errors.append({"type": "missing", "loc": list(p.location), "msg": "Field required", "input": None})
                     continue
                 value = p.default
             kwargs[p.name] = value
@@ -120,41 +124,72 @@ class Signature:
             raise RequestValidationError(errors)
         return kwargs
 
-    async def _value(self, p: Parameter, conn: Any) -> Any:
-        if p.source == "connection":
-            return conn
-        if p.source == "identity":
-            if conn.identity is None and p.required:
-                raise Unauthorized()
-            return conn.identity if conn.identity is not None else MISSING
-        if p.source == "path":
-            value = conn.path_params[p.wire]
-            if p.adapter is None or (inspect.isclass(p.annotation) and isinstance(value, p.annotation)):
-                return value
-            return p.adapter.validate(value)
-        if p.source in ("query", "header", "cookie"):
-            values = conn.query if p.source == "query" else conn.headers if p.source == "header" else conn.cookies
-            if p.multi and p.source != "cookie":
-                raw: Any = values.getall(p.wire) or MISSING
-            else:
-                raw = values.get(p.wire, MISSING)
-            if raw is MISSING or p.adapter is None:
-                return raw
-            return p.adapter.validate(raw)
-        if p.source == "body":
-            return await conn.body()
-        if p.source == "form":
-            return await conn.form()
-        if p.source == "file":
-            upload = (await conn.form()).get(p.wire)
-            return upload if isinstance(upload, UploadFile) else MISSING
-        body = await conn.body()
-        if not body:
-            return MISSING
-        try:
-            data = json.loads(body)
-        except ValueError as e:
-            raise ValidationFailure(
-                [{"type": "json_invalid", "loc": [], "msg": f"JSON decode error: {e}", "input": body.decode(errors="replace")}]
-            ) from None
-        return data if p.adapter is None else p.adapter.validate(data)
+
+def _connection(p: Parameter, conn: Any) -> Any:
+    return conn
+
+
+def _identity(p: Parameter, conn: Any) -> Any:
+    if conn.identity is None and p.required:
+        raise Unauthorized()
+    return conn.identity if conn.identity is not None else MISSING
+
+
+def _path(p: Parameter, conn: Any) -> Any:
+    value = conn.path_params[p.wire]
+    if p.adapter is None or (inspect.isclass(p.annotation) and isinstance(value, p.annotation)):
+        return value
+    return p.adapter.validate(value)
+
+
+def _lookup(p: Parameter, values: Any, multi: bool) -> Any:
+    raw = (values.getall(p.wire) or MISSING) if multi else values.get(p.wire, MISSING)
+    if raw is MISSING or p.adapter is None:
+        return raw
+    return p.adapter.validate(raw)
+
+
+def _query(p: Parameter, conn: Any) -> Any:
+    return _lookup(p, conn.query, p.multi)
+
+
+def _header(p: Parameter, conn: Any) -> Any:
+    return _lookup(p, conn.headers, p.multi)
+
+
+def _cookie(p: Parameter, conn: Any) -> Any:
+    return _lookup(p, conn.cookies, False)
+
+
+async def _json(p: Parameter, conn: Any) -> Any:
+    body = await conn.body()
+    if not body:
+        return MISSING
+    return parse_json(body) if p.adapter is None else p.adapter.validate_json(body)
+
+
+async def _body(p: Parameter, conn: Any) -> Any:
+    return await conn.body()
+
+
+async def _form(p: Parameter, conn: Any) -> Any:
+    return await conn.form()
+
+
+async def _file(p: Parameter, conn: Any) -> Any:
+    upload = (await conn.form()).get(p.wire)
+    return upload if isinstance(upload, UploadFile) else MISSING
+
+
+_READERS = {
+    "connection": _connection,
+    "identity": _identity,
+    "path": _path,
+    "query": _query,
+    "header": _header,
+    "cookie": _cookie,
+    "json": _json,
+    "body": _body,
+    "form": _form,
+    "file": _file,
+}

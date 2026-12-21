@@ -29,7 +29,7 @@ from baseroute import (
     UploadFile,
     WebSocketClose,
 )
-from baseroute.datastructures import QueryParams, parse_cookies
+from baseroute.datastructures import Headers, QueryParams, parse_cookies
 
 
 async def collect(response: StreamingResponse) -> bytes:
@@ -66,6 +66,9 @@ def test_url():
 def test_query_params_from_string():
     query = QueryParams("a=1&a=2&b=")
     assert query["a"] == "1" and query.getall("a") == ["1", "2"] and query["b"] == ""
+    assert "b" in query and "c" not in query and 1 not in query and query.get("c") is None
+    with pytest.raises(KeyError):
+        query["c"]
 
 
 def test_request_url_query_client_cookies():
@@ -73,6 +76,9 @@ def test_request_url_query_client_cookies():
     assert request.path == "/p" and request.query["x"] == "1"
     assert request.client == Address("10.0.0.1", 5000)
     assert request.cookies == {"a": "1", "b": "two", "c": "3"}
+    assert request.query is request.query and request.headers is request.headers and request.cookies is request.cookies
+    request.headers = Headers({"X-Token": "t"})
+    assert request.headers["x-token"] == "t"
     assert parse_cookies("bad; =x; k=v") == {"k": "v"}
 
 

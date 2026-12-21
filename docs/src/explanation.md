@@ -83,9 +83,9 @@ The question most people ask is what baseroute costs compared with writing the s
 
 A baseroute route is a native route whose handler converts the framework's request into a `Request`, awaits the compiled endpoint, and converts the `Response` back. Inside that, every request pays for:
 
-- Building the `Request`: the method, the full URL as a string, and a copy of the headers.
+- Building the `Request`: the method and the full URL as a string. The headers are copied, and the query string and cookies parsed, only when first read.
 - Converting path parameters in the Rust core. The framework has already matched the path with untyped parameters, so this is a second, small pass over the raw strings.
-- Binding the handler's arguments. The query string is parsed when a query parameter is read, and a JSON body is decoded with `json.loads` before pydantic validates the resulting objects. Validating the same body from bytes with `model_validate_json` alone takes a tenth of the time, so most of `bind` is this glue rather than validation.
+- Binding the handler's arguments. Reading a query parameter parses the query string, and a JSON body is validated straight from the bytes by pydantic or msgspec. When that fails, the body is parsed again with `json.loads` so that the 422 errors read the same whichever library validated it.
 - Building the `Response`: encoding the result as JSON and creating a `Headers` object, which the adapter then copies into the framework's response.
 
 On the machine described below, in microseconds per call (medians from `make benchmark`):

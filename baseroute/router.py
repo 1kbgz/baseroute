@@ -120,7 +120,7 @@ def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tup
 
     async def call_handler(request: Request) -> Response:
         try:
-            kwargs = await signature.bind(request)
+            kwargs = await signature.bind(request) if signature.parameters else {}
             result = handler(**kwargs) if is_async else await call_sync(handler, **kwargs)
             if inspect.isawaitable(result):
                 result = await result

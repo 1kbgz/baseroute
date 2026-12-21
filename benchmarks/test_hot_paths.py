@@ -1,5 +1,6 @@
 """In-process timings of the work baseroute adds to every request. Run with `make benchmark`."""
 
+import msgspec
 from pydantic import BaseModel
 
 from baseroute import Request, Router
@@ -17,7 +18,16 @@ class Item(BaseModel):
     price: float
 
 
+class ItemStruct(msgspec.Struct):
+    name: str
+    price: float
+
+
 async def update_item(item_id: int, item: Item, q: str = ""):
+    return {"id": item_id, "q": q, "name": item.name, "price": item.price}
+
+
+async def update_struct(item_id: int, item: ItemStruct, q: str = ""):
     return {"id": item_id, "q": q, "name": item.name, "price": item.price}
 
 
@@ -49,11 +59,22 @@ def test_pydantic_alone(benchmark):
     benchmark(Item.model_validate_json, BODY)
 
 
+def _bind(benchmark, handler):
+    signature = Signature(handler, {"item_id"}, Request)
+
+    def fresh_request():
+        # a new request each round, so nothing parsed by the previous round is reused
+        return (Request("PUT", URL, path_params={"item_id": 42}, headers=HEADERS, body=BODY),), {}
+
+    return benchmark.pedantic(lambda request: run(signature.bind(request)), setup=fresh_request, rounds=20000)
+
+
 def test_bind(benchmark):
-    signature = Signature(update_item, {"item_id"}, Request)
-    request = Request("PUT", URL, path_params={"item_id": 42}, headers=HEADERS, body=BODY)
-    kwargs = benchmark(lambda: run(signature.bind(request)))
-    assert kwargs == {"item_id": 42, "item": Item(name="widget", price=9.5), "q": "blue"}
+    assert _bind(benchmark, update_item) == {"item_id": 42, "item": Item(name="widget", price=9.5), "q": "blue"}
+
+
+def test_bind_msgspec(benchmark):
+    assert _bind(benchmark, update_struct) == {"item_id": 42, "item": ItemStruct(name="widget", price=9.5), "q": "blue"}
 
 
 def _dispatcher(path, handler, method):
