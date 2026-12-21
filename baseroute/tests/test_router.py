@@ -1,0 +1,245 @@
+import asyncio
+import uuid
+
+import pytest
+
+from baseroute import Headers, HTTPException, PathPattern, Request, Response, Router, WebSocket, WebSocketDisconnect, apply
+from baseroute.backends import backend_for
+from baseroute.messages import to_response
+
+
+def call(router: Router, method: str, path: str, path_params=None, **kwargs) -> Response:
+    routes, _ = router.compile()
+    (route,) = [r for r in routes if r.pattern.template == path]
+    return asyncio.run(route.dispatch(Request(method, path, path_params=path_params or {}, **kwargs)))
+
+
+def test_path_pattern():
+    p = PathPattern("/u/{id:int}/{key:uuid}/{rest:path}")
+    assert p.params == [("id", "int"), ("key", "uuid"), ("rest", "path")]
+    assert p.render("flask") == "/u/<id>/<key>/<path:rest>"
+    assert p.render("robyn") == "/u/:id/:key/*rest"
+    key = "12345678-abcd-1234-abcd-1234567890ab"
+    assert p.convert({"id": "1", "key": key, "rest": "a/b"}) == {"id": 1, "key": uuid.UUID(key), "rest": "a/b"}
+    assert p.convert({"id": "x", "key": key, "rest": "a"}) is None
+    assert p.convert({"id": "1"}) is None
+    with pytest.raises(ValueError, match="unknown converter"):
+        PathPattern("/{id:nope}")
+    with pytest.raises(ValueError, match="unknown dialect"):
+        p.render("django")
+
+
+def test_invalid_path_fails_at_registration():
+    router = Router()
+    with pytest.raises(ValueError, match="must start with"):
+        router.get("items")(lambda: None)
+
+
+def test_prefixes_join():
+    inner = Router(prefix="/v1/")
+    inner.get("/")(lambda: "root")
+    inner.get("/x")(lambda: "x")
+    outer = Router(prefix="/api")
+    outer.include(inner, prefix="/inner")
+    routes, _ = outer.compile()
+    assert [r.pattern.template for r in routes] == ["/api/inner/v1", "/api/inner/v1/x"]
+
+
+def test_methods_group_by_path_and_duplicates_fail():
+    router = Router()
+    router.get("/a")(lambda: "get")
+    router.post("/a")(lambda: "post")
+    routes, _ = router.compile()
+    assert len(routes) == 1 and routes[0].methods == ("GET", "POST")
+    router.get("/a")(lambda: "again")
+    with pytest.raises(ValueError, match="duplicate route GET /a"):
+        router.compile()
+
+
+def test_method_not_allowed_and_head():
+    router = Router()
+    router.get("/a")(lambda: "get")
+    assert call(router, "HEAD", "/a").text == "get"
+    response = call(router, "POST", "/a")
+    assert response.status == 405
+    assert response.headers["allow"] == "GET"
+
+
+def test_middleware_order_and_laziness():
+    calls = []
+    router = Router()
+    child = Router()
+    router.include(child)
+    child.get("/a")(lambda: calls.append("handler") or "ok")
+
+    def recorder(name):
+        async def mw(request, call_next):
+            calls.append(f"{name}:in")
+            response = await call_next(request)
+            calls.append(f"{name}:out")
+            return response
+
+        return mw
+
+    # registered after include and after the route: still applies, because nothing binds until compile
+    router.middleware(recorder("outer"))
+    child.middleware(recorder("inner"))
+    assert call(router, "GET", "/a").text == "ok"
+    assert calls == ["outer:in", "inner:in", "handler", "inner:out", "outer:out"]
+
+
+def test_middleware_can_short_circuit_and_return_plain_values():
+    router = Router()
+
+    @router.middleware
+    async def gate(request, call_next):
+        if "token" not in request.query:
+            return {"error": "no token"}, 403
+        return await call_next(request)
+
+    router.get("/a")(lambda: "ok")
+    denied = call(router, "GET", "/a")
+    assert denied.status == 403 and denied.text == '{"error":"no token"}'
+    assert call(router, "GET", "/a", query={"token": "1"}).text == "ok"
+
+
+def test_sync_middleware_and_websocket_handlers_rejected():
+    router = Router()
+    with pytest.raises(TypeError, match="async"):
+        router.middleware(lambda request, call_next: None)  # ty: ignore[invalid-argument-type]
+    with pytest.raises(TypeError, match="async"):
+        router.websocket("/ws")(lambda ws: None)  # ty: ignore[invalid-argument-type]
+
+
+def test_parameter_injection():
+    router = Router()
+
+    @router.get("/items/{item_id:int}")
+    def handler(item_id: int, request: Request, flag: bool = False, ratio: float | None = None, name: str = "x"):
+        return {"id": item_id, "method": request.method, "flag": flag, "ratio": ratio, "name": name}
+
+    response = call(router, "GET", "/items/{item_id:int}", {"item_id": "5"}, query=[("flag", "yes"), ("ratio", "0.5")])
+    assert response.text == '{"id":5,"method":"GET","flag":true,"ratio":0.5,"name":"x"}'
+    assert call(router, "GET", "/items/{item_id:int}", {"item_id": "5"}, query={"flag": "maybe"}).status == 400
+
+
+def test_missing_required_query_parameter():
+    router = Router()
+    router.get("/search")(lambda q: q)
+    assert call(router, "GET", "/search").status == 400
+    assert call(router, "GET", "/search", query={"q": "hi"}).text == "hi"
+
+
+def test_to_response():
+    assert to_response(None).status == 204
+    assert to_response(b"\x00").headers["content-type"] == "application/octet-stream"
+    assert to_response("hi").headers["content-type"].startswith("text/plain")
+    assert to_response([1]).text == "[1]"
+    response = to_response(("made", 201, {"x-a": "1"}))
+    assert (response.status, response.text, response.headers["X-A"]) == (201, "made", "1")
+    assert HTTPException(404).to_response().text == "Not Found"
+
+
+def test_headers():
+    headers = Headers([("Set-Cookie", "a=1"), ("set-cookie", "b=2")])
+    assert headers.getall("SET-COOKIE") == ["a=1", "b=2"]
+    assert len(headers) == 1 and list(headers) == ["Set-Cookie"]
+    headers["set-cookie"] = "c=3"
+    assert headers.multi_items() == [("set-cookie", "c=3")]
+    headers.add("X-A", "1")
+    del headers["x-a"]
+    assert "x-a" not in headers
+
+
+def test_request_body_helpers():
+    request = Request("post", "/", body=b'{"a": 1}')
+    assert request.method == "POST"
+    assert request.json() == {"a": 1}
+    assert Request("GET", "/").json() is None
+
+
+def test_unknown_app_type():
+    with pytest.raises(TypeError, match="does not know how"):
+        backend_for(object())
+    with pytest.raises(TypeError):
+        apply(Router(), object())
+
+
+class FakeWebSocket(WebSocket):
+    def __init__(self, *args, messages=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.inbox = list(messages)
+        self.sent, self.events = [], []
+
+    async def _accept(self):
+        self.events.append("accept")
+
+    async def _receive(self):
+        if not self.inbox:
+            raise WebSocketDisconnect(1000)
+        return self.inbox.pop(0)
+
+    async def _send(self, data):
+        self.sent.append(data)
+
+    async def _close(self, code):
+        self.events.append(f"close:{code}")
+
+
+def run_ws(router: Router, ws: WebSocket) -> None:
+    _, sockets = router.compile()
+    asyncio.run(sockets[0].dispatch(ws))
+
+
+def test_websocket_lifecycle():
+    router = Router()
+
+    @router.websocket("/ws/{room:int}")
+    async def handler(ws: WebSocket, room: int, user: str):
+        async for message in ws:
+            await ws.send_json({"room": room, "user": user, "message": message})
+
+    ws = FakeWebSocket("/ws/1", path_params={"room": "1"}, query={"user": "bob"}, messages=["hi"])
+    run_ws(router, ws)
+    assert ws.sent == ['{"room":1,"user":"bob","message":"hi"}']
+    assert ws.events == ["accept"] and ws.closed
+
+    bad_path = FakeWebSocket("/ws/x", path_params={"room": "x"}, query={"user": "bob"})
+    run_ws(router, bad_path)
+    assert bad_path.events == ["close:1008"]
+
+    missing_query = FakeWebSocket("/ws/1", path_params={"room": "1"})
+    run_ws(router, missing_query)
+    assert missing_query.events == ["close:1008"]
+
+
+def test_websocket_closed_after_handler_returns():
+    router = Router()
+
+    @router.websocket("/ws")
+    async def handler(ws):
+        await ws.send_text(await ws.receive_text())
+
+    ws = FakeWebSocket("/ws", messages=[b"raw"])
+    run_ws(router, ws)
+    assert ws.sent == ["raw"] and ws.events == ["accept", "close:1000"]
+
+
+def test_falcon_wsgi_rejects_websockets():
+    falcon = pytest.importorskip("falcon")
+    router = Router()
+    router.websocket("/ws")(_noop_ws)
+    with pytest.raises(ValueError, match="falcon.asgi.App"):
+        router.apply(falcon.App())
+
+
+def test_robyn_rejects_websocket_path_params():
+    robyn = pytest.importorskip("robyn")
+    router = Router()
+    router.websocket("/ws/{room}")(_noop_ws)
+    with pytest.raises(ValueError, match="path parameters"):
+        router.apply(robyn.Robyn(__file__))
+
+
+async def _noop_ws(ws):
+    pass

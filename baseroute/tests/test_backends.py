@@ -1,0 +1,142 @@
+import importlib.util
+import json
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+httpx = pytest.importorskip("httpx")
+ws_client = pytest.importorskip("websockets.sync.client")
+
+from apps import BACKENDS
+
+REQUIRES = {"fastapi": "fastapi", "starlette": "starlette", "flask": "flask_sock", "tornado": "tornado", "robyn": "robyn", "falcon": "falcon"}
+REQUIRES["falcon-asgi"] = "falcon"
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module", params=BACKENDS)
+def server(request):
+    backend = request.param
+    if importlib.util.find_spec(REQUIRES[backend]) is None:
+        pytest.skip(f"{REQUIRES[backend]} not installed")
+    port = _free_port()
+    proc = subprocess.Popen([sys.executable, str(Path(__file__).parent / "apps.py"), backend, str(port)])
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            break
+        except OSError:
+            if proc.poll() is not None or time.monotonic() > deadline:
+                proc.kill()
+                pytest.fail(f"{backend} server did not start")
+            time.sleep(0.1)
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}") as client:
+        yield backend, port, client
+    proc.terminate()
+    try:
+        proc.wait(5)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def test_html_index(server):
+    _, _, client = server
+    r = client.get("/")
+    assert r.status_code == 200
+    assert r.text == "<h1>baseroute</h1>"
+    assert r.headers["content-type"].startswith("text/html")
+
+
+def test_path_and_query_params(server):
+    _, _, client = server
+    r = client.get("/api/items/42", params={"q": "hello", "limit": "3"})
+    assert r.status_code == 200
+    assert r.json() == {"id": 42, "q": "hello", "limit": 3}
+    assert r.headers["x-baseroute"] == "GET"
+    assert client.get("/api/items/42").json() == {"id": 42, "q": None, "limit": 10}
+
+
+def test_bad_params(server):
+    _, _, client = server
+    assert client.get("/api/items/abc").status_code == 404
+    assert client.get("/api/items/1", params={"limit": "many"}).status_code == 400
+
+
+def test_methods_share_a_path(server):
+    _, _, client = server
+    r = client.delete("/api/items/7")
+    assert r.status_code == 204
+    assert r.headers["x-baseroute"] == "DELETE"
+
+
+def test_json_body_status_and_headers(server):
+    _, _, client = server
+    r = client.post("/api/items", json={"name": "widget"})
+    assert r.status_code == 201
+    assert r.json() == {"name": "widget"}
+    assert r.headers["location"] == "/api/items/1"
+
+
+def test_path_converter(server):
+    _, _, client = server
+    r = client.get("/api/files/a/b/c.txt")
+    assert r.status_code == 200
+    assert r.text == "a/b/c.txt"
+
+
+def test_route_with_several_methods(server):
+    _, _, client = server
+    for method in ("PUT", "PATCH"):
+        r = client.request(method, "/api/echo", content=b"payload", headers={"X-Test": "yes"})
+        assert r.json() == {"method": method, "body": "payload", "header": "yes"}
+
+
+def test_http_exception_passes_through_middleware(server):
+    _, _, client = server
+    r = client.get("/api/teapot")
+    assert r.status_code == 418
+    assert r.json() == {"error": "teapot"}
+    assert r.headers["x-baseroute"] == "GET"
+
+
+def test_nested_router_middleware(server):
+    _, _, client = server
+    denied = client.get("/api/admin")
+    assert denied.status_code == 401
+    assert denied.headers["x-baseroute"] == "GET"
+    allowed = client.get("/api/admin", headers={"authorization": "secret"})
+    assert allowed.status_code == 200
+    assert allowed.text == "admin"
+
+
+def _skip_without_websockets(backend):
+    if backend == "falcon":
+        pytest.skip("falcon.App (WSGI) has no websocket support")
+
+
+def test_websocket_echo(server):
+    backend, port, _ = server
+    _skip_without_websockets(backend)
+    with ws_client.connect(f"ws://127.0.0.1:{port}/ws/echo") as ws:
+        ws.send("hello")
+        assert ws.recv() == "hello"
+        ws.send(b"\x00\x01")
+        assert ws.recv() == b"\x00\x01"
+
+
+def test_websocket_json_and_query(server):
+    backend, port, _ = server
+    _skip_without_websockets(backend)
+    with ws_client.connect(f"ws://127.0.0.1:{port}/ws/json?name=bob") as ws:
+        ws.send(json.dumps([1, 2]))
+        assert json.loads(ws.recv()) == {"name": "bob", "data": [1, 2]}

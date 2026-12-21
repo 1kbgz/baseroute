@@ -15,7 +15,19 @@ readme = "README.md"
 license = { text = "Apache-2.0" }
 version = "0.1.0"
 requires-python = ">=3.11"
-keywords = []
+keywords = [
+    "asgi",
+    "falcon",
+    "fastapi",
+    "flask",
+    "middleware",
+    "robyn",
+    "routing",
+    "starlette",
+    "tornado",
+    "websocket",
+    "wsgi",
+]
 
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -34,23 +46,39 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
+fastapi = ["fastapi"]
+starlette = ["starlette"]
+flask = ["flask", "flask-sock"]
+tornado = ["tornado"]
+robyn = ["robyn"]
+falcon = ["falcon"]
 develop = [
     "build",
     "bump-my-version",
     "check-dist",
     "cibuildwheel",
     "codespell",
+    "falcon",
+    "fastapi",
+    "flask",
+    "flask-sock",
     "hatch-rs>=0.6.1",
     "hatchling",
+    "httpx",
     "mdformat",
     "mdformat-myst",
     "mdformat-tables>=1",
     "pytest",
     "pytest-cov",
+    "robyn",
     "ruff",
+    "starlette",
+    "tornado",
     "twine",
     "ty",
     "uv",
+    "uvicorn",
+    "websockets",
     "wheel",
 ]
 
