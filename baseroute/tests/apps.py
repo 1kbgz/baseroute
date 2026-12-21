@@ -44,7 +44,7 @@ from baseroute import (
 )
 from baseroute.router import _Include, _WebSocketRoute
 
-BACKENDS = ("fastapi", "starlette", "flask", "quart", "tornado", "robyn", "falcon", "falcon-asgi")
+BACKENDS = ("fastapi", "starlette", "flask", "quart", "tornado", "robyn", "falcon", "falcon-asgi", "aiohttp")
 HERE = Path(__file__)
 
 
@@ -394,6 +394,10 @@ def make_app(backend: str, port: int = 0):
         import falcon.asgi
 
         app = falcon.asgi.App()
+    elif backend == "aiohttp":
+        from aiohttp import web
+
+        app = web.Application()
     else:
         raise ValueError(backend)
     return router.apply(app, openapi=OpenAPI(title="baseroute tests"))
@@ -433,6 +437,10 @@ def serve(backend: str, port: int) -> None:
         asyncio.run(main())
     elif backend == "robyn":
         app.start(host="127.0.0.1", port=port)
+    elif backend == "aiohttp":
+        from aiohttp import web
+
+        web.run_app(app, host="127.0.0.1", port=port, print=None)
 
 
 if __name__ == "__main__":

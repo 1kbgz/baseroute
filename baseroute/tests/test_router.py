@@ -26,6 +26,7 @@ def test_path_pattern():
     assert p.params == [("id", "int"), ("key", "uuid"), ("rest", "path")]
     assert p.render("flask") == "/u/<id>/<key>/<path:rest>"
     assert p.render("robyn") == "/u/:id/:key/*rest"
+    assert p.render("aiohttp") == "/u/{id}/{key}/{rest:.+}"
     key = "12345678-abcd-1234-abcd-1234567890ab"
     assert p.convert({"id": "1", "key": key, "rest": "a/b"}) == {"id": 1, "key": uuid.UUID(key), "rest": "a/b"}
     assert p.convert({"id": "x", "key": key, "rest": "a"}) is None

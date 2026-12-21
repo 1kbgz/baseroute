@@ -16,6 +16,7 @@ license = { text = "Apache-2.0" }
 version = "0.1.0"
 requires-python = ">=3.11"
 keywords = [
+    "aiohttp",
     "asgi",
     "falcon",
     "fastapi",
@@ -56,10 +57,12 @@ quart = ["quart"]
 tornado = ["tornado"]
 robyn = ["robyn"]
 falcon = ["falcon"]
+aiohttp = ["aiohttp"]
 pydantic = ["pydantic>=2"]
 msgspec = ["msgspec"]
 oauth = ["httpx2", "pyjwt[crypto]>=2.8"]
 develop = [
+    "aiohttp",
     "build",
     "bump-my-version",
     "check-dist",
