@@ -1,6 +1,7 @@
 import asyncio
+from collections.abc import AsyncIterator
 
-from tornado.web import Application, RequestHandler
+from tornado.web import Application, RequestHandler, stream_request_body
 from tornado.websocket import WebSocketClosedError, WebSocketHandler
 
 from ..exceptions import WebSocketDisconnect
@@ -36,19 +37,48 @@ class TornadoWebSocket(WebSocket):
         self.native.close(code, reason or None)
 
 
-def _http(route: CompiledRoute) -> type[RequestHandler]:
-    async def handle(self: RequestHandler, **path_params: str) -> None:
+@stream_request_body
+class _Handler(RequestHandler):
+    """Starts the dispatch once the headers arrive and feeds it the body as tornado reads it."""
+
+    route: CompiledRoute
+
+    def prepare(self) -> None:
         native = self.request
+        self.chunks: asyncio.Queue[bytes | None] = asyncio.Queue(1)
         request = Request(
             native.method or "GET",
             native.full_url(),
-            path_params=path_params,
+            path_params=self.path_kwargs,
             headers=list(native.headers.get_all()),
             client=(native.remote_ip, None) if native.remote_ip else None,
-            body=native.body,
+            stream=self._stream(),
             native=native,
         )
-        response = await route.dispatch(request)
+        self.response = asyncio.ensure_future(self.route.dispatch(request))
+
+    async def _stream(self) -> AsyncIterator[bytes]:
+        while (chunk := await self.chunks.get()) is not None:
+            yield chunk
+
+    async def _feed(self, chunk: bytes | None) -> None:
+        # tornado reads no more of the body until this returns; chunks arriving after the dispatch finished are dropped
+        put = asyncio.ensure_future(self.chunks.put(chunk))
+        await asyncio.wait((put, self.response), return_when=asyncio.FIRST_COMPLETED)
+        put.cancel()
+
+    async def data_received(self, chunk: bytes) -> None:
+        await self._feed(chunk)
+
+    def on_connection_close(self) -> None:
+        # the client left before sending the whole body, so the dispatch would wait for the rest forever
+        if not self.request._body_future.done():
+            self.response.cancel()
+        super().on_connection_close()
+
+    async def handle(self, **path_params: str) -> None:
+        await self._feed(None)
+        response = await self.response
         self.set_status(response.status)
         self.clear_header("Content-Type")
         for k, v in response.headers.multi_items():
@@ -61,10 +91,12 @@ def _http(route: CompiledRoute) -> type[RequestHandler]:
         else:
             self.finish(response.body or None)
 
-    methods = {m.lower(): handle for m in route.methods}
+
+def _http(route: CompiledRoute) -> type[RequestHandler]:
+    methods = {m.lower(): _Handler.handle for m in route.methods}
     if "get" in methods:
-        methods.setdefault("head", handle)
-    return type("BaserouteHandler", (RequestHandler,), {"SUPPORTED_METHODS": tuple(m.upper() for m in methods), **methods})
+        methods.setdefault("head", _Handler.handle)
+    return type("BaserouteHandler", (_Handler,), {"route": route, "SUPPORTED_METHODS": tuple(m.upper() for m in methods), **methods})
 
 
 def _websocket(route: CompiledWebSocket) -> type[WebSocketHandler]:

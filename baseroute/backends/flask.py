@@ -1,5 +1,7 @@
 import asyncio
+import contextlib
 import itertools
+from socket import SHUT_WR
 
 import flask
 
@@ -43,6 +45,9 @@ class FlaskWebSocket(WebSocket):
 
     async def _close(self, code: int, reason: str) -> None:
         self.native.close(reason=code, message=reason or None)
+        # the client waits for the server to end the connection, but werkzeug keeps it open until the client gives up
+        with contextlib.suppress(OSError):
+            self.native.sock.shutdown(SHUT_WR)
 
 
 def _http(route: CompiledRoute):

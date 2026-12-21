@@ -302,6 +302,22 @@ def build_router() -> Router:
         released.set()
         return {"started": ok}
 
+    uploading = {"chunks": 0, "active": False}
+
+    @api.post("/progress")
+    async def upload_progress(request: Request):
+        uploading.update(chunks=0, active=True)
+        try:
+            async for _ in request.stream():
+                uploading["chunks"] += 1
+        finally:
+            uploading["active"] = False
+        return uploading
+
+    @api.get("/progress")
+    def progress():
+        return uploading
+
     admin = Router()
 
     @admin.middleware

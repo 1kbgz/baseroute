@@ -213,6 +213,41 @@ def test_sync_handlers_do_not_block_each_other(server):
         assert blocking.result().json() == {"released": True}
 
 
+def test_request_body_reaches_handler_while_client_sends(server):
+    backend, port, client = server
+    seen_early = False
+
+    def body():
+        nonlocal seen_early
+        # 64 KiB fills one read on WSGI servers, which read the body in 64 KiB blocks
+        yield b"x" * 65536
+        deadline = time.monotonic() + 1
+        while not seen_early and time.monotonic() < deadline:
+            seen_early = httpx.get(f"http://127.0.0.1:{port}/api/progress").json()["chunks"] > 0
+        yield b"y" * 10
+
+    chunks = client.post("/api/progress", content=body()).json()["chunks"]
+    if backend == "robyn":
+        # Robyn reads the whole body before calling Python
+        assert not seen_early and chunks == 1
+    else:
+        assert seen_early and chunks >= 2
+
+
+def _until(check) -> None:
+    assert any(check() or time.sleep(0.02) for _ in range(100))
+
+
+def test_client_leaving_mid_upload_ends_handler(server):
+    backend, port, client = server
+    if backend == "robyn":
+        pytest.skip("Robyn calls the handler only after the whole body has arrived")
+    with socket.create_connection(("127.0.0.1", port)) as sock:
+        sock.sendall(b"POST /api/progress HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100000\r\n\r\n" + b"x" * 65536)
+        _until(lambda: client.get("/api/progress").json()["active"])
+    _until(lambda: not client.get("/api/progress").json()["active"])
+
+
 def test_cors_preflight(server):
     _, _, client = server
     headers = {"origin": "https://app.example", "access-control-request-method": "PUT", "access-control-request-headers": "x-token"}
