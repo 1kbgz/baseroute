@@ -26,6 +26,7 @@ REQUIRES = {
 }
 REQUIRES["falcon-asgi"] = "falcon"
 REQUIRES["aiohttp"] = "aiohttp"
+REQUIRES["litestar"] = "litestar"
 
 
 def _free_port() -> int:
@@ -286,14 +287,15 @@ def test_typed_body_and_response(server):
 
 
 def test_openapi_document(server):
-    _, _, client = server
-    document = client.get("/openapi.json").json()
+    backend, _, client = server
+    # litestar serves its own document and docs pages under /schema
+    document = client.get("/schema/openapi.json" if backend == "litestar" else "/openapi.json").json()
     assert document["paths"]["/typed/widgets/{widget_id}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"] == {
         "$ref": "#/components/schemas/Widget"
     }
     assert {"NewWidget", "Widget"} <= set(document["components"]["schemas"])
     assert "/openapi.json" not in document["paths"]
-    docs = client.get("/docs")
+    docs = client.get("/schema/swagger" if backend == "litestar" else "/docs")
     assert docs.status_code == 200
     assert "swagger" in docs.text.lower()
 

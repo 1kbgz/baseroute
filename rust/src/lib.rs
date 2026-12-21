@@ -58,6 +58,8 @@ pub enum Dialect {
     Regex,
     /// `{name}` / `{name:.+}` (aiohttp)
     BraceRegex,
+    /// `{name:str}` / `{name:path}` (Litestar)
+    Typed,
 }
 
 impl Dialect {
@@ -68,6 +70,7 @@ impl Dialect {
             "robyn" | "colon" => Ok(Dialect::Colon),
             "tornado" | "regex" => Ok(Dialect::Regex),
             "aiohttp" => Ok(Dialect::BraceRegex),
+            "litestar" | "typed" => Ok(Dialect::Typed),
             other => Err(PatternError::UnknownDialect(other.to_string())),
         }
     }
@@ -262,6 +265,8 @@ impl Pattern {
                         (Dialect::Regex, true) => format!("(?P<{name}>.+)"),
                         (Dialect::BraceRegex, false) => format!("{{{name}}}"),
                         (Dialect::BraceRegex, true) => format!("{{{name}:.+}}"),
+                        (Dialect::Typed, false) => format!("{{{name}:str}}"),
+                        (Dialect::Typed, true) => format!("{{{name}:path}}"),
                     };
                     out.push_str(&rendered);
                 }
@@ -387,6 +392,7 @@ mod tests {
             r"/v1\.0/users/(?P<id>[^/]+)/(?P<rest>.+)$"
         );
         assert_eq!(p.render(Dialect::BraceRegex), "/v1.0/users/{id}/{rest:.+}");
+        assert_eq!(p.render(Dialect::Typed), "/v1.0/users/{id:str}/{rest:path}");
     }
 
     #[test]
@@ -396,6 +402,7 @@ mod tests {
         assert_eq!(Dialect::parse("robyn").unwrap(), Dialect::Colon);
         assert_eq!(Dialect::parse("tornado").unwrap(), Dialect::Regex);
         assert_eq!(Dialect::parse("aiohttp").unwrap(), Dialect::BraceRegex);
+        assert_eq!(Dialect::parse("litestar").unwrap(), Dialect::Typed);
         assert!(Dialect::parse("django").is_err());
     }
 

@@ -264,7 +264,7 @@ def merge_schema(target: dict[str, Any], fragment: Mapping[str, Any]) -> dict[st
 class OpenAPI:
     """Describe a router as an OpenAPI 3.1 document and, on frameworks without built-in docs, serve it.
 
-    Pass to `router.apply(app, openapi=OpenAPI(...))`. FastAPI and Robyn already serve docs, so there the
+    Pass to `router.apply(app, openapi=OpenAPI(...))`. FastAPI, Robyn and Litestar already serve docs, so there the
     routes are added to the framework's own document instead and the URLs here are not used.
     Set any URL to None to skip serving it.
     """

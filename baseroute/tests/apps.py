@@ -44,7 +44,7 @@ from baseroute import (
 )
 from baseroute.router import _Include, _WebSocketRoute
 
-BACKENDS = ("fastapi", "starlette", "flask", "quart", "tornado", "robyn", "falcon", "falcon-asgi", "aiohttp")
+BACKENDS = ("fastapi", "starlette", "flask", "quart", "tornado", "robyn", "falcon", "falcon-asgi", "aiohttp", "litestar")
 HERE = Path(__file__)
 
 
@@ -398,6 +398,10 @@ def make_app(backend: str, port: int = 0):
         from aiohttp import web
 
         app = web.Application()
+    elif backend == "litestar":
+        from litestar import Litestar
+
+        app = Litestar()
     else:
         raise ValueError(backend)
     return router.apply(app, openapi=OpenAPI(title="baseroute tests"))
@@ -413,7 +417,7 @@ def _without_websockets(router: Router) -> Router:
 
 def serve(backend: str, port: int) -> None:
     app = make_app(backend, port)
-    if backend in ("fastapi", "starlette", "quart", "falcon-asgi"):
+    if backend in ("fastapi", "starlette", "quart", "falcon-asgi", "litestar"):
         import uvicorn
 
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

@@ -1,0 +1,112 @@
+from litestar import Litestar, Request as NativeRequest, WebSocket as NativeWebSocket
+from litestar.enums import HttpMethod
+from litestar.handlers import HTTPRouteHandler, WebsocketRouteHandler
+from litestar.response.base import ASGIResponse
+from litestar.response.streaming import ASGIStreamingResponse
+from litestar.types import ASGIApp
+
+from ..exceptions import WebSocketDisconnect
+from ..requests import Request
+from ..responses import StreamingResponse
+from ..router import CompiledRoute, CompiledWebSocket
+from ..websocket import WebSocket
+
+
+class LitestarWebSocket(WebSocket):
+    async def _accept(self) -> None:
+        await self.native.accept()
+
+    async def _receive(self) -> str | bytes:
+        message = await self.native.receive()
+        if message["type"] == "websocket.disconnect":
+            raise WebSocketDisconnect(message.get("code", 1000), message.get("reason") or "")
+        return message["text"] if message.get("text") is not None else message["bytes"]
+
+    async def _send(self, data: str | bytes) -> None:
+        if isinstance(data, str):
+            await self.native.send_text(data)
+        else:
+            await self.native.send_bytes(data)
+
+    async def _close(self, code: int, reason: str) -> None:
+        await self.native.close(code, reason or None)
+
+
+def _path_params(native: NativeRequest | NativeWebSocket) -> dict[str, str]:
+    # litestar keeps the leading slash on `path` parameters
+    return {k: v.removeprefix("/") for k, v in native.path_params.items()}
+
+
+def _http(route: CompiledRoute):
+    # litestar injects arguments by name: `request` is the raw request
+    async def endpoint(request: NativeRequest) -> ASGIApp:
+        response = await route.dispatch(
+            Request(
+                request.method,
+                str(request.url),
+                path_params=_path_params(request),
+                headers=request.headers.multi_items(),
+                client=request.client,
+                stream=request.stream(),
+                native=request,
+            )
+        )
+        headers = response.headers.multi_items()
+        if isinstance(response, StreamingResponse):
+            # typed as a dict, but takes header pairs like ASGIResponse
+            out = ASGIStreamingResponse(iterator=response.body_iterator(), status_code=response.status, headers=headers)  # ty: ignore[invalid-argument-type]
+        else:
+            out = ASGIResponse(body=response.body, status_code=response.status, headers=headers)
+        # litestar defaults the content type to JSON; send only the headers the response set
+        if "content-type" not in response.headers:
+            del out.headers["content-type"]
+        return out
+
+    return endpoint
+
+
+def _websocket(route: CompiledWebSocket):
+    # likewise `socket` is the raw websocket
+    async def endpoint(socket: NativeWebSocket) -> None:
+        ws = LitestarWebSocket(
+            str(socket.url), path_params=_path_params(socket), headers=socket.headers.multi_items(), client=socket.client, native=socket
+        )
+        await route.dispatch(ws)
+
+    return endpoint
+
+
+def merge_openapi(app: Litestar, routes: list[CompiledRoute]) -> bool:
+    """Add the routes to Litestar's own OpenAPI document, unless the app disabled it."""
+    if app.openapi_config is None:
+        return False
+    from litestar._openapi.plugin import OpenAPIPlugin
+
+    from ..openapi import build_paths, merge_schema
+
+    plugin = app.plugins.get(OpenAPIPlugin)
+
+    # the plugin has __slots__ and the default config is shared by every app, so swap in a subclass of the plugin's
+    # current class: this app only, and earlier merges are kept when apply runs again
+    class MergedOpenAPIPlugin(type(plugin)):  # ty: ignore[unsupported-base]
+        __slots__ = ()
+
+        def provide_openapi_schema(self) -> dict:
+            if not self._openapi_schema:
+                merge_schema(super().provide_openapi_schema(), build_paths(routes))
+            return self._openapi_schema
+
+    plugin.__class__ = MergedOpenAPIPlugin
+    return True
+
+
+def apply(app: Litestar, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:
+    for route in routes:
+        methods = [HttpMethod(m) for m in route.methods]
+        if HttpMethod.GET in methods and HttpMethod.HEAD not in methods:
+            methods.append(HttpMethod.HEAD)
+        # the status is only a default for litestar's own responses; DELETE would otherwise default to 204 and refuse a body
+        handler = HTTPRouteHandler(route.pattern.render("litestar"), http_method=methods, status_code=200, include_in_schema=False)
+        app.register(handler(_http(route)))
+    for socket in sockets:
+        app.register(WebsocketRouteHandler(socket.pattern.render("litestar"))(_websocket(socket)))

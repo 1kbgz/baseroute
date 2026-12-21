@@ -621,7 +621,7 @@ Robyn closes the connection without sending a code or reason.
 
 ### How to serve interactive API docs
 
-On FastAPI and Robyn there is nothing to do: `apply` adds the routes to the framework's own document, so they appear at `/docs` and `/openapi.json` next to the app's native routes.
+On FastAPI, Robyn, and Litestar there is nothing to do: `apply` adds the routes to the framework's own document, so they appear next to the app's native routes. FastAPI and Robyn serve it at `/docs` and `/openapi.json`, Litestar at `/schema` (Swagger UI at `/schema/swagger`, the document at `/schema/openapi.json`).
 
 On every other framework, pass an `OpenAPI` to `apply`:
 
@@ -692,8 +692,9 @@ Call `router.apply(app)` after creating the app. It returns the app, and the fra
 | Falcon (WSGI) | `app = router.apply(falcon.App())`              | `baseroute[falcon]`                    |
 | Falcon (ASGI) | `app = router.apply(falcon.asgi.App())`         | `baseroute[falcon]`                    |
 | aiohttp       | `app = router.apply(web.Application())`         | `baseroute[aiohttp]`                   |
+| Litestar      | `app = router.apply(Litestar())`                | `baseroute[litestar]`                  |
 
-Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, and Falcon ASGI; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by `flask-sock`, such as the development server or gunicorn); `app.listen(port)` for Tornado; `app.start()` for Robyn; `web.run_app(app)` or an `AppRunner` for aiohttp. aiohttp freezes the router when the app starts, so apply the router before starting it. `falcon.App` has no websocket support, so applying a router with websocket routes to it raises `ValueError`.
+Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, Falcon ASGI, and Litestar; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by `flask-sock`, such as the development server or gunicorn); `app.listen(port)` for Tornado; `app.start()` for Robyn; `web.run_app(app)` or an `AppRunner` for aiohttp. aiohttp freezes the router when the app starts, so apply the router before starting it. `falcon.App` has no websocket support, so applying a router with websocket routes to it raises `ValueError`.
 
 ### How to serve the same routes from two apps
 

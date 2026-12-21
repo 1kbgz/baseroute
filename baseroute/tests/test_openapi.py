@@ -277,6 +277,37 @@ def test_served_pages():
     assert [r.pattern.template for r in served.compile()[0]] == ["/openapi.json", "/docs"]
 
 
+def test_litestar_document():
+    litestar = pytest.importorskip("litestar")
+    from litestar.testing import TestClient
+
+    router = Router()
+
+    @router.post("/pets", status=201, tags=["pets"])
+    def create_pet(pet: Pet) -> Pet:
+        return pet
+
+    @litestar.get("/native", sync_to_thread=False)
+    def native() -> dict[str, str]:
+        return {}
+
+    other = Router()
+    other.get("/other")(native.fn)
+    app = other.apply(router.apply(litestar.Litestar([native])))
+    with TestClient(app) as client:
+        schema = client.get("/schema/openapi.json").json()
+    validate(schema)
+    assert set(schema["paths"]) == {"/native", "/pets", "/other"}
+    assert schema["paths"]["/pets"]["post"]["requestBody"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Pet"}
+    assert {"Pet", "Size"} <= set(schema["components"]["schemas"])
+    # the default OpenAPI config is shared, so another app must not see these routes
+    with TestClient(litestar.Litestar([native])) as client:
+        assert set(client.get("/schema/openapi.json").json()["paths"]) == {"/native"}
+    without = router.apply(litestar.Litestar(openapi_config=None), openapi=OpenAPI(title="Pets"))
+    with TestClient(without) as client:
+        assert set(client.get("/openapi.json").json()["paths"]) == {"/pets"}
+
+
 def test_plain_adapter_without_pydantic():
     assert _PlainAdapter(int).validate("3") == 3
     assert _PlainAdapter(bool).validate("off") is False
