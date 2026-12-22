@@ -105,12 +105,12 @@ On the machine described below, in microseconds per call (medians from `make ben
 | `Signature.bind`, path, query, and msgspec body parameter  |  1.7 |
 | `Item.model_validate_json` alone, for comparison           |  0.8 |
 | `to_response` for a four-key dict                          |  0.9 |
-| Full dispatch, no parameters                               |  2.1 |
-| Full dispatch, path, query, and pydantic body parameter    |  5.4 |
+| Full dispatch, no parameters                               |  2.2 |
+| Full dispatch, path, query, and pydantic body parameter    |  5.2 |
 
 The full dispatch numbers exclude the adapter's conversion to and from the framework's types. They also run without an event loop, since none of these coroutines suspend.
 
-How much 2 to 5 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so baseroute is within about 3% of native on most endpoints and at most 8% slower. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share, but still within 8% of native on every endpoint. On Robyn these rows vary by about 10 points between runs; the median of seven interleaved runs was 2 to 7%.
+How much 2 to 5 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so in the results below baseroute is within 1% of native or faster on every endpoint. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share. aiohttp stays within 1% of native or faster. Robyn's rows vary more than any other framework's, by 10 to 40 points between single runs such as the one below. The interleaved check from `make benchmark-check` measured baseroute 1 to 8% slower than native on two of three pairs of Robyn servers. The third pair measured about 16% slower on every endpoint, `GET /plain` included, where baseroute adds the least work, so that difference comes from the server processes rather than from baseroute's work per request.
 
 Robyn's native handlers keep one advantage. A handler that returns a dict hands it to Robyn, which encodes the JSON with orjson without creating a Python response object. baseroute builds a Robyn `Response` by default, which costs about 0.6 microseconds, because orjson answers 500 for integers beyond 64 bits and for dicts with keys that are not strings, both of which every other framework encodes. Passing `native_json=True` to `apply` hands plain dicts and lists to Robyn on routes without middleware, for applications whose data stays within what Robyn's encoder handles. In process, that brings baseroute's handler for `GET /plain` from 2.2 to 0.9 microseconds, against 0.3 for the native one.
 
@@ -118,14 +118,14 @@ On large responses the JSON encoder decides. For the 10 KB body of `GET /large`,
 
 FastAPI is the exception in the other direction: baseroute routes are faster than FastAPI's own. `apply` registers them as plain Starlette routes, so they skip FastAPI's dependency resolution and its response serialization, and baseroute's binding replaces FastAPI's validation rather than adding to it. Litestar routes are a few percent faster than native for a similar reason: the adapter sends a complete response through a small ASGI callable instead of Litestar's response pipeline.
 
-Flask and Falcon WSGI pay one more cost. As described under [sync and async](#sync-and-async), every request runs as a task on an event loop from the pool, which a framework with a loop already running does not need. A request that never waits finishes without running the loop, which costs about 5 microseconds in process, and one that waits costs about twice that. Werkzeug's development server starts a thread for every connection and closes the connection after one response, so a loop kept per thread would be created and closed for every request, which costs about 100 microseconds more. That is why the pool is shared by all threads. In process, a whole baseroute route on these frameworks takes 10 to 25 microseconds more than the native one. These frameworks do little work of their own: Falcon spends about 10 microseconds on a native request, and on gunicorn's sync worker, which the benchmark uses for both, a whole native request takes about 110 microseconds on Falcon and 250 on Flask. So on the three small endpoints baseroute is 5 to 20% slower than native on these two, more than on any other framework, and `make benchmark-check` holds them to 25% instead of 10%. On `GET /large`, where encoding takes most of the time, baseroute is faster. The benchmark runs one sync worker, which handles one request at a time, because on a threaded server, such as Werkzeug's development server, these rows move by tens of percent between runs. On one sync worker the median of interleaved runs moves by about 10 points.
+Flask and Falcon WSGI pay one more cost. As described under [sync and async](#sync-and-async), every request runs as a task on an event loop from the pool, which a framework with a loop already running does not need. A request that never waits finishes without running the loop, which costs about 5 microseconds in process, and one that waits costs about twice that. Werkzeug's development server starts a thread for every connection and closes the connection after one response, so a loop kept per thread would be created and closed for every request, which costs about 100 microseconds more. That is why the pool is shared by all threads. In process, a whole baseroute route on these frameworks takes 10 to 25 microseconds more than the native one. These frameworks do little work of their own: Falcon spends about 10 microseconds on a native request, and on gunicorn's sync worker, which the benchmark uses for both, a whole native request takes about 110 microseconds on Falcon and 250 on Flask. So on the three small endpoints baseroute is up to 24% slower than native on these two, more than on any other framework, and `make benchmark-check` holds them to 25% instead of 10%. On `GET /large`, where encoding takes most of the time, baseroute is faster. The benchmark runs one sync worker, which handles one request at a time, because on a threaded server, such as Werkzeug's development server, these rows move by tens of percent between runs. On one sync worker the median of interleaved runs moves by about 10 points.
 
 ### Results on one machine
 
 These numbers come from one laptop and are only useful relative to each other. Server and load generator ran on the same machine, so absolute requests per second are lower than on a server.
 
 - Machine: Intel Core i7-1360P (12 cores, 16 threads), Linux 6.8, Python 3.12.3
-- Versions: baseroute 0.1.0 (commit b17ef25), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, oha 1.17.0
+- Versions: baseroute 0.1.0 (commit 51c48af), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, gunicorn 27.0.1, xorjson 4.0.0, oha 1.17.0
 - Servers: uvicorn for FastAPI, Starlette, Quart, Falcon ASGI, and Litestar; gunicorn with one sync worker for Flask and Falcon WSGI; Tornado's, Robyn's, and aiohttp's own servers, one process each
 - Command: `make benchmark-http`, which is 5 seconds of load per endpoint after a 1 second warm-up, with 64 connections
 
@@ -133,33 +133,43 @@ The endpoints are `GET /plain`, which returns a small JSON object; `GET /items/4
 
 | Framework   | Endpoint           | Native req/s | baseroute req/s | Overhead | p50 ms (native / baseroute) | p99 ms (native / baseroute) |
 | ----------- | ------------------ | -----------: | --------------: | -------: | --------------------------: | --------------------------: |
-| fastapi     | GET /plain         |        7,275 |           9,575 |     -24% |                 8.02 / 7.17 |               15.90 / 11.15 |
-| fastapi     | GET /items/\{id}?q |        6,058 |           9,165 |     -34% |                 9.63 / 6.96 |               19.47 / 11.47 |
-| fastapi     | POST /items        |        5,493 |           7,680 |     -28% |                10.80 / 8.41 |               21.01 / 13.16 |
-| starlette   | GET /plain         |       11,057 |          10,871 |      +2% |                 5.77 / 6.20 |                 9.79 / 9.89 |
-| starlette   | GET /items/\{id}?q |       10,084 |          10,208 |      -1% |                 5.92 / 5.87 |               11.26 / 11.42 |
-| starlette   | POST /items        |        8,770 |           8,517 |      +3% |                 6.88 / 8.00 |               13.00 / 12.00 |
-| flask       | GET /plain         |        1,614 |           1,341 |     +20% |               36.65 / 41.21 |               63.32 / 72.52 |
-| flask       | GET /items/\{id}?q |        1,081 |           1,420 |     -24% |               59.80 / 44.77 |               68.27 / 57.73 |
-| flask       | POST /items        |        1,026 |           1,410 |     -27% |               62.53 / 45.06 |               69.92 / 57.49 |
-| quart       | GET /plain         |        5,259 |           5,307 |      -1% |               11.84 / 11.90 |               24.18 / 23.44 |
-| quart       | GET /items/\{id}?q |        4,815 |           4,452 |      +8% |               13.15 / 13.96 |               23.97 / 26.34 |
-| quart       | POST /items        |        4,478 |           4,590 |      -2% |               13.87 / 13.99 |               25.20 / 26.66 |
-| tornado     | GET /plain         |        7,775 |           8,179 |      -5% |                 8.12 / 7.77 |                10.58 / 8.60 |
-| tornado     | GET /items/\{id}?q |        7,122 |           7,226 |      -1% |                 8.87 / 8.72 |               10.42 / 14.46 |
-| tornado     | POST /items        |        7,141 |           7,348 |      -3% |                 8.89 / 8.59 |                9.66 / 14.44 |
-| robyn       | GET /plain         |       22,709 |          21,122 |      +8% |                 2.63 / 2.78 |                 5.11 / 5.72 |
-| robyn       | GET /items/\{id}?q |       19,899 |          19,713 |      +1% |                 2.79 / 3.01 |                 6.56 / 6.04 |
-| robyn       | POST /items        |       18,983 |          19,040 |      -0% |                 2.91 / 3.09 |                 7.36 / 6.35 |
-| falcon      | GET /plain         |        1,941 |           1,934 |      +0% |               28.61 / 30.66 |               49.10 / 53.61 |
-| falcon      | GET /items/\{id}?q |        2,334 |           1,255 |     +86% |               27.29 / 52.20 |               37.88 / 58.26 |
-| falcon      | POST /items        |        2,130 |           1,423 |     +50% |               29.87 / 47.81 |               37.46 / 61.12 |
-| falcon-asgi | GET /plain         |       11,163 |          10,844 |      +3% |                 5.31 / 6.01 |               10.62 / 10.75 |
-| falcon-asgi | GET /items/\{id}?q |       10,797 |          10,000 |      +8% |                 6.27 / 5.99 |               10.13 / 11.81 |
-| falcon-asgi | POST /items        |        9,073 |           8,773 |      +3% |                 6.94 / 7.24 |               12.63 / 12.93 |
-| aiohttp     | GET /plain         |       33,336 |          33,848 |      -2% |                 1.91 / 1.87 |                 2.06 / 2.23 |
-| aiohttp     | GET /items/\{id}?q |       29,996 |          27,975 |      +7% |                 2.12 / 2.26 |                 2.34 / 2.59 |
-| aiohttp     | POST /items        |       22,943 |          22,162 |      +4% |                 2.77 / 2.83 |                 2.96 / 3.59 |
-| litestar    | GET /plain         |        9,318 |           9,861 |      -6% |                 7.01 / 6.78 |               12.22 / 11.07 |
-| litestar    | GET /items/\{id}?q |        8,618 |           9,357 |      -8% |                 7.74 / 6.94 |               12.12 / 12.22 |
-| litestar    | POST /items        |        6,796 |           7,490 |      -9% |                10.10 / 8.85 |               16.12 / 13.51 |
+| fastapi     | GET /plain         |        7,309 |           9,633 |     -24% |                 9.16 / 6.79 |               15.36 / 12.14 |
+| fastapi     | GET /items/\{id}?q |        6,084 |           9,292 |     -35% |                 9.49 / 7.16 |               19.50 / 12.10 |
+| fastapi     | POST /items        |        5,426 |           7,906 |     -31% |                10.52 / 7.60 |               21.86 / 14.98 |
+| fastapi     | GET /large         |        1,111 |           8,461 |     -87% |                51.16 / 6.95 |              110.34 / 14.21 |
+| starlette   | GET /plain         |       11,036 |          11,245 |      -2% |                 5.32 / 5.32 |               10.84 / 10.35 |
+| starlette   | GET /items/\{id}?q |        9,996 |          10,584 |      -6% |                 5.78 / 5.98 |               11.84 / 10.17 |
+| starlette   | POST /items        |        8,757 |           8,890 |      -1% |                 6.51 / 7.34 |               13.37 / 11.09 |
+| starlette   | GET /large         |        5,564 |           9,386 |     -41% |                10.60 / 6.35 |               21.59 / 12.92 |
+| flask       | GET /plain         |        4,890 |           4,482 |      +9% |               13.05 / 14.13 |               16.01 / 16.64 |
+| flask       | GET /items/\{id}?q |        4,302 |           3,650 |     +18% |               14.66 / 17.10 |               17.97 / 27.50 |
+| flask       | POST /items        |        3,772 |           3,748 |      +1% |               16.59 / 16.75 |               23.35 / 23.98 |
+| flask       | GET /large         |        2,932 |           3,917 |     -25% |               21.39 / 15.86 |               29.22 / 24.94 |
+| quart       | GET /plain         |        5,183 |           5,404 |      -4% |               12.34 / 11.54 |               26.02 / 22.48 |
+| quart       | GET /items/\{id}?q |        4,766 |           5,089 |      -6% |               13.26 / 12.50 |               27.33 / 23.98 |
+| quart       | POST /items        |        4,477 |           4,706 |      -5% |               14.16 / 13.53 |               27.87 / 24.75 |
+| quart       | GET /large         |        3,305 |           4,971 |     -34% |               19.00 / 12.58 |               33.06 / 24.55 |
+| tornado     | GET /plain         |        7,669 |           8,347 |      -8% |                 8.24 / 7.54 |               14.25 / 12.91 |
+| tornado     | GET /items/\{id}?q |        7,100 |           7,366 |      -4% |                 8.90 / 8.61 |                14.09 / 9.96 |
+| tornado     | POST /items        |        7,049 |           7,714 |      -9% |                 8.93 / 8.23 |                14.90 / 9.15 |
+| tornado     | GET /large         |        4,673 |           7,605 |     -39% |                13.54 / 8.39 |                19.16 / 8.99 |
+| robyn       | GET /plain         |       21,114 |          21,992 |      -4% |                 2.68 / 2.67 |                 5.88 / 5.36 |
+| robyn       | GET /items/\{id}?q |       17,663 |          20,815 |     -15% |                 2.95 / 2.85 |                 7.76 / 5.98 |
+| robyn       | POST /items        |       20,311 |          18,640 |      +9% |                 2.85 / 2.94 |                 6.18 / 7.81 |
+| robyn       | GET /large         |       17,747 |          13,819 |     +28% |                 3.33 / 3.82 |                 6.82 / 9.85 |
+| falcon      | GET /plain         |        8,239 |           7,475 |     +10% |                 7.54 / 8.22 |               11.05 / 14.91 |
+| falcon      | GET /items/\{id}?q |        7,886 |           6,356 |     +24% |                 7.77 / 9.57 |               12.73 / 18.62 |
+| falcon      | POST /items        |        7,051 |           5,888 |     +20% |                8.86 / 10.68 |               13.96 / 14.50 |
+| falcon      | GET /large         |        4,289 |           5,877 |     -27% |               14.43 / 10.51 |               23.96 / 18.28 |
+| falcon-asgi | GET /plain         |       11,000 |          11,433 |      -4% |                 5.73 / 5.44 |                10.14 / 9.87 |
+| falcon-asgi | GET /items/\{id}?q |       10,690 |          10,673 |      +0% |                 5.98 / 5.45 |               10.01 / 10.82 |
+| falcon-asgi | POST /items        |        9,099 |           9,107 |      -0% |                 7.03 / 7.05 |               11.65 / 12.33 |
+| falcon-asgi | GET /large         |        5,676 |           9,547 |     -41% |                10.00 / 6.00 |               20.54 / 12.63 |
+| aiohttp     | GET /plain         |       32,586 |          35,630 |      -9% |                 1.94 / 1.79 |                 2.28 / 1.96 |
+| aiohttp     | GET /items/\{id}?q |       29,624 |          29,242 |      +1% |                 2.14 / 2.16 |                 2.33 / 2.79 |
+| aiohttp     | POST /items        |       22,720 |          23,272 |      -2% |                 2.79 / 2.69 |                 3.49 / 4.36 |
+| aiohttp     | GET /large         |        9,553 |          23,539 |     -59% |                 6.66 / 2.66 |                 7.30 / 4.63 |
+| litestar    | GET /plain         |        9,326 |          10,180 |      -8% |                 6.87 / 5.69 |               11.00 / 11.51 |
+| litestar    | GET /items/\{id}?q |        8,617 |           9,741 |     -12% |                 7.44 / 6.51 |               12.65 / 11.53 |
+| litestar    | POST /items        |        6,782 |           7,730 |     -12% |                 9.48 / 8.69 |               15.32 / 14.57 |
+| litestar    | GET /large         |        7,970 |           8,921 |     -11% |                 7.53 / 6.52 |               14.61 / 13.05 |
