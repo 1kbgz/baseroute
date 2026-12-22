@@ -1,6 +1,6 @@
 from functools import cached_property
 from typing import Any
-from urllib.parse import unquote_plus, urlencode
+from urllib.parse import unquote, unquote_plus, urlencode
 
 from robyn import Headers, Request as NativeRequest, Response as NativeResponse, Robyn, StreamingResponse as NativeStreamingResponse
 from robyn.ws import WebSocketDisconnect as NativeDisconnect
@@ -85,8 +85,11 @@ class RobynRequest(Request):
 
     def __init__(self, native: NativeRequest):
         self.native = native
-        # a new dict on every access
-        self.path_params = native.path_params
+        # a new dict on every access, with values still percent-encoded
+        self.path_params = path_params = native.path_params
+        for name, value in path_params.items():
+            if "%" in value:
+                path_params[name] = unquote(value)
         self.state = {}
         body = native.body
         self._body = body if type(body) is bytes else body.encode() if isinstance(body, str) else bytes(body)

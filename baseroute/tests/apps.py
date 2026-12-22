@@ -256,6 +256,10 @@ def build_router() -> Router:
     def files(rest: str):
         return rest
 
+    @api.get("/words/{word}")
+    def word(word: str):
+        return word
+
     @api.route("/echo", methods=["PUT", "PATCH"])
     async def echo(request: Request):
         return {"method": request.method, "body": await request.text(), "header": request.headers.get("X-Test")}

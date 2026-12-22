@@ -124,6 +124,12 @@ def test_path_converter(server):
     assert r.text == "a/b/c.txt"
 
 
+def test_path_params_are_decoded(server):
+    _, _, client = server
+    assert client.get("/api/words/a%20b%3Ac%C3%A9+").text == "a b:cé+"
+    assert client.get("/api/files/a%20b/c.txt").text == "a b/c.txt"
+
+
 def test_route_with_several_methods(server):
     _, _, client = server
     for method in ("PUT", "PATCH"):
