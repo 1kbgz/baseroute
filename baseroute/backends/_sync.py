@@ -1,6 +1,7 @@
 """Run async dispatchers from WSGI frameworks (Flask, falcon.App)."""
 
 import asyncio
+import atexit
 import contextvars
 import threading
 from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator
@@ -21,6 +22,14 @@ class _Runner(asyncio.Runner):  # ty: ignore[subclass-of-final-class]
 # idle event loops, shared by all server threads. Each request takes one and gives it back when it is done,
 # so a server that starts a thread per connection, like Werkzeug's, does not create a loop per connection.
 _idle: list[asyncio.Runner] = []
+
+
+@atexit.register
+def _close_idle() -> None:
+    # close the idle loops before the interpreter finalizes: closing one from `__del__` then hangs on Python 3.11,
+    # because shutting down its default executor starts a thread
+    while _idle:
+        _idle.pop().close()
 
 
 def _acquire() -> asyncio.Runner:

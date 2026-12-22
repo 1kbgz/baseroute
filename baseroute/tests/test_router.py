@@ -1,6 +1,8 @@
 import asyncio
 import contextvars
 import json
+import subprocess
+import sys
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -647,3 +649,10 @@ def test_wsgi_run_on_other_event_loops():
         return "done"
 
     assert _complete(Runner(), handler(), contextvars.copy_context()) == "done"  # ty: ignore[invalid-argument-type]
+
+
+def test_wsgi_exit_after_executor_use():
+    # an idle loop whose default executor was used must close cleanly at exit (this hung on Python 3.11)
+    code = "import asyncio; from baseroute.backends._sync import run; print(run(asyncio.to_thread(int, 1)))"
+    result = subprocess.run([sys.executable, "-c", code], check=False, capture_output=True, text=True, timeout=30)
+    assert (result.returncode, result.stdout, result.stderr) == (0, "1\n", "")
