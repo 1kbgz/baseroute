@@ -940,7 +940,7 @@
 </section>
 <section id="how-to-let-robyn-encode-json-responses">
 <h3>How to let Robyn encode JSON responses<a class="headerlink" href="#how-to-let-robyn-encode-json-responses" title="Link to this heading">¶</a></h3>
-<p>Robyn encodes the dicts and lists its own handlers return in Rust, which is faster than encoding them in Python. To do the same for baseroute routes, pass <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code> when you apply the router:</p>
+<p>Robyn encodes the dicts and lists its own handlers return with orjson, which is faster than baseroute’s encoding. To do the same for baseroute routes, pass <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code> when you apply the router:</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">robyn</span><span class="w"> </span><span class="kn">import</span> <span class="n">Robyn</span>
 
 <span class="n">app</span> <span class="o">=</span> <span class="n">router</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">Robyn</span><span class="p">(</span><span class="vm">__file__</span><span class="p">),</span> <span class="n">native_json</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
