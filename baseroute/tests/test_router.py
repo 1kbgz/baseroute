@@ -233,28 +233,35 @@ def test_sync_verify_and_stream_iterator_run_in_a_thread_except_on_wsgi():
     assert b"".join(chunks).decode().split() == [here, here]
 
 
-def test_wsgi_requests_reuse_the_thread_loop():
+def test_wsgi_requests_reuse_idle_loops():
     router = Router()
     count: ContextVar[int] = ContextVar("count", default=0)
     background = []
+    both_running = threading.Barrier(2, timeout=5)
 
     @router.get("/")
-    async def index():
+    async def index(wait: bool = False):
         count.set(count.get() + 1)
         background.append(asyncio.create_task(asyncio.sleep(10)))
+        if wait:
+            both_running.wait()
         return [id(asyncio.get_running_loop()), count.get()]
 
     (route,), _ = router.compile()
 
-    def call_wsgi():
-        response, _ = run_response(route.dispatch(Request("GET", "/")))
+    def call_wsgi(query=""):
+        response, _ = run_response(route.dispatch(Request("GET", "/" + query)))
         return json.loads(response.body)
 
     first, second = call_wsgi(), call_wsgi()
     assert first == second == [first[0], 1]
     assert all(task.cancelled() for task in background)
-    with ThreadPoolExecutor(1) as pool:
-        assert pool.submit(call_wsgi).result()[0] != first[0]
+    with ThreadPoolExecutor(2) as pool:
+        # a new thread takes an idle loop instead of creating one
+        assert pool.submit(call_wsgi).result()[0] == first[0]
+        # requests running at the same time each get their own loop
+        concurrent = [pool.submit(call_wsgi, "?wait=true") for _ in range(2)]
+        assert len({future.result()[0] for future in concurrent}) == 2
 
 
 def test_wsgi_stream_closed_early_runs_cleanup():
