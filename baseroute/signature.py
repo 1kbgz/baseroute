@@ -53,12 +53,14 @@ class Parameter:
         return typing.get_origin(self.annotation) in _MULTI
 
 
-def _unwrap(annotation: Any) -> tuple[Any, Param | None]:
+def _unwrap(annotation: Any) -> tuple[Any, Param | None, Any]:
+    """The bare type, the first parameter marker, and the type to validate: the bare type with any other metadata, such as pydantic validators."""
     if typing.get_origin(annotation) is Annotated:
         base, *extra = typing.get_args(annotation)
         markers = [m for m in extra if isinstance(m, Param)]
-        return base, markers[0] if markers else None
-    return annotation, None
+        rest = [m for m in extra if not isinstance(m, Param)]
+        return base, markers[0] if markers else None, Annotated[(base, *rest)] if rest else base
+    return annotation, None, annotation
 
 
 def _optional_base(annotation: Any) -> Any:
@@ -96,10 +98,12 @@ class Signature:
             hints = {}
         self.parameters: list[Parameter] = []
         for name, param in inspect.signature(handler).parameters.items():
-            annotation, marker = _unwrap(hints.get(name, param.annotation))
+            annotation, marker, validated = _unwrap(hints.get(name, param.annotation))
             source = _source(name, annotation, marker, path_names, connection)
-            needs_adapter = source in ("path", "query", "header", "cookie", "json") and annotation not in _PASSTHROUGH
-            adapter = adapter_for(annotation) if needs_adapter else None
+            needs_adapter = source in ("path", "query", "header", "cookie", "json") and (
+                validated is not annotation or annotation not in _PASSTHROUGH
+            )
+            adapter = adapter_for(validated) if needs_adapter else None
             self.parameters.append(Parameter(name, source, annotation, param.default, marker, adapter))
         self._readers = [(p, _READERS[p.source](p), p.source in _BODIES) for p in self.parameters]
         bodies = [p for p in self.parameters if p.source in _BODIES]
@@ -172,7 +176,8 @@ def _identity(p: Parameter) -> Reader:
 
 def _path(p: Parameter) -> Reader:
     wire, adapter, annotation = p.wire, p.adapter, p.annotation
-    exact = isinstance(annotation, type)
+    # a value already of the type needs no validation, unless the type carries validators
+    exact = isinstance(annotation, type) and adapter is not None and adapter.annotation is annotation
 
     def read(conn: Any) -> Any:
         value = conn.path_params[wire]

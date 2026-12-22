@@ -1,7 +1,7 @@
 import functools
 import inspect
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from ._threads import call_sync
@@ -30,6 +30,8 @@ class RouteInfo:
     """Route options that describe the route in the OpenAPI schema and set its default status code."""
 
     summary: str | None = None
+    name: str | None = None
+    """The route's name, used in place of the handler's name for the default summary and operation ID."""
     description: str | None = None
     tags: tuple[str, ...] = ()
     operation_id: str | None = None
@@ -38,6 +40,8 @@ class RouteInfo:
     status: int | None = None
     response_model: Any = None
     responses: Mapping[int | str, Any] = field(default_factory=dict)
+    openapi_extra: Mapping[str, Any] | None = None
+    """Merged into the generated operation: mappings merge, lists extend, other values replace."""
 
 
 @dataclass(frozen=True)
@@ -60,6 +64,8 @@ class _WebSocketRoute:
 class _Include:
     router: "Router"
     prefix: str
+    tags: tuple[str, ...] = ()
+    middleware: tuple[Middleware, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -125,8 +131,13 @@ class CompiledWebSocket:
 
 
 def _response_adapter(handler: Callable[..., Any], info: RouteInfo, signature: Signature) -> Adapter | None:
-    model = info.response_model if info.response_model is not None else signature.returns
-    return adapter_for(model) if model is not inspect.Parameter.empty and is_model(model) else None
+    if info.response_model is not None:
+        return adapter_for(info.response_model)
+    model = signature.returns
+    # classes that define their own pydantic schema count as models here
+    if is_model(model) or (inspect.isclass(model) and hasattr(model, "__get_pydantic_core_schema__")):
+        return adapter_for(model)
+    return None
 
 
 def _finish(result: Any, adapter: Adapter | None, info: RouteInfo) -> Response:
@@ -312,8 +323,9 @@ class Router:
     and applied to any number of apps, of any supported framework.
     """
 
-    def __init__(self, prefix: str = "", *, middleware: Sequence[Any] = ()):
+    def __init__(self, prefix: str = "", *, middleware: Sequence[Any] = (), tags: Sequence[str] = ()):
         self.prefix = prefix
+        self.tags = tuple(tags)
         self._entries: list[_Route | _WebSocketRoute | _Include] = []
         self._middleware: list[Middleware] = [as_middleware(m) for m in middleware]
 
@@ -343,8 +355,9 @@ class Router:
         """Add a Middleware instance, or an async function: `(request, call_next)`, or `(ws, call_next)` with `websocket=True`."""
         self._middleware.append(as_middleware(middleware, websocket))
 
-    def include(self, router: "Router", prefix: str = "") -> None:
-        self._entries.append(_Include(router, prefix))
+    def include(self, router: "Router", prefix: str = "", *, tags: Sequence[str] = (), middleware: Sequence[Any] = ()) -> None:
+        """Include `router`'s entries under `prefix`, with `tags` added to its routes and `middleware` run around them."""
+        self._entries.append(_Include(router, prefix, tuple(tags), tuple(as_middleware(m) for m in middleware)))
 
     def route(self, path: str, methods: Sequence[str] = (Method.GET,), **options: Any) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         """Decorator form of `add_route`."""
@@ -390,13 +403,18 @@ class Router:
         self.add_middleware(middleware, websocket=True)
         return middleware
 
-    def _flatten(self, prefix: str, middleware: tuple[Middleware, ...]):
+    def _flatten(self, prefix: str, middleware: tuple[Middleware, ...], tags: tuple[str, ...]):
         prefix = join(prefix, self.prefix) if self.prefix else prefix
         middleware = (*middleware, *self._middleware)
+        tags = (*tags, *self.tags)
         for entry in self._entries:
             if isinstance(entry, _Include):
-                yield from entry.router._flatten(join(prefix, entry.prefix) if entry.prefix else prefix, middleware)
+                yield from entry.router._flatten(
+                    join(prefix, entry.prefix) if entry.prefix else prefix, (*middleware, *entry.middleware), (*tags, *entry.tags)
+                )
             else:
+                if tags and isinstance(entry, _Route):
+                    entry = replace(entry, info=replace(entry.info, tags=tuple(dict.fromkeys((*tags, *entry.info.tags)))))
                 yield join(prefix, entry.path), entry, (*middleware, *entry.middleware)
 
     def compile(self) -> tuple[list[CompiledRoute], list[CompiledWebSocket]]:
@@ -404,7 +422,7 @@ class Router:
         groups: dict[str, tuple[PathPattern, dict[str, HTTPEndpoint], dict[str, Operation]]] = {}
         preflight: dict[str, tuple[Middleware, ...]] = {}
         sockets: dict[str, CompiledWebSocket] = {}
-        for path, entry, middleware in self._flatten("", ()):
+        for path, entry, middleware in self._flatten("", (), ()):
             pattern = PathPattern(path)
             if isinstance(entry, _WebSocketRoute):
                 if path in sockets:

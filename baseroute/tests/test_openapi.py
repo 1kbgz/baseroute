@@ -1,12 +1,12 @@
 import enum
 import json
 from dataclasses import dataclass
-from typing import Annotated
+from typing import Annotated, Generic, TypeVar
 
 import msgspec
 import pytest
 from openapi_spec_validator import validate
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 from typing_extensions import TypedDict  # pydantic needs this TypedDict before Python 3.12
 
 from baseroute import Body, Cookie, Header, Middleware, OpenAPI, Path, Query, Response, Router, UploadFile
@@ -43,6 +43,27 @@ class Totals(TypedDict):
 
 class Error(BaseModel):
     message: str
+
+
+class Note(BaseModel):
+    text: str = Field(serialization_alias="body")
+
+    @computed_field
+    @property
+    def length(self) -> int:
+        return len(self.text)
+
+
+T = TypeVar("T")
+
+
+class Page(BaseModel, Generic[T]):
+    items: list[T]
+
+
+# two models named Item, from different modules
+ShopItem = type("Item", (BaseModel,), {"__annotations__": {"sku": str}, "__module__": "shop.models"})
+StockItem = type("Item", (BaseModel,), {"__annotations__": {"count": int}, "__module__": "stock.models"})
 
 
 def document(router: Router) -> dict:
@@ -123,6 +144,94 @@ def test_route_options():
     assert operation["responses"]["409"]["description"] == "Already exists"
     assert operation["responses"]["404"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Error"}
     assert call(router, "POST", "/pets", body=b'{"name": "a", "age": 1}').status == 201
+
+
+def test_route_name_openapi_extra_and_router_tags():
+    router = Router(tags=["shop"])
+    extra = {
+        "x-kind": "list",
+        "responses": {"200": {"description": "Items"}},
+        "parameters": [{"name": "page", "in": "query", "schema": {"type": "integer"}}],
+    }
+
+    @router.get("/items", name="List all items", openapi_extra=extra)
+    def items(q: str = "") -> list[str]:
+        return []
+
+    @router.get("/named", name="named_route", summary="Explicit")
+    def named():
+        return {}
+
+    child = Router(tags=["child"])
+    child.get("/c", tags=["route", "shop"])(lambda: 1)
+    router.include(child, prefix="/sub", tags=["included"])
+    schema = document(router)
+    operation = schema["paths"]["/items"]["get"]
+    assert (operation["summary"], operation["operationId"], operation["x-kind"]) == ("List All Items", "List_all_items_items_get", "list")
+    # mappings merge and lists extend
+    assert operation["responses"]["200"]["description"] == "Items"
+    assert "content" in operation["responses"]["200"]
+    assert [p["name"] for p in operation["parameters"]] == ["q", "page"]
+    assert operation["tags"] == ["shop"]
+    named_operation = schema["paths"]["/named"]["get"]
+    assert (named_operation["summary"], named_operation["operationId"]) == ("Explicit", "named_route_named_get")
+    assert schema["paths"]["/sub/c"]["get"]["tags"] == ["shop", "included", "child", "route"]
+    (route, *_), _ = router.compile()
+    assert route.operations["GET"].info.name == "List all items"
+    # building the document again gives the same operation
+    assert document(router)["paths"]["/items"]["get"] == operation
+
+
+def register_models(app):
+    @app.post("/notes")
+    def add_note(note: Note) -> Note:
+        return note
+
+    @app.get("/page")
+    def page() -> Page[Pet]:
+        return Page(items=[])
+
+    @app.get("/shop")
+    def shop() -> ShopItem:
+        return ShopItem(sku="a")
+
+    @app.get("/stock")
+    def stock() -> list[StockItem]:
+        return []
+
+
+def test_components_match_fastapi():
+    from fastapi import FastAPI
+
+    router = Router()
+    register_models(router)
+    app = FastAPI()
+    register_models(app)
+    ours = document(router)["components"]["schemas"]
+    theirs = app.openapi()["components"]["schemas"]
+    for name in ("HTTPValidationError", "ValidationError"):
+        ours.pop(name), theirs.pop(name)
+    assert ours == theirs
+    # a model that serializes differently is split in two; one that does not keeps its name
+    assert set(ours) == {"Note-Input", "Note-Output", "Page_Pet_", "Pet", "Size", "shop__models__Item", "stock__models__Item"}
+    assert set(ours["Note-Output"]["properties"]) == {"body", "length"}
+    operation = document(router)["paths"]["/notes"]["post"]
+    assert operation["requestBody"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Note-Input"}
+    assert operation["responses"]["200"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Note-Output"}
+    # the response body matches its schema
+    assert json.loads(call(router, "POST", "/notes", body=b'{"text": "abc"}').body) == {"body": "abc", "length": 3}
+
+
+def test_annotated_metadata_in_schema():
+    router = Router()
+
+    @router.get("/items")
+    def items(limit: Annotated[int, Field(gt=0, description="Page size"), Query(alias="n")] = 10):
+        return []
+
+    (parameter,) = document(router)["paths"]["/items"]["get"]["parameters"]
+    assert parameter["name"] == "n"
+    assert parameter["schema"] == {"type": "integer", "exclusiveMinimum": 0, "description": "Page size", "default": 10}
 
 
 def test_parameter_markers():

@@ -4,23 +4,23 @@ Everything listed here is importable from the top-level `baseroute` package.
 
 ## Router
 
-`Router(prefix: str = "", *, middleware=())`
+`Router(prefix: str = "", *, middleware=(), tags=())`
 
-Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method.
+Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method. `tags` are added before each route's own tags, on this router's routes and those of every router included in it.
 
-| Method                                                                           | Description                                                                                                                                                 |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get(path, **options)`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method. `options` are the [route options](#route-options).                                                         |
-| `route(path, methods=("GET",), **options)`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                                         |
-| `websocket(path, *, middleware=())`                                              | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`.                                                      |
-| `middleware(mw)`                                                                 | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it.                          |
-| `websocket_middleware(fn)`                                                       | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                                                        |
-| `add_route(path, handler, methods=("GET",), **options)`                          | Non-decorator form of `route`.                                                                                                                              |
-| `add_websocket_route(path, handler, *, middleware=())`                           | Non-decorator form of `websocket`.                                                                                                                          |
-| `add_middleware(mw, *, websocket=False)`                                         | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                                                   |
-| `include(router, prefix="")`                                                     | Include another router's entries under `prefix`.                                                                                                            |
-| `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                                             |
-| `apply(app, *, openapi=None, native_json=False)`                                 | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi` and [Robyn's JSON encoding](#robyns-json-encoding) for `native_json`. |
+| Method                                                                           | Description                                                                                                                                                                     |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(path, **options)`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method. `options` are the [route options](#route-options).                                                                             |
+| `route(path, methods=("GET",), **options)`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                                                             |
+| `websocket(path, *, middleware=())`                                              | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`.                                                                          |
+| `middleware(mw)`                                                                 | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it.                                              |
+| `websocket_middleware(fn)`                                                       | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                                                                            |
+| `add_route(path, handler, methods=("GET",), **options)`                          | Non-decorator form of `route`.                                                                                                                                                  |
+| `add_websocket_route(path, handler, *, middleware=())`                           | Non-decorator form of `websocket`.                                                                                                                                              |
+| `add_middleware(mw, *, websocket=False)`                                         | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                                                                       |
+| `include(router, prefix="", *, tags=(), middleware=())`                          | Include another router's entries under `prefix`. `tags` are added to its routes after this router's tags; `middleware` runs around its routes, inside this router's middleware. |
+| `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                                                                 |
+| `apply(app, *, openapi=None, native_json=False)`                                 | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi` and [Robyn's JSON encoding](#robyns-json-encoding) for `native_json`.                     |
 
 Decorators return the decorated function unchanged.
 
@@ -30,6 +30,7 @@ Errors:
 - A non-async websocket handler, or middleware that is neither a `Middleware` instance nor an async function, raises `TypeError` when registered.
 - A handler that reads the body more than one way, such as two model parameters, raises `TypeError` from `compile` and `apply`. `FormData` and `UploadFile` parameters may be combined.
 - A parameter annotated with a type that needs a validation library that is not installed raises `TypeError` from `compile` and `apply`.
+- A `response_model` that pydantic cannot validate raises pydantic's `PydanticSchemaGenerationError` from `compile` and `apply`.
 - The same method registered twice on one path, or the same websocket path registered twice, raises `ValueError` from `compile` and `apply`.
 - `apply` raises `TypeError` for an app of an unsupported framework.
 
@@ -39,18 +40,20 @@ Errors:
 
 Keyword options accepted by the HTTP route decorators and `add_route`:
 
-| Option              | Default                 | Description                                                                                                                           |
-| ------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `middleware`        | `()`                    | Middleware for this route only, run after router middleware.                                                                          |
-| `status`            | `None`                  | Status for successful responses that do not set one. A handler returning `None` still gets 204.                                       |
-| `response_model`    | `None`                  | Type the return value is validated against and serialized from. Defaults to the return annotation when that is a model type.          |
-| `summary`           | from the function name  | Operation summary in the OpenAPI document.                                                                                            |
-| `description`       | the docstring           | Operation description.                                                                                                                |
-| `tags`              | `()`                    | Operation tags.                                                                                                                       |
-| `operation_id`      | `{name}{path}_{method}` | Operation ID, with non-word characters replaced by `_`.                                                                               |
-| `deprecated`        | `False`                 | Marks the operation as deprecated.                                                                                                    |
-| `include_in_schema` | `True`                  | When `False`, the route is left out of the OpenAPI document.                                                                          |
-| `responses`         | `{}`                    | Extra responses by status code. A value is a response object (a `model` key becomes its JSON content) or a type for the JSON content. |
+| Option              | Default                 | Description                                                                                                                                                                                  |
+| ------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `middleware`        | `()`                    | Middleware for this route only, run after router middleware.                                                                                                                                 |
+| `status`            | `None`                  | Status for successful responses that do not set one. A handler returning `None` still gets 204.                                                                                              |
+| `response_model`    | `None`                  | Type the return value is validated against and serialized from, as JSON. Defaults to the return annotation when that is a model type or a class that defines `__get_pydantic_core_schema__`. |
+| `name`              | `None`                  | Route name, used in place of the function name for the default summary and operation ID.                                                                                                     |
+| `summary`           | from the name           | Operation summary in the OpenAPI document: the name with `_` replaced by spaces, in title case.                                                                                              |
+| `description`       | the docstring           | Operation description.                                                                                                                                                                       |
+| `tags`              | `()`                    | Operation tags.                                                                                                                                                                              |
+| `operation_id`      | `{name}{path}_{method}` | Operation ID, with non-word characters replaced by `_`. `name` is the route name, else the function name.                                                                                    |
+| `deprecated`        | `False`                 | Marks the operation as deprecated.                                                                                                                                                           |
+| `include_in_schema` | `True`                  | When `False`, the route is left out of the OpenAPI document.                                                                                                                                 |
+| `responses`         | `{}`                    | Extra responses by status code. A value is a response object (a `model` key becomes its JSON content) or a type for the JSON content.                                                        |
+| `openapi_extra`     | `None`                  | Mapping merged into the generated operation, as in FastAPI: mappings are merged key by key, lists are extended, and other values replace the generated ones.                                 |
 
 Model types are pydantic models, dataclasses, `TypedDict`s (from `typing_extensions` before Python 3.12, as pydantic requires), msgspec `Struct`s, and `dict`, `list`, `tuple`, and `set` (with or without type arguments), including unions of these with `None`.
 
@@ -284,7 +287,9 @@ Each parameter is filled from the first source that applies:
 
 `X | None` is treated as `X` when choosing the source. A parameter without a value uses its default.
 
-Validation uses msgspec for types involving a `Struct` and pydantic for everything else. A JSON body is validated from its raw bytes, so pydantic applies its JSON-mode rules, as `model_validate_json` does: a strict model accepts an ISO 8601 string for a `datetime` field, for example. Without pydantic, `str`, `int`, `float`, `bool`, enums, `dict`, `list`, and unannotated parameters still work; `bool` accepts `1/0`, `true/false`, `yes/no`, `on/off`. A path value already converted to the annotated type is not validated again.
+Other `Annotated` metadata, such as pydantic's `Field(...)`, `StringConstraints`, `AfterValidator`, `BeforeValidator`, and `WrapValidator`, is kept when the value is validated, with or without a parameter marker in the same `Annotated`. Validation uses `Annotated[T, *metadata]`, and the OpenAPI schema includes what the metadata adds, such as a `description` or `exclusiveMinimum`.
+
+Validation uses msgspec for types involving a `Struct` and pydantic for everything else. A JSON body is validated from its raw bytes, so pydantic applies its JSON-mode rules, as `model_validate_json` does: a strict model accepts an ISO 8601 string for a `datetime` field, for example. Without pydantic, `str`, `int`, `float`, `bool`, enums, `dict`, `list`, and unannotated parameters still work; `bool` accepts `1/0`, `true/false`, `yes/no`, `on/off`. A path value already converted to the annotated type is not validated again, unless the annotation has other metadata.
 
 When parameters are missing or invalid, every error is collected and the response is `RequestValidationError`: status 422 with body `{"detail": [error, ...]}`. Each error has `type`, `loc`, `msg`, and `input`. `loc` starts with `"query"`, `"header"`, `"cookie"`, `"path"`, or `"file"` followed by the wire name, or with `"body"` followed by the path to the failing field.
 
@@ -314,7 +319,7 @@ Used as `Annotated[T, Marker(...)]`. Every marker takes `alias`, `description`, 
 | `(body, status)`                    | `body` converted as above, with `status`      |
 | `(body, status, headers)`           | as above, with each header in the mapping set |
 
-When the route has a response model (see `response_model` in [route options](#route-options)), any returned value other than a `Response` is validated against it and serialized as JSON from the validated value, which drops fields not in the model. Pydantic models, dataclasses, and msgspec `Struct`s returned without a response model are serialized as JSON too. A return value that fails response validation raises `baseroute.models.ValidationFailure`, which the framework reports as an unhandled error.
+When the route has a response model (see `response_model` in [route options](#route-options)), any returned value other than a `Response` is validated against it and serialized as JSON from the validated value, which drops fields not in the model. Pydantic types are serialized with `by_alias=True`, as FastAPI does, so a field with an alias is written under its alias. Pydantic models, dataclasses, and msgspec `Struct`s returned without a response model are serialized as JSON too. A return value that fails response validation raises `baseroute.models.ValidationFailure`, which the framework reports as an unhandled error.
 
 ## Request
 
@@ -484,8 +489,10 @@ The document contains:
 - One operation per route and method, except routes with `include_in_schema=False` and the `OPTIONS` routes added for preflight middleware. Paths use `{name}` without converters; `path` parameters appear as plain strings.
 - Parameters from path, query, header, and cookie sources, with schemas from their types and the details given to their markers. Parameters with defaults are optional, and defaults that serialize as JSON are included.
 - A request body for the JSON body (`application/json`), forms and uploads (`multipart/form-data`), or `bytes` (`application/octet-stream`).
-- A success response with the route's `status` (default 200) and, when the handler's return type or response model is known, its content: JSON for model types and plain values, `text/plain` for `str`, and `application/octet-stream` for `bytes`. A 422 response is added when the route validates a query, header, cookie, or body value.
-- Named model types (pydantic models, dataclasses, `TypedDict`s, `Struct`s, and enums) under `components.schemas`, referenced with `$ref`.
+- A success response with the route's `status` (default 200) and, when the handler's return type or response model is known, its content: JSON for a response model, model types, and plain values, `text/plain` for a `str` return type, and `application/octet-stream` for a `bytes` return type. A 422 response is added when the route validates a query, header, cookie, or body value.
+- Named model types (pydantic models, dataclasses, `TypedDict`s, `Struct`s, and enums) under `components.schemas`, referenced with `$ref`. Pydantic names them as FastAPI does: by class name, with the module path added when two types share a name (`shop__models__Item`), and with type arguments for generic models (`Page_Item_`).
+- Request bodies and parameters described in pydantic's validation mode, and responses (including `responses` entries) in serialization mode, which lists computed fields and uses serialization aliases. A model whose two schemas differ appears twice, as `Name-Input` and `Name-Output`.
+- `openapi_extra` of each route, merged into its operation.
 - Security requirements and schemes from each middleware's `openapi_security`.
 
 ## Framework support
