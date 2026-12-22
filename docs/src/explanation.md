@@ -91,7 +91,7 @@ A baseroute route is a native route whose handler converts the framework's reque
 - Building the `Request`: the method and the path parameters. The URL, headers, query, cookies, and client address are read from the framework's request only when first used, and the query from the framework's own query string or parsed copy where it has one.
 - Converting path parameters in the Rust core. The framework has already matched the path with untyped parameters, so this is a second, small pass over the raw strings.
 - Binding the handler's arguments. Reading a query parameter parses the query string in the Rust core, and a JSON body is validated straight from the bytes by pydantic or msgspec. When that fails, the body is parsed again with `json.loads` so that the 422 errors read the same whichever library validated it.
-- Building the `Response`: encoding the result as JSON and creating a `Headers` object, which the adapter then copies into the framework's response.
+- Building the `Response`: encoding the result as JSON, in the Rust core for dicts, lists, strings, numbers, booleans, and `None`, and with Python's `json` module for anything else, with the same bytes either way. The adapter then copies the status, headers, and body into the framework's response.
 
 On the machine described below, in microseconds per call (medians from `make benchmark`):
 
@@ -99,16 +99,18 @@ On the machine described below, in microseconds per call (medians from `make ben
 | ---------------------------------------------------------- | ---: |
 | `PathPattern.convert`, one `int` and one `uuid` parameter  |  1.3 |
 | `Request(...)` with five headers and a JSON body           |  0.8 |
-| `Signature.bind`, path, query, and pydantic body parameter |  3.1 |
-| `Signature.bind`, path, query, and msgspec body parameter  |  2.1 |
-| `Item.model_validate_json` alone, for comparison           |  0.9 |
-| `to_response` for a four-key dict                          |  1.7 |
-| Full dispatch, no parameters                               |  2.8 |
-| Full dispatch, path, query, and pydantic body parameter    |  6.8 |
+| `Signature.bind`, path, query, and pydantic body parameter |  2.6 |
+| `Signature.bind`, path, query, and msgspec body parameter  |  1.7 |
+| `Item.model_validate_json` alone, for comparison           |  0.8 |
+| `to_response` for a four-key dict                          |  0.9 |
+| Full dispatch, no parameters                               |  2.1 |
+| Full dispatch, path, query, and pydantic body parameter    |  5.4 |
 
 The full dispatch numbers exclude the adapter's conversion to and from the framework's types. They also run without an event loop, since none of these coroutines suspend.
 
-How much 3 to 7 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so baseroute is within about 5% of native on most endpoints and at most 12% slower. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share: 5 to 9% on the plain and body endpoints, and 15 to 19% on the endpoint that reads a path and a query parameter. On Robyn these rows vary by about 10 points between runs.
+How much 2 to 5 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so baseroute is within about 3% of native on most endpoints and at most 8% slower. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share, but still within 8% of native on every endpoint. On Robyn these rows vary by about 10 points between runs; the median of seven interleaved runs was 2 to 7%.
+
+Robyn's native handlers keep one advantage. A handler that returns a dict hands it to Robyn, which encodes the JSON in Rust without creating a Python response object. baseroute builds a Robyn `Response` instead, which costs about 0.6 microseconds, because Robyn's encoder answers 500 for integers beyond 64 bits and for dicts with keys that are not strings, both of which every other framework encodes.
 
 FastAPI is the exception in the other direction: baseroute routes are faster than FastAPI's own. `apply` registers them as plain Starlette routes, so they skip FastAPI's dependency resolution and its response serialization, and baseroute's binding replaces FastAPI's validation rather than adding to it. Litestar routes are a few percent faster than native for a similar reason: the adapter sends a complete response through a small ASGI callable instead of Litestar's response pipeline.
 
@@ -119,7 +121,7 @@ Flask and Falcon WSGI pay one more cost. As described under [sync and async](#sy
 These numbers come from one laptop and are only useful relative to each other. Server and load generator ran on the same machine, so absolute requests per second are lower than on a server.
 
 - Machine: Intel Core i7-1360P (12 cores, 16 threads), Linux 6.8, Python 3.12.3
-- Versions: baseroute 0.1.0 (commit b1c679c), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, oha 1.17.0
+- Versions: baseroute 0.1.0 (commit b17ef25), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, oha 1.17.0
 - Servers: uvicorn for FastAPI, Starlette, Quart, Falcon ASGI, and Litestar; Werkzeug's threaded development server for Flask and Falcon WSGI; Tornado's, Robyn's, and aiohttp's own servers, one process each
 - Command: `make benchmark-http`, which is 5 seconds of load per endpoint after a 1 second warm-up, with 64 connections
 
@@ -127,33 +129,33 @@ The endpoints are `GET /plain`, which returns a small JSON object; `GET /items/4
 
 | Framework   | Endpoint           | Native req/s | baseroute req/s | Overhead | p50 ms (native / baseroute) | p99 ms (native / baseroute) |
 | ----------- | ------------------ | -----------: | --------------: | -------: | --------------------------: | --------------------------: |
-| fastapi     | GET /plain         |        7,299 |           9,355 |     -22% |                 8.52 / 6.78 |               15.94 / 12.50 |
-| fastapi     | GET /items/\{id}?q |        6,236 |           8,828 |     -29% |                10.82 / 7.57 |               17.70 / 12.29 |
-| fastapi     | POST /items        |        5,653 |           7,615 |     -26% |                10.71 / 8.87 |               19.98 / 13.25 |
-| starlette   | GET /plain         |       11,003 |          10,650 |      +3% |                 5.71 / 6.08 |               10.49 / 10.59 |
-| starlette   | GET /items/\{id}?q |       10,004 |          10,027 |      -0% |                 6.18 / 6.63 |                11.40 / 9.57 |
-| starlette   | POST /items        |        8,801 |           8,473 |      +4% |                 6.84 / 7.57 |               12.73 / 11.60 |
-| flask       | GET /plain         |        1,384 |           1,534 |     -10% |               44.05 / 40.94 |               64.59 / 56.67 |
-| flask       | GET /items/\{id}?q |        1,133 |           1,399 |     -19% |               59.97 / 45.32 |               68.12 / 57.47 |
-| flask       | POST /items        |        1,143 |           1,288 |     -11% |               61.66 / 45.50 |               69.93 / 76.79 |
-| quart       | GET /plain         |        5,245 |           5,221 |      +0% |               12.12 / 11.93 |               23.77 / 23.62 |
-| quart       | GET /items/\{id}?q |        4,842 |           4,442 |      +9% |               13.13 / 14.50 |               24.56 / 26.03 |
-| quart       | POST /items        |        4,502 |           4,405 |      +2% |               13.79 / 14.32 |               25.62 / 29.96 |
-| tornado     | GET /plain         |        7,621 |           7,826 |      -3% |                 8.14 / 8.07 |               15.63 / 10.12 |
-| tornado     | GET /items/\{id}?q |        7,117 |           6,874 |      +4% |                 8.86 / 9.21 |               14.61 / 10.81 |
-| tornado     | POST /items        |        7,111 |           7,143 |      -0% |                 8.83 / 8.93 |                14.58 / 9.49 |
-| robyn       | GET /plain         |       20,432 |          19,324 |      +6% |                 2.65 / 2.89 |                 6.74 / 6.98 |
-| robyn       | GET /items/\{id}?q |       20,173 |          17,493 |     +15% |                 2.80 / 3.28 |                 6.19 / 7.55 |
-| robyn       | POST /items        |       19,355 |          18,155 |      +7% |                 2.90 / 3.23 |                 6.80 / 6.72 |
-| falcon      | GET /plain         |        2,189 |           1,581 |     +38% |               26.42 / 37.05 |               45.06 / 55.29 |
-| falcon      | GET /items/\{id}?q |        2,359 |           1,292 |     +83% |               27.16 / 50.61 |               31.20 / 57.25 |
-| falcon      | POST /items        |        2,169 |           1,231 |     +76% |               29.22 / 53.63 |               38.48 / 60.11 |
-| falcon-asgi | GET /plain         |       11,012 |          10,650 |      +3% |                 5.53 / 6.25 |               10.55 / 10.58 |
-| falcon-asgi | GET /items/\{id}?q |       10,751 |           9,638 |     +12% |                 5.93 / 5.98 |                9.94 / 12.04 |
-| falcon-asgi | POST /items        |        8,882 |           8,579 |      +4% |                 7.02 / 7.81 |               13.64 / 12.28 |
-| aiohttp     | GET /plain         |       32,871 |          31,360 |      +5% |                 1.92 / 2.03 |                 2.19 / 2.14 |
-| aiohttp     | GET /items/\{id}?q |       29,856 |          25,021 |     +19% |                 2.13 / 2.52 |                 2.34 / 3.24 |
-| aiohttp     | POST /items        |       23,108 |          21,205 |      +9% |                 2.72 / 2.95 |                 3.77 / 3.99 |
-| litestar    | GET /plain         |        9,351 |           9,710 |      -4% |                 6.97 / 6.45 |               11.83 / 11.55 |
-| litestar    | GET /items/\{id}?q |        8,733 |           9,196 |      -5% |                 7.36 / 7.04 |               11.64 / 12.12 |
-| litestar    | POST /items        |        6,856 |           7,452 |      -8% |                10.05 / 8.63 |               14.43 / 14.43 |
+| fastapi     | GET /plain         |        7,275 |           9,575 |     -24% |                 8.02 / 7.17 |               15.90 / 11.15 |
+| fastapi     | GET /items/\{id}?q |        6,058 |           9,165 |     -34% |                 9.63 / 6.96 |               19.47 / 11.47 |
+| fastapi     | POST /items        |        5,493 |           7,680 |     -28% |                10.80 / 8.41 |               21.01 / 13.16 |
+| starlette   | GET /plain         |       11,057 |          10,871 |      +2% |                 5.77 / 6.20 |                 9.79 / 9.89 |
+| starlette   | GET /items/\{id}?q |       10,084 |          10,208 |      -1% |                 5.92 / 5.87 |               11.26 / 11.42 |
+| starlette   | POST /items        |        8,770 |           8,517 |      +3% |                 6.88 / 8.00 |               13.00 / 12.00 |
+| flask       | GET /plain         |        1,614 |           1,341 |     +20% |               36.65 / 41.21 |               63.32 / 72.52 |
+| flask       | GET /items/\{id}?q |        1,081 |           1,420 |     -24% |               59.80 / 44.77 |               68.27 / 57.73 |
+| flask       | POST /items        |        1,026 |           1,410 |     -27% |               62.53 / 45.06 |               69.92 / 57.49 |
+| quart       | GET /plain         |        5,259 |           5,307 |      -1% |               11.84 / 11.90 |               24.18 / 23.44 |
+| quart       | GET /items/\{id}?q |        4,815 |           4,452 |      +8% |               13.15 / 13.96 |               23.97 / 26.34 |
+| quart       | POST /items        |        4,478 |           4,590 |      -2% |               13.87 / 13.99 |               25.20 / 26.66 |
+| tornado     | GET /plain         |        7,775 |           8,179 |      -5% |                 8.12 / 7.77 |                10.58 / 8.60 |
+| tornado     | GET /items/\{id}?q |        7,122 |           7,226 |      -1% |                 8.87 / 8.72 |               10.42 / 14.46 |
+| tornado     | POST /items        |        7,141 |           7,348 |      -3% |                 8.89 / 8.59 |                9.66 / 14.44 |
+| robyn       | GET /plain         |       22,709 |          21,122 |      +8% |                 2.63 / 2.78 |                 5.11 / 5.72 |
+| robyn       | GET /items/\{id}?q |       19,899 |          19,713 |      +1% |                 2.79 / 3.01 |                 6.56 / 6.04 |
+| robyn       | POST /items        |       18,983 |          19,040 |      -0% |                 2.91 / 3.09 |                 7.36 / 6.35 |
+| falcon      | GET /plain         |        1,941 |           1,934 |      +0% |               28.61 / 30.66 |               49.10 / 53.61 |
+| falcon      | GET /items/\{id}?q |        2,334 |           1,255 |     +86% |               27.29 / 52.20 |               37.88 / 58.26 |
+| falcon      | POST /items        |        2,130 |           1,423 |     +50% |               29.87 / 47.81 |               37.46 / 61.12 |
+| falcon-asgi | GET /plain         |       11,163 |          10,844 |      +3% |                 5.31 / 6.01 |               10.62 / 10.75 |
+| falcon-asgi | GET /items/\{id}?q |       10,797 |          10,000 |      +8% |                 6.27 / 5.99 |               10.13 / 11.81 |
+| falcon-asgi | POST /items        |        9,073 |           8,773 |      +3% |                 6.94 / 7.24 |               12.63 / 12.93 |
+| aiohttp     | GET /plain         |       33,336 |          33,848 |      -2% |                 1.91 / 1.87 |                 2.06 / 2.23 |
+| aiohttp     | GET /items/\{id}?q |       29,996 |          27,975 |      +7% |                 2.12 / 2.26 |                 2.34 / 2.59 |
+| aiohttp     | POST /items        |       22,943 |          22,162 |      +4% |                 2.77 / 2.83 |                 2.96 / 3.59 |
+| litestar    | GET /plain         |        9,318 |           9,861 |      -6% |                 7.01 / 6.78 |               12.22 / 11.07 |
+| litestar    | GET /items/\{id}?q |        8,618 |           9,357 |      -8% |                 7.74 / 6.94 |               12.12 / 12.22 |
+| litestar    | POST /items        |        6,796 |           7,490 |      -9% |                10.10 / 8.85 |               16.12 / 13.51 |

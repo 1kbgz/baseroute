@@ -25,7 +25,8 @@ class AiohttpRequest(Request):
 
     def __init__(self, native: web.Request):
         self.native = native
-        self.path_params = dict(native.match_info)
+        # converting the path makes a new dict, so aiohttp's is not copied
+        self.path_params = native.match_info
         self.state = {}
 
     @cached_property

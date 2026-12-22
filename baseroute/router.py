@@ -101,6 +101,9 @@ def _response_adapter(handler: Callable[..., Any], info: RouteInfo, signature: S
 
 
 def _finish(result: Any, adapter: Adapter | None, info: RouteInfo) -> Response:
+    if adapter is None and info.status is None and (type(result) is dict or type(result) is list):
+        # the common case, a plain dict or list, without the checks below
+        return JSONResponse(result)
     if isinstance(result, Response):
         return result
     status, headers = None, None
@@ -134,7 +137,8 @@ def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tup
     adapter = _response_adapter(entry.handler, entry.info, signature)
     handler, info = entry.handler, entry.info
     is_async = inspect.iscoroutinefunction(handler)
-    bind = signature.bind if signature.parameters else None
+    bind = signature.bind if signature.parameters and signature.reads_body else None
+    bind_now = signature.bind_now if signature.parameters and not signature.reads_body else None
     convert = pattern.convert if pattern.params else None
     # without middleware the handler is the whole endpoint, so it converts the path itself
     own_convert = None if middleware else convert
@@ -147,7 +151,7 @@ def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tup
                 return NotFound().to_response()
             request.path_params = params
         try:
-            kwargs = await bind(request) if bind is not None else {}
+            kwargs = bind_now(request) if bind_now is not None else await bind(request) if bind is not None else {}
             if is_async:
                 result = await handler(**kwargs)
             else:
