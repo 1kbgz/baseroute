@@ -495,9 +495,11 @@ Tornado passes the body on as it arrives, up to its `max_body_size` (100 MB by d
 
 Robyn parses multipart bodies itself: `FormData` keys uploaded files by filename instead of field name, with content type `application/octet-stream`.
 
+Robyn passes path parameters and query strings on without percent-decoding them ([Robyn issue #1438](https://github.com/sparckles/Robyn/issues/1438)). baseroute decodes both, so handlers get the same values as on other frameworks.
+
 #### Robyn's JSON encoding
 
-With `apply(app, native_json=True)` on a Robyn app, a route without middleware hands its result to Robyn when the result is a `dict` or `list`, or a value its response model dumps to one, and the route sets no `status` and the handler returns no status or headers. Robyn encodes it in Rust and sends it with `content-type: application/json`. Other results and routes with middleware use baseroute's encoding. Other frameworks ignore the option.
+With `apply(app, native_json=True)` on a Robyn app, a route without middleware hands its result to Robyn when the result is a `dict` or `list`, or a value its response model dumps to one, and the route sets no `status` and the handler returns no status or headers. Robyn encodes it with orjson and sends it with `content-type: application/json`. Other results and routes with middleware use baseroute's encoding. Other frameworks ignore the option.
 
 Robyn's encoding (as of 0.88) differs from baseroute's for these values:
 
@@ -508,6 +510,8 @@ Robyn's encoding (as of 0.88) differs from baseroute's for these values:
 | Integers below -2\*\*63 or above 2\*\*64 - 1    | encoded                               | 500 Internal Server Error     |
 | Dict keys that are not strings                  | converted to strings, as `json` does  | 500 Internal Server Error     |
 | Instances of `float` subclasses                 | encoded as the float                  | 500 Internal Server Error     |
+
+[Robyn issue #1458](https://github.com/sparckles/Robyn/issues/1458) reports publicly disclosed vulnerabilities in orjson without a fixed release (December 2026). Robyn installs it either way and uses it for its own handlers and `request.json()`; with `native_json=True`, baseroute's results also pass through it.
 
 Quart cancels a websocket handler when the client disconnects, so `receive` does not raise `WebSocketDisconnect` and code after `async for message in ws` does not run. Cleanup in a `finally` block still runs.
 

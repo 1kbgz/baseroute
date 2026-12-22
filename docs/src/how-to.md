@@ -700,7 +700,7 @@ Run the app the way you normally run that framework: uvicorn for FastAPI, Starle
 
 ### How to let Robyn encode JSON responses
 
-Robyn encodes the dicts and lists its own handlers return in Rust, which is faster than encoding them in Python. To do the same for baseroute routes, pass `native_json=True` when you apply the router:
+Robyn encodes the dicts and lists its own handlers return with orjson, which is faster than baseroute's encoding. To do the same for baseroute routes, pass `native_json=True` when you apply the router:
 
 ```python
 from robyn import Robyn
