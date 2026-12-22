@@ -170,6 +170,9 @@
     <a href="#responses">Responses</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#json-encoding">JSON encoding</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#serversentevent">ServerSentEvent</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -960,7 +963,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">text/html;</span> <span class="pre">charset=utf-8</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">JSONResponse(content,</span> <span class="pre">status=200,</span> <span class="pre">headers=None)</span></code></p></td>
-<td><p>Compact JSON, UTF-8, <code class="docutils literal notranslate"><span class="pre">application/json</span></code>.</p></td>
+<td><p>Compact JSON, UTF-8, <code class="docutils literal notranslate"><span class="pre">application/json</span></code>. See <a class="reference internal" href="#json-encoding"><span class="xref myst">JSON encoding</span></a>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">RedirectResponse(url,</span> <span class="pre">status=307,</span> <span class="pre">headers=None)</span></code></p></td>
 <td><p>Sets <code class="docutils literal notranslate"><span class="pre">location</span></code> (percent-encoded).</p></td>
@@ -978,6 +981,28 @@
 </table>
 <p>Every response has <code class="docutils literal notranslate"><span class="pre">status:</span> <span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">headers:</span> <span class="pre">Headers</span></code>, and <code class="docutils literal notranslate"><span class="pre">body:</span> <span class="pre">bytes</span></code> (empty for streaming responses). Streaming responses also have <code class="docutils literal notranslate"><span class="pre">body_iterator()</span></code>, an async generator of <code class="docutils literal notranslate"><span class="pre">bytes</span></code>.</p>
 <p>A sync <code class="docutils literal notranslate"><span class="pre">content</span></code> iterable other than a list or tuple is advanced with one <code class="docutils literal notranslate"><span class="pre">next()</span></code> call per item in a worker thread (<code class="docutils literal notranslate"><span class="pre">asyncio.to_thread</span></code>), so a blocking iterator does not block the event loop. If the response stops before the iterable is exhausted, for example because the client disconnected, the iterator’s <code class="docutils literal notranslate"><span class="pre">close()</span></code> is called in a worker thread after any <code class="docutils literal notranslate"><span class="pre">next()</span></code> in progress returns. On Flask and <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code> the iterable is advanced on the server’s request thread.</p>
+<section id="json-encoding">
+<h3>JSON encoding<a class="headerlink" href="#json-encoding" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">JSONResponse</span></code> encodes with <a class="reference external" href="https://pypi.org/project/xorjson/">xorjson</a>, a dependency wherever it has wheels: Linux with glibc, macOS on Apple silicon, and Windows. Python’s <code class="docutils literal notranslate"><span class="pre">json</span></code> module encodes, with the same compact separators and without escaping non-ASCII characters, the values xorjson rejects (integers beyond 64 bits, dict keys that are not strings, and instances of <code class="docutils literal notranslate"><span class="pre">float</span></code> subclasses) and everything on platforms without xorjson. The two write these values differently:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Value</p></th>
+<th class="head"><p>xorjson</p></th>
+<th class="head"><p>Python’s <code class="docutils literal notranslate"><span class="pre">json</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">float(&quot;nan&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">float(&quot;inf&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">float(&quot;-inf&quot;)</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">NaN</span></code>, <code class="docutils literal notranslate"><span class="pre">Infinity</span></code>, <code class="docutils literal notranslate"><span class="pre">-Infinity</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Floats between -0.0001 and 0.0001, such as <code class="docutils literal notranslate"><span class="pre">0.00001</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">0.00001</span></code>, <code class="docutils literal notranslate"><span class="pre">1.5e-7</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">1e-05</span></code>, <code class="docutils literal notranslate"><span class="pre">1.5e-07</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>Both write the same value for every float. xorjson also encodes <code class="docutils literal notranslate"><span class="pre">uuid.UUID</span></code> values as strings and <code class="docutils literal notranslate"><span class="pre">enum.Enum</span></code> members as their values, which Python’s <code class="docutils literal notranslate"><span class="pre">json</span></code> rejects. Datetimes, dataclasses, and other types that Python’s <code class="docutils literal notranslate"><span class="pre">json</span></code> cannot encode raise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> with either encoder.</p>
 <p><code class="docutils literal notranslate"><span class="pre">FileResponse</span></code> is sent with the framework’s own file sending where there is one:</p>
 <table class="docutils align-default">
 <thead>
@@ -1006,6 +1031,7 @@
 <p>Chunks are <code class="docutils literal notranslate"><span class="pre">FileResponse.chunk_size</span></code> bytes (1 MiB), each read in a worker thread on async frameworks and on the request’s thread on WSGI. The file is opened by the first read and closed by the read that reaches its end, or as soon as the response stops early. On every framework the response has the status and headers baseroute set and the whole file: <code class="docutils literal notranslate"><span class="pre">Range</span></code>, <code class="docutils literal notranslate"><span class="pre">If-Modified-Since</span></code>, and <code class="docutils literal notranslate"><span class="pre">If-None-Match</span></code> are not answered, and no <code class="docutils literal notranslate"><span class="pre">etag</span></code>, <code class="docutils literal notranslate"><span class="pre">last-modified</span></code>, or <code class="docutils literal notranslate"><span class="pre">accept-ranges</span></code> header is added. A HEAD request gets the headers without the body. Robyn sends a file larger than one chunk without <code class="docutils literal notranslate"><span class="pre">content-length</span></code>, as it does every streaming response. A middleware that replaces a <code class="docutils literal notranslate"><span class="pre">FileResponse</span></code>, for example with a <code class="docutils literal notranslate"><span class="pre">StreamingResponse</span></code> over its <code class="docutils literal notranslate"><span class="pre">body_iterator()</span></code>, gets the chunked path.</p>
 <p><code class="docutils literal notranslate"><span class="pre">Response.set_cookie(key,</span> <span class="pre">value=&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">max_age=None,</span> <span class="pre">expires=None,</span> <span class="pre">path=&quot;/&quot;,</span> <span class="pre">domain=None,</span> <span class="pre">secure=False,</span> <span class="pre">httponly=False,</span> <span class="pre">samesite=&quot;lax&quot;)</span></code> adds a <code class="docutils literal notranslate"><span class="pre">set-cookie</span></code> header. <code class="docutils literal notranslate"><span class="pre">expires</span></code> is a timezone-aware <code class="docutils literal notranslate"><span class="pre">datetime</span></code> or seconds from now. <code class="docutils literal notranslate"><span class="pre">samesite</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;lax&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;strict&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;none&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to omit it.</p>
 <p><code class="docutils literal notranslate"><span class="pre">Response.delete_cookie(key,</span> <span class="pre">*,</span> <span class="pre">path=&quot;/&quot;,</span> <span class="pre">domain=None)</span></code> adds a <code class="docutils literal notranslate"><span class="pre">set-cookie</span></code> header that expires the cookie.</p>
+</section>
 <section id="serversentevent">
 <h3>ServerSentEvent<a class="headerlink" href="#serversentevent" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">ServerSentEvent(data=None,</span> <span class="pre">event=None,</span> <span class="pre">id=None,</span> <span class="pre">retry=None,</span> <span class="pre">comment=None)</span></code>, a dataclass. <code class="docutils literal notranslate"><span class="pre">encode()</span></code> returns the event in wire format. Non-string <code class="docutils literal notranslate"><span class="pre">data</span></code> is encoded as JSON, and multi-line data is split into several <code class="docutils literal notranslate"><span class="pre">data:</span></code> lines.</p>
@@ -1276,7 +1302,7 @@
 <section id="robyn-s-json-encoding">
 <h3>Robyn’s JSON encoding<a class="headerlink" href="#robyn-s-json-encoding" title="Link to this heading">¶</a></h3>
 <p>With <code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">native_json=True)</span></code> on a Robyn app, a route without middleware hands its result to Robyn when the result is a <code class="docutils literal notranslate"><span class="pre">dict</span></code> or <code class="docutils literal notranslate"><span class="pre">list</span></code>, or a value its response model dumps to one, and the route sets no <code class="docutils literal notranslate"><span class="pre">status</span></code> and the handler returns no status or headers. Robyn encodes it with orjson and sends it with <code class="docutils literal notranslate"><span class="pre">content-type:</span> <span class="pre">application/json</span></code>. Other results and routes with middleware use baseroute’s encoding. Other frameworks ignore the option.</p>
-<p>Robyn’s encoding (as of 0.88) differs from baseroute’s for these values:</p>
+<p>Robyn’s encoding (as of 0.88) writes NaN, infinity, and small floats as xorjson does (see <a class="reference internal" href="#json-encoding"><span class="xref myst">JSON encoding</span></a>), but differs from baseroute’s for these values:</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Value</p></th>
@@ -1285,14 +1311,6 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">float(&quot;nan&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">float(&quot;inf&quot;)</span></code>, <code class="docutils literal notranslate"><span class="pre">float(&quot;-inf&quot;)</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">NaN</span></code>, <code class="docutils literal notranslate"><span class="pre">Infinity</span></code>, <code class="docutils literal notranslate"><span class="pre">-Infinity</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">null</span></code></p></td>
-</tr>
-<tr class="row-odd"><td><p>Some floats below 0.0001, such as <code class="docutils literal notranslate"><span class="pre">0.00001</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">1e-05</span></code>, as Python’s <code class="docutils literal notranslate"><span class="pre">repr</span></code> writes it</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">0.00001</span></code></p></td>
-</tr>
 <tr class="row-even"><td><p>Integers below -2**63 or above 2**64 - 1</p></td>
 <td><p>encoded</p></td>
 <td><p>500 Internal Server Error</p></td>
@@ -1399,6 +1417,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#responses">Responses</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#json-encoding">JSON encoding</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#serversentevent">ServerSentEvent</a>
