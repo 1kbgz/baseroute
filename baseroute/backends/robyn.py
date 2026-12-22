@@ -1,9 +1,9 @@
 from urllib.parse import unquote_plus, urlencode
 
-from robyn import Headers, Response as NativeResponse, Robyn, StreamingResponse as NativeStreamingResponse
+from robyn import Headers, Request as NativeRequest, Response as NativeResponse, Robyn, StreamingResponse as NativeStreamingResponse
 from robyn.ws import WebSocketDisconnect as NativeDisconnect
 
-from ..datastructures import FormData, UploadFile
+from ..datastructures import Address, FormData, QueryParams, UploadFile
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, StreamingResponse
@@ -33,10 +33,13 @@ class RobynWebSocket(WebSocket):
         await self.native.close()
 
 
-def _url(scheme: str, host: str, path: str, query: list[tuple[str, str]]) -> str:
+def _decoded(query) -> list[tuple[str, str]]:
     # Robyn passes query keys and values through without percent-decoding them
-    decoded = [(unquote_plus(k), unquote_plus(v)) for k, v in query]
-    return f"{scheme or 'http'}://{host}{path}" + (f"?{urlencode(decoded)}" if decoded else "")
+    return [(unquote_plus(k), unquote_plus(v)) for k, v in query.multi_items()]
+
+
+def _url(scheme: str, host: str, path: str, query: list[tuple[str, str]]) -> str:
+    return f"{scheme or 'http'}://{host}{path}" + (f"?{urlencode(query)}" if query else "")
 
 
 def _form(request) -> FormData | None:
@@ -53,22 +56,39 @@ def _form(request) -> FormData | None:
     return FormData(items)
 
 
+class RobynRequest(Request):
+    """Reads the url, headers, query, client and form from Robyn's request when first used."""
+
+    def __init__(self, native: NativeRequest):
+        self.native = native
+        self.method = native.method
+        self.path_params = dict(native.path_params)
+        self.state = {}
+        body = native.body
+        self._body = body.encode() if isinstance(body, str) else bytes(body)
+
+    def _read_url(self) -> str:
+        url = self.native.url
+        return _url(url.scheme, url.host, url.path, _decoded(self.native.query_params))
+
+    def _read_headers(self):
+        return self.native.headers.multi_items()
+
+    def _read_query(self) -> QueryParams:
+        return QueryParams(_decoded(self.native.query_params))
+
+    def _read_client(self) -> Address | None:
+        return Address(self.native.ip_addr) if self.native.ip_addr else None
+
+    async def form(self) -> FormData:
+        if self._form is None:
+            self._form = _form(self.native)
+        return await super().form()
+
+
 def _http(route: CompiledRoute):
     async def handler(request):
-        body = request.body
-        headers = request.headers.multi_items()
-        url = request.url
-        native_request = Request(
-            request.method,
-            _url(url.scheme, url.host, url.path, request.query_params.multi_items()),
-            path_params=request.path_params,
-            headers=headers,
-            client=(request.ip_addr, None) if request.ip_addr else None,
-            body=body.encode() if isinstance(body, str) else bytes(body),
-            form=_form(request),
-            native=request,
-        )
-        response = await route.dispatch(native_request)
+        response = await route.dispatch(RobynRequest(request))
         if isinstance(response, FileResponse):
             response = await response._in_memory()
         out = Headers({})
@@ -84,7 +104,7 @@ def _http(route: CompiledRoute):
 
 def _websocket(route: CompiledWebSocket):
     async def handler(websocket):
-        url = _url("ws", "", route.pattern.template, websocket.query_params.multi_items())
+        url = _url("ws", "", route.pattern.template, _decoded(websocket.query_params))
         await route.dispatch(RobynWebSocket(url, native=websocket))
 
     return handler

@@ -5,6 +5,7 @@ from litestar.response.base import ASGIResponse
 from litestar.response.streaming import ASGIStreamingResponse
 from litestar.types import ASGIApp
 
+from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, StreamingResponse
@@ -38,20 +39,34 @@ def _path_params(native: NativeRequest | NativeWebSocket) -> dict[str, str]:
     return {k: v.removeprefix("/") for k, v in native.path_params.items()}
 
 
+class LitestarRequest(Request):
+    """Reads the url, headers, query and client from litestar's request when first used."""
+
+    def __init__(self, native: NativeRequest):
+        self.native = native
+        self.method = native.method
+        self.path_params = _path_params(native)
+        self.state = {}
+        self._stream = native.stream()
+
+    def _read_url(self) -> str:
+        return str(self.native.url)
+
+    def _read_headers(self):
+        return self.native.headers.multi_items()
+
+    def _read_query(self) -> QueryParams:
+        return QueryParams(self.native.scope["query_string"].decode())
+
+    def _read_client(self) -> Address | None:
+        client = self.native.client
+        return Address(*client) if client else None
+
+
 def _http(route: CompiledRoute):
     # litestar injects arguments by name: `request` is the raw request
     async def endpoint(request: NativeRequest) -> ASGIApp:
-        response = await route.dispatch(
-            Request(
-                request.method,
-                str(request.url),
-                path_params=_path_params(request),
-                headers=request.headers.multi_items(),
-                client=request.client,
-                stream=request.stream(),
-                native=request,
-            )
-        )
+        response = await route.dispatch(LitestarRequest(request))
         if isinstance(response, FileResponse):
             if PATHSEND in (request.scope.get("extensions") or {}):
                 return pathsend(response)

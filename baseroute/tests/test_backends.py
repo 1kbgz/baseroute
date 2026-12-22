@@ -146,6 +146,21 @@ def test_url_and_client(server):
     assert client.get("/api/whoami", params={"a": "1"}).json() == {"path": "/api/whoami", "query": "a=1", "host": "127.0.0.1", "client": "127.0.0.1"}
 
 
+def test_request_details(server):
+    _, _, client = server
+    r = client.get("/api/inspect?a=1&a=2&b=x%2By+z&c=%C3%A9&d=&e", headers=[("X-Multi", "one"), ("x-multi", "two"), ("cookie", 'a=1; b="q"')])
+    seen = r.json()
+    # Robyn reorders the query
+    assert sorted(seen["query"]) == [["a", "1"], ["a", "2"], ["b", "x+y z"], ["c", "é"], ["d", ""], ["e", ""]]
+    # WSGI servers and Falcon join repeated headers into one
+    assert ",".join(v for k, v in seen["headers"] if k.lower() == "x-multi") == "one,two"
+    assert seen["cookies"] == {"a": "1", "b": "q"}
+    assert seen["client"] == "127.0.0.1"
+    assert seen["url"].startswith(f"http://127.0.0.1:{client.base_url.port}/api/inspect?")
+    assert seen["body"] == ["", ""]
+    assert client.post("/api/inspect", content=b"abc").json()["body"] == ["abc", "abc", "abc"]
+
+
 def test_cookies(server):
     _, _, client = server
     r = client.get("/api/cookies", headers={"cookie": "session=xyz; other=1"})

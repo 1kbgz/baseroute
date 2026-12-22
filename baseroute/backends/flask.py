@@ -5,6 +5,7 @@ from socket import SHUT_WR
 import flask
 from werkzeug.wsgi import wrap_file
 
+from ..datastructures import Address
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse
@@ -51,19 +52,31 @@ class FlaskWebSocket(WebSocket):
             self.native.sock.shutdown(SHUT_WR)
 
 
+class FlaskRequest(Request):
+    """Reads the url, headers and client from flask's request when first used."""
+
+    def __init__(self, native, path_params: dict):
+        self.native = native
+        self.method = native.method
+        self.path_params = path_params
+        self.state = {}
+        self._stream = read_chunks(native.stream)
+
+    def _read_url(self) -> str:
+        return self.native.url
+
+    def _read_headers(self):
+        return self.native.headers.items()
+
+    def _read_client(self) -> Address | None:
+        client = _client(self.native)
+        return Address(*client) if client else None
+
+
 def _http(route: CompiledRoute):
     def view(**path_params):
         native = flask.request
-        request = Request(
-            native.method,
-            native.url,
-            path_params=path_params,
-            headers=native.headers.items(),
-            client=_client(native),
-            stream=read_chunks(native.stream),
-            native=native,
-        )
-        response, chunks = run_response(route.dispatch(request))
+        response, chunks = run_response(route.dispatch(FlaskRequest(native, path_params)))
         if isinstance(response, FileResponse):
             # the server's wsgi.file_wrapper, when it has one, can send the file with sendfile
             body = wrap_file(native.environ, open(response.path, "rb"), response.chunk_size)  # noqa: SIM115 closed by the server

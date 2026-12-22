@@ -2,6 +2,7 @@ import falcon
 import falcon.asgi
 from falcon.app_helpers import CloseableStreamIterator
 
+from ..datastructures import Address
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse
@@ -42,8 +43,29 @@ def _client(req) -> tuple[str, int | None] | None:
     return req.remote_addr, int(port) if port else None
 
 
+class FalconRequest(Request):
+    """Reads the url, headers and client from falcon's request when first used."""
+
+    def __init__(self, req, path_params: dict, stream):
+        self.native = req
+        self.method = req.method
+        self.path_params = path_params
+        self.state = {}
+        self._stream = stream
+
+    def _read_url(self) -> str:
+        return self.native.url
+
+    def _read_headers(self):
+        return self.native.headers.items()
+
+    def _read_client(self) -> Address | None:
+        client = _client(self.native)
+        return Address(*client) if client else None
+
+
 def _request(req, path_params: dict, stream) -> Request:
-    return Request(req.method, req.url, path_params=path_params, headers=req.headers.items(), client=_client(req), stream=stream, native=req)
+    return FalconRequest(req, path_params, stream)
 
 
 def _write(resp, response: Response) -> None:

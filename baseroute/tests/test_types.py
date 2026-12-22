@@ -71,6 +71,19 @@ def test_query_params_from_string():
         query["c"]
 
 
+def test_query_parsing_matches_parse_qsl():
+    from urllib.parse import parse_qsl
+
+    for query in ["", "a", "a=1&&b=", "x=a+b%2Bc&y=%C3%A9&z=%E9&w=%zz", "=v&k==v&;=;", "caf\u00e9=%20+"]:
+        assert QueryParams(query).multi_items() == parse_qsl(query, keep_blank_values=True)
+
+
+def test_header_lookup_ignores_case():
+    headers = Headers([("X-Token", "a"), ("x-token", "b")])
+    assert headers.get("x-TOKEN") == "a" and headers.get("missing") is None and headers.get(1, "d") == "d"
+    assert QueryParams([("Key", "v")]).get("key") is None
+
+
 def test_request_url_query_client_cookies():
     request = Request("GET", "http://h/p?x=1", headers=[("Cookie", 'a=1; b="two"'), ("cookie", "c=3")], client=("10.0.0.1", 5000))
     assert request.path == "/p" and request.query["x"] == "1"
@@ -79,7 +92,38 @@ def test_request_url_query_client_cookies():
     assert request.query is request.query and request.headers is request.headers and request.cookies is request.cookies
     request.headers = Headers({"X-Token": "t"})
     assert request.headers["x-token"] == "t"
+    request.url, request.client = "http://h/other?y=2", None
+    assert request.path == "/other" and request.client is None
     assert parse_cookies("bad; =x; k=v") == {"k": "v"}
+
+
+def test_request_read_from_backend_on_first_use():
+    class Lazy(Request):
+        def __init__(self):
+            self.method, self.path_params, self.state, self.reads = "GET", {}, {}, []
+
+        def _read_url(self):
+            self.reads.append("url")
+            return "http://h/p?x=1"
+
+        def _read_query(self):
+            self.reads.append("query")
+            return QueryParams("x=2")
+
+        def _read_client(self):
+            self.reads.append("client")
+            return Address("10.0.0.2")
+
+    request = Lazy()
+    assert request.query["x"] == "2" and request.client == Address("10.0.0.2") and request.client.port is None
+    assert request.reads == ["query", "client"]
+    # once the url is read or replaced, the query comes from it
+    request = Lazy()
+    assert request.path == "/p" and request.query["x"] == "1" and request.reads == ["url"]
+    with pytest.raises(NotImplementedError):
+        Request.__new__(Request)._read_url()
+    with pytest.raises(NotImplementedError):
+        Request.__new__(Request)._read_client()
 
 
 def test_request_streams_once():
