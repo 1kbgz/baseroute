@@ -344,20 +344,32 @@ Backends construct requests; handlers receive them.
 
 ## Responses
 
-| Class                                                                          | Description                                                                                                                                                                                            |
-| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Response(content=b"", status=200, headers=None, media_type=None)`             | `str` content is UTF-8 encoded. No content type is set unless `media_type` is given.                                                                                                                   |
-| `PlainTextResponse(content, status=200, headers=None)`                         | `text/plain; charset=utf-8`.                                                                                                                                                                           |
-| `HTMLResponse(content, status=200, headers=None)`                              | `text/html; charset=utf-8`.                                                                                                                                                                            |
-| `JSONResponse(content, status=200, headers=None)`                              | Compact JSON, UTF-8, `application/json`.                                                                                                                                                               |
-| `RedirectResponse(url, status=307, headers=None)`                              | Sets `location` (percent-encoded).                                                                                                                                                                     |
-| `StreamingResponse(content, status=200, headers=None, media_type=None)`        | `content` is a sync or async iterable of `str` or `bytes`.                                                                                                                                             |
-| `FileResponse(path, status=200, headers=None, media_type=None, filename=None)` | Streams the file in `FileResponse.chunk_size` chunks (256 KiB) and sets `content-length`. `filename` sets an attachment `content-disposition`. The media type is guessed from the name when not given. |
-| `EventSourceResponse(content, status=200, headers=None)`                       | `text/event-stream` with `cache-control: no-cache` and `x-accel-buffering: no`. Items are `ServerSentEvent`s or values used as event data.                                                             |
+| Class                                                                          | Description                                                                                                                                                  |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Response(content=b"", status=200, headers=None, media_type=None)`             | `str` content is UTF-8 encoded. No content type is set unless `media_type` is given.                                                                         |
+| `PlainTextResponse(content, status=200, headers=None)`                         | `text/plain; charset=utf-8`.                                                                                                                                 |
+| `HTMLResponse(content, status=200, headers=None)`                              | `text/html; charset=utf-8`.                                                                                                                                  |
+| `JSONResponse(content, status=200, headers=None)`                              | Compact JSON, UTF-8, `application/json`.                                                                                                                     |
+| `RedirectResponse(url, status=307, headers=None)`                              | Sets `location` (percent-encoded).                                                                                                                           |
+| `StreamingResponse(content, status=200, headers=None, media_type=None)`        | `content` is a sync or async iterable of `str` or `bytes`.                                                                                                   |
+| `FileResponse(path, status=200, headers=None, media_type=None, filename=None)` | Sends the whole file and sets `content-length`. `filename` sets an attachment `content-disposition`. The media type is guessed from the name when not given. |
+| `EventSourceResponse(content, status=200, headers=None)`                       | `text/event-stream` with `cache-control: no-cache` and `x-accel-buffering: no`. Items are `ServerSentEvent`s or values used as event data.                   |
 
 Every response has `status: int`, `headers: Headers`, and `body: bytes` (empty for streaming responses). Streaming responses also have `body_iterator()`, an async generator of `bytes`.
 
-A sync `content` iterable other than a list or tuple, including the file reads of `FileResponse`, is advanced with one `next()` call per item in a worker thread (`asyncio.to_thread`), so a blocking iterator does not block the event loop. If the response stops before the iterable is exhausted, for example because the client disconnected, the iterator's `close()` is called in a worker thread after any `next()` in progress returns. On Flask and `falcon.App` the iterable is advanced on the server's request thread.
+A sync `content` iterable other than a list or tuple is advanced with one `next()` call per item in a worker thread (`asyncio.to_thread`), so a blocking iterator does not block the event loop. If the response stops before the iterable is exhausted, for example because the client disconnected, the iterator's `close()` is called in a worker thread after any `next()` in progress returns. On Flask and `falcon.App` the iterable is advanced on the server's request thread.
+
+`FileResponse` is sent with the framework's own file sending where there is one:
+
+| Framework                    | How the file is sent                                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| aiohttp                      | `loop.sendfile`; in chunks on event loops without it, such as uvloop                                              |
+| Flask, `falcon.App`          | the server's `wsgi.file_wrapper` (gunicorn's uses `sendfile`); in chunks on servers without one, such as werkzeug |
+| FastAPI, Starlette, Litestar | the `http.response.pathsend` ASGI extension when the server offers it (uvicorn does not); otherwise as Quart      |
+| Quart, Falcon ASGI, Robyn    | a file no larger than one chunk as a plain response, read in one step; a larger file in chunks                    |
+| Tornado                      | in chunks                                                                                                         |
+
+Chunks are `FileResponse.chunk_size` bytes (1 MiB), each read in a worker thread on async frameworks and on the request's thread on WSGI. The file is opened by the first read and closed by the read that reaches its end, or as soon as the response stops early. On every framework the response has the status and headers baseroute set and the whole file: `Range`, `If-Modified-Since`, and `If-None-Match` are not answered, and no `etag`, `last-modified`, or `accept-ranges` header is added. A HEAD request gets the headers without the body. Robyn sends a file larger than one chunk without `content-length`, as it does every streaming response. A middleware that replaces a `FileResponse`, for example with a `StreamingResponse` over its `body_iterator()`, gets the chunked path.
 
 `Response.set_cookie(key, value="", *, max_age=None, expires=None, path="/", domain=None, secure=False, httponly=False, samesite="lax")` adds a `set-cookie` header. `expires` is a timezone-aware `datetime` or seconds from now. `samesite` is `"lax"`, `"strict"`, `"none"`, or `None` to omit it.
 
@@ -489,4 +501,4 @@ Falcon ASGI checks for client disconnects only while sending its own `resp.sse` 
 
 aiohttp freezes an app's router when the app starts, so `apply` must be called before `web.run_app(app)` or `AppRunner.setup()`; applying to a started app raises `RuntimeError`. aiohttp adds `content-type: application/octet-stream` to responses that have a body but no content type.
 
-Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered, except on Robyn. The framework rejects methods not registered on a path, usually with 405. Litestar answers `OPTIONS` itself, with 204 and an `Allow` header, on paths without an `OPTIONS` route.
+Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered. The framework rejects methods not registered on a path, usually with 405. Litestar answers `OPTIONS` itself, with 204 and an `Allow` header, on paths without an `OPTIONS` route.
