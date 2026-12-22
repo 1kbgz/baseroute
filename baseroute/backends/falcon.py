@@ -70,10 +70,6 @@ class FalconRequest(Request):
         return Address(*client) if client else None
 
 
-def _request(req, path_params: dict, stream) -> Request:
-    return FalconRequest(req, path_params, stream)
-
-
 def _write(resp, response: Response) -> None:
     resp.status = response.status
     resp.content_type = None
@@ -88,9 +84,24 @@ def _wsgi_body(req):
     return read_chunks(req.bounded_stream)
 
 
+def _wsgi_request(native) -> Request:
+    req, _, path_params = native
+    return FalconRequest(req, path_params, _wsgi_body(req))
+
+
+async def _wsgi_respond(response: Response, native) -> Response:
+    # streaming and file responses are sent after the event loop step, by the responder
+    return response
+
+
 def _wsgi_responder(route: CompiledRoute):
+    calls = route.direct(_wsgi_request, _wsgi_respond, _json)
+
     def responder(self, req, resp, **path_params):
-        response, chunks = run_response(route.dispatch(_request(req, path_params, _wsgi_body(req))))
+        response, chunks = run_response(calls[req.method]((req, resp, path_params)))
+        if response is None:
+            # a plain dict or list result, already written by `_json`
+            return
         _write(resp, response)
         if isinstance(response, FileResponse):
             # falcon drops the body of a HEAD response without closing it, so the file is only opened for a body;
@@ -122,14 +133,14 @@ async def _asgi_respond(response: Response, native) -> None:
         resp.data = response.body
 
 
-def _asgi_json(data: dict | list, native) -> None:
+def _json(data: dict | list, native) -> None:
     resp = native[1]
     resp.content_type = "application/json"
     resp.data = dumps(data)
 
 
 def _asgi_responder(route: CompiledRoute):
-    calls = route.direct(_asgi_request, _asgi_respond, _asgi_json)
+    calls = route.direct(_asgi_request, _asgi_respond, _json)
 
     async def responder(self, req, resp, **path_params):
         await calls[req.method]((req, resp, path_params))

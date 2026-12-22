@@ -8,7 +8,7 @@ from werkzeug.wsgi import wrap_file
 from ..datastructures import Address, QueryParams, from_latin1
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import FileResponse
+from ..responses import FileResponse, Response, dumps
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 from ._sync import read_chunks, run, run_response
@@ -77,10 +77,27 @@ class FlaskRequest(Request):
         return Address(*client) if client else None
 
 
+def _flask_request(native) -> Request:
+    return FlaskRequest(*native)
+
+
+async def _respond(response: Response, native) -> Response:
+    # streaming and file responses are sent after the event loop step, by the view
+    return response
+
+
+def _json(data: dict | list, native) -> flask.Response:
+    return flask.Response(dumps(data), 200, [("content-type", "application/json")])
+
+
 def _http(route: CompiledRoute):
+    calls = route.direct(_flask_request, _respond, _json)
+
     def view(**path_params):
         native = flask.request
-        response, chunks = run_response(route.dispatch(FlaskRequest(native, path_params)))
+        response, chunks = run_response(calls[native.method]((native, path_params)))
+        if isinstance(response, flask.Response):
+            return response
         if isinstance(response, FileResponse):
             # the server's wsgi.file_wrapper, when it has one, can send the file with sendfile
             body = wrap_file(native.environ, open(response.path, "rb"), response.chunk_size)  # noqa: SIM115 closed by the server

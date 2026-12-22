@@ -8,12 +8,15 @@ from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator
 from typing import IO, Any, TypeVar
 
 from .._threads import sync_inline
-from ..responses import FileResponse, Response, StreamingResponse
+from ..responses import FileResponse, StreamingResponse
 
 T = TypeVar("T")
 
 
 class _Runner(asyncio.Runner):  # ty: ignore[subclass-of-final-class]
+    # whether the loop ran since the runner was last released, so a task the request started may still be pending
+    ran = False
+
     def __del__(self) -> None:
         # a runner is only dropped when a request does not give it back, or when the interpreter exits
         self.close()
@@ -21,7 +24,7 @@ class _Runner(asyncio.Runner):  # ty: ignore[subclass-of-final-class]
 
 # idle event loops, shared by all server threads. Each request takes one and gives it back when it is done,
 # so a server that starts a thread per connection, like Werkzeug's, does not create a loop per connection.
-_idle: list[asyncio.Runner] = []
+_idle: list[_Runner] = []
 
 
 @atexit.register
@@ -32,7 +35,7 @@ def _close_idle() -> None:
         _idle.pop().close()
 
 
-def _acquire() -> asyncio.Runner:
+def _acquire() -> _Runner:
     try:
         return _idle.pop()
     except IndexError:
@@ -44,7 +47,7 @@ async def read_chunks(stream: IO[bytes], size: int = 64 * 1024) -> AsyncIterator
         yield chunk
 
 
-def _complete(runner: asyncio.Runner, coro: Coroutine[Any, Any, T], context: contextvars.Context) -> T:
+def _complete(runner: _Runner, coro: Coroutine[Any, Any, T], context: contextvars.Context) -> T:
     """Run `coro` as a task on the runner's loop, taking its first step on this thread without running the loop.
 
     Most requests never wait on anything, so they finish in that step. The loop runs only when the task is not done,
@@ -55,6 +58,7 @@ def _complete(runner: asyncio.Runner, coro: Coroutine[Any, Any, T], context: con
     loop: Any = runner.get_loop()
     if not isinstance(loop, asyncio.BaseEventLoop):
         # the step below uses asyncio's own loop internals; other loops, like uvloop's, run the whole task
+        runner.ran = True
         return runner.run(coro, context=context)
     task = loop.create_task(coro, context=context)
     # take the step create_task scheduled, as the loop's own iteration would, with the loop marked as running
@@ -66,7 +70,9 @@ def _complete(runner: asyncio.Runner, coro: Coroutine[Any, Any, T], context: con
         asyncio.events._set_running_loop(None)
         loop._thread_id = None
     if task.done() and not loop._ready and not loop._scheduled:
+        # a task the step started would still be waiting in `_ready`, so none is pending
         return task.result()
+    runner.ran = True
     return loop.run_until_complete(task)
 
 
@@ -79,8 +85,10 @@ def run(coro: Coroutine[Any, Any, T]) -> T:
         _release(runner)
 
 
-def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Generator[bytes, None, None] | None]:
+def run_response(dispatch: Coroutine[Any, Any, Any]) -> tuple[Any, Generator[bytes, None, None] | None]:
     """Run `dispatch` and, for a streaming response other than a file, return a sync iterator over its body.
+
+    `dispatch` returns a Response, or what the adapter made of a plain dict or list result.
 
     The body runs on the same loop and context as `dispatch`, so async generators keep working.
     """
@@ -98,7 +106,7 @@ def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Gen
     return response, _drain(runner, context, response.body_iterator())
 
 
-def _drain(runner: asyncio.Runner, context: contextvars.Context, chunks: AsyncGenerator[bytes, None]) -> Generator[bytes, None, None]:
+def _drain(runner: _Runner, context: contextvars.Context, chunks: AsyncGenerator[bytes, None]) -> Generator[bytes, None, None]:
 
     async def step() -> bytes | None:
         return await anext(chunks, None)
@@ -114,10 +122,12 @@ def _drain(runner: asyncio.Runner, context: contextvars.Context, chunks: AsyncGe
         _release(runner)
 
 
-def _release(runner: asyncio.Runner) -> None:
+def _release(runner: _Runner) -> None:
     """Cancel tasks the request left running, as closing a per-request loop would, and make the loop idle again."""
-    if tasks := asyncio.all_tasks(runner.get_loop()):
-        runner.run(_cancel(tasks))
+    if runner.ran:
+        runner.ran = False
+        if tasks := asyncio.all_tasks(runner.get_loop()):
+            runner.run(_cancel(tasks))
     _idle.append(runner)
 
 
