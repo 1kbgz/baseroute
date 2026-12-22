@@ -349,7 +349,7 @@ Backends construct requests; handlers receive them.
 | `Response(content=b"", status=200, headers=None, media_type=None)`             | `str` content is UTF-8 encoded. No content type is set unless `media_type` is given.                                                                         |
 | `PlainTextResponse(content, status=200, headers=None)`                         | `text/plain; charset=utf-8`.                                                                                                                                 |
 | `HTMLResponse(content, status=200, headers=None)`                              | `text/html; charset=utf-8`.                                                                                                                                  |
-| `JSONResponse(content, status=200, headers=None)`                              | Compact JSON, UTF-8, `application/json`.                                                                                                                     |
+| `JSONResponse(content, status=200, headers=None)`                              | Compact JSON, UTF-8, `application/json`. See [JSON encoding](#json-encoding).                                                                                |
 | `RedirectResponse(url, status=307, headers=None)`                              | Sets `location` (percent-encoded).                                                                                                                           |
 | `StreamingResponse(content, status=200, headers=None, media_type=None)`        | `content` is a sync or async iterable of `str` or `bytes`.                                                                                                   |
 | `FileResponse(path, status=200, headers=None, media_type=None, filename=None)` | Sends the whole file and sets `content-length`. `filename` sets an attachment `content-disposition`. The media type is guessed from the name when not given. |
@@ -358,6 +358,17 @@ Backends construct requests; handlers receive them.
 Every response has `status: int`, `headers: Headers`, and `body: bytes` (empty for streaming responses). Streaming responses also have `body_iterator()`, an async generator of `bytes`.
 
 A sync `content` iterable other than a list or tuple is advanced with one `next()` call per item in a worker thread (`asyncio.to_thread`), so a blocking iterator does not block the event loop. If the response stops before the iterable is exhausted, for example because the client disconnected, the iterator's `close()` is called in a worker thread after any `next()` in progress returns. On Flask and `falcon.App` the iterable is advanced on the server's request thread.
+
+### JSON encoding
+
+`JSONResponse` encodes with [xorjson](https://pypi.org/project/xorjson/), a dependency wherever it has wheels: Linux with glibc, macOS on Apple silicon, and Windows. Python's `json` module encodes, with the same compact separators and without escaping non-ASCII characters, the values xorjson rejects (integers beyond 64 bits, dict keys that are not strings, and instances of `float` subclasses) and everything on platforms without xorjson. The two write these values differently:
+
+| Value                                                | xorjson             | Python's `json`                |
+| ---------------------------------------------------- | ------------------- | ------------------------------ |
+| `float("nan")`, `float("inf")`, `float("-inf")`      | `null`              | `NaN`, `Infinity`, `-Infinity` |
+| Floats between -0.0001 and 0.0001, such as `0.00001` | `0.00001`, `1.5e-7` | `1e-05`, `1.5e-07`             |
+
+Both write the same value for every float. xorjson also encodes `uuid.UUID` values as strings and `enum.Enum` members as their values, which Python's `json` rejects. Datetimes, dataclasses, and other types that Python's `json` cannot encode raise `TypeError` with either encoder.
 
 `FileResponse` is sent with the framework's own file sending where there is one:
 
@@ -501,15 +512,13 @@ Robyn passes path parameters and query strings on without percent-decoding them 
 
 With `apply(app, native_json=True)` on a Robyn app, a route without middleware hands its result to Robyn when the result is a `dict` or `list`, or a value its response model dumps to one, and the route sets no `status` and the handler returns no status or headers. Robyn encodes it with orjson and sends it with `content-type: application/json`. Other results and routes with middleware use baseroute's encoding. Other frameworks ignore the option.
 
-Robyn's encoding (as of 0.88) differs from baseroute's for these values:
+Robyn's encoding (as of 0.88) writes NaN, infinity, and small floats as xorjson does (see [JSON encoding](#json-encoding)), but differs from baseroute's for these values:
 
-| Value                                           | baseroute                             | Robyn with `native_json=True` |
-| ----------------------------------------------- | ------------------------------------- | ----------------------------- |
-| `float("nan")`, `float("inf")`, `float("-inf")` | `NaN`, `Infinity`, `-Infinity`        | `null`                        |
-| Some floats below 0.0001, such as `0.00001`     | `1e-05`, as Python's `repr` writes it | `0.00001`                     |
-| Integers below -2\*\*63 or above 2\*\*64 - 1    | encoded                               | 500 Internal Server Error     |
-| Dict keys that are not strings                  | converted to strings, as `json` does  | 500 Internal Server Error     |
-| Instances of `float` subclasses                 | encoded as the float                  | 500 Internal Server Error     |
+| Value                                        | baseroute                            | Robyn with `native_json=True` |
+| -------------------------------------------- | ------------------------------------ | ----------------------------- |
+| Integers below -2\*\*63 or above 2\*\*64 - 1 | encoded                              | 500 Internal Server Error     |
+| Dict keys that are not strings               | converted to strings, as `json` does | 500 Internal Server Error     |
+| Instances of `float` subclasses              | encoded as the float                 | 500 Internal Server Error     |
 
 [Robyn issue #1458](https://github.com/sparckles/Robyn/issues/1458) reports publicly disclosed vulnerabilities in orjson without a fixed release (December 2026). Robyn installs it either way and uses it for its own handlers and `request.json()`; with `native_json=True`, baseroute's results also pass through it.
 
