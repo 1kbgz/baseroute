@@ -341,6 +341,35 @@ def build_router() -> Router:
         request_tag.set("set")
         return {"previous": previous}
 
+    @api.get("/asyncio")
+    async def asyncio_features(wait: bool = False):
+        # what a handler can rely on, whether it waits or not: a running loop, a current task, timeouts and task groups
+        timed_out = False
+        async with asyncio.TaskGroup() as group:
+            if wait:
+                group.create_task(asyncio.sleep(0.01))
+                try:
+                    async with asyncio.timeout(0.01):
+                        await asyncio.Event().wait()
+                except TimeoutError:
+                    timed_out = True
+        return {"task": asyncio.current_task() is not None, "running": asyncio.get_running_loop().is_running(), "timed_out": timed_out}
+
+    background: dict[str, object] = {"ran": False}
+
+    async def mark_background():
+        background["ran"] = True
+
+    @api.get("/background")
+    async def start_background():
+        background["ran"] = False
+        # held so the task is not collected before it runs
+        background["task"] = asyncio.create_task(mark_background())
+
+    @api.get("/background/ran")
+    def background_ran():
+        return {"ran": background["ran"]}
+
     @api.get("/events")
     def events():
         return EventSourceResponse([ServerSentEvent("hello", event="greeting", id="1"), {"n": 2}])
@@ -531,6 +560,11 @@ def build_router() -> Router:
     async def ws_json(ws: WebSocket, name: str = "anon"):
         data = await ws.receive_json()
         await ws.send_json({"name": name, "data": data})
+
+    @router.websocket("/ws/context")
+    async def ws_context(ws: WebSocket):
+        await ws.send_text(str(request_tag.get()))
+        request_tag.set("set")
 
     @router.websocket("/ws/reject")
     async def ws_reject(ws: WebSocket):

@@ -233,6 +233,18 @@ def test_context_does_not_leak_between_requests(server):
     assert [client.get("/api/context").json() for _ in range(3)] == [{"previous": None}] * 3
 
 
+@pytest.mark.parametrize("wait", [False, True])
+def test_asyncio_in_handlers(server, wait):
+    _, _, client = server
+    assert client.get("/api/asyncio", params={"wait": wait}).json() == {"task": True, "running": True, "timed_out": wait}
+
+
+def test_background_task_runs(server):
+    _, _, client = server
+    assert client.get("/api/background").status_code == 204
+    _until(lambda: client.get("/api/background/ran").json()["ran"])
+
+
 def test_server_sent_events(server):
     _, _, client = server
     r = client.get("/api/events")
@@ -432,6 +444,14 @@ def test_websocket_json_and_query(server):
     with ws_client.connect(f"ws://127.0.0.1:{port}/ws/json?name=bob") as ws:
         ws.send(json.dumps([1, 2]))
         assert json.loads(ws.recv()) == {"name": "bob", "data": [1, 2]}
+
+
+def test_websocket_context_does_not_leak_between_connections(server):
+    backend, port, _ = server
+    _skip_without_websockets(backend)
+    for _ in range(3):
+        with ws_client.connect(f"ws://127.0.0.1:{port}/ws/context") as ws:
+            assert ws.recv(timeout=5) == "None"
 
 
 def test_websocket_exception_closes_with_code(server):
