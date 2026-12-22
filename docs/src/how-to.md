@@ -698,6 +698,18 @@ Call `router.apply(app)` after creating the app. It returns the app, and the fra
 
 Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, Falcon ASGI, and Litestar; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by `flask-sock`, such as the development server or gunicorn); `app.listen(port)` for Tornado; `app.start()` for Robyn; `web.run_app(app)` or an `AppRunner` for aiohttp. aiohttp freezes the router when the app starts, so apply the router before starting it. `falcon.App` has no websocket support, so applying a router with websocket routes to it raises `ValueError`.
 
+### How to let Robyn encode JSON responses
+
+Robyn encodes the dicts and lists its own handlers return in Rust, which is faster than encoding them in Python. To do the same for baseroute routes, pass `native_json=True` when you apply the router:
+
+```python
+from robyn import Robyn
+
+app = router.apply(Robyn(__file__), native_json=True)
+```
+
+Use it when your handlers return plain JSON data. Robyn writes NaN and infinity as `null`, and answers 500 for integers beyond 64 bits, dict keys that are not strings, and `float` subclasses. Routes with middleware and results with a custom status or headers still use baseroute's encoding. [Robyn's JSON encoding](reference.md#robyns-json-encoding) lists every difference.
+
 ### How to serve the same routes from two apps
 
 Apply one router to each app. Routes, middleware, and included routers are resolved separately for each call, so the apps do not share state through baseroute:

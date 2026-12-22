@@ -409,3 +409,70 @@ def test_websocket_exception_sets_close_code():
     run_ws(router, ws)
     assert ws.events == ["accept", "close:4001:nope"]
     assert ws.cookies == {"a": "1"} and ws.query == {}
+
+
+def test_raw_endpoints_leave_plain_json_to_the_framework():
+    from pydantic import BaseModel
+
+    class Item(BaseModel):
+        id: int
+
+    router = Router()
+
+    @router.get("/dict/{n:int}")
+    def plain(n: int):
+        return {"n": n}
+
+    @router.get("/list")
+    def items():
+        return [1, 2]
+
+    @router.get("/model", response_model=Item)
+    def model():
+        return {"id": 1, "extra": "dropped"}
+
+    @router.get("/count", response_model=int)
+    def count():
+        return 3
+
+    @router.get("/text")
+    def text():
+        return "hi"
+
+    @router.get("/created", status=201)
+    def created():
+        return {"ok": True}
+
+    @router.get("/tuple")
+    def pair():
+        return {"ok": True}, 202
+
+    tagged = Router()
+
+    @tagged.middleware
+    async def tag(request, call_next):
+        return await call_next(request)
+
+    @tagged.get("/tagged")
+    def tagged_route():
+        return {"ok": True}
+
+    router.include(tagged)
+    routes = {r.pattern.template: r for r in router.compile()[0]}
+
+    def raw(path: str, method: str = "GET", path_params=None):
+        return asyncio.run(routes[path].raw_endpoint(method)(Request(method, path, path_params=path_params or {})))
+
+    assert raw("/dict/{n:int}", path_params={"n": "4"}) == {"n": 4}
+    assert raw("/dict/{n:int}", "HEAD", path_params={"n": "4"}) == {"n": 4}
+    assert raw("/dict/{n:int}", path_params={"n": "x"}).status == 404
+    assert raw("/list") == [1, 2]
+    assert raw("/model") == {"id": 1}
+    # anything else is still a baseroute response
+    count_response = raw("/count")
+    assert count_response.body == b"3" and count_response.headers["content-type"] == "application/json"
+    assert raw("/text").body == b"hi"
+    assert raw("/created").status == 201
+    assert raw("/tuple").status == 202
+    # middleware works on responses, so its routes always get one
+    assert routes["/tagged"].raw_endpoint("GET") is routes["/tagged"].endpoint("GET")

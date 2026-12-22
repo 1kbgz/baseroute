@@ -49,7 +49,7 @@ from baseroute import (
 )
 from baseroute.router import _Include, _WebSocketRoute
 
-BACKENDS = ("fastapi", "starlette", "flask", "quart", "tornado", "robyn", "falcon", "falcon-asgi", "aiohttp", "litestar")
+BACKENDS = ("fastapi", "starlette", "flask", "quart", "tornado", "robyn", "robyn-native-json", "falcon", "falcon-asgi", "aiohttp", "litestar")
 HERE = Path(__file__)
 
 
@@ -514,6 +514,10 @@ def build_router() -> Router:
     def index():
         return HTMLResponse("<h1>baseroute</h1>")
 
+    @router.get("/nan")
+    def nan():
+        return {"value": float("nan")}
+
     @router.websocket("/ws/echo")
     async def ws_echo(ws: WebSocket):
         async for message in ws:
@@ -554,7 +558,7 @@ def make_app(backend: str, port: int = 0):
         from tornado.web import Application
 
         app = Application()
-    elif backend == "robyn":
+    elif backend in ("robyn", "robyn-native-json"):
         from robyn import Robyn
 
         app = Robyn(__file__)
@@ -577,7 +581,7 @@ def make_app(backend: str, port: int = 0):
         app = Litestar()
     else:
         raise ValueError(backend)
-    return router.apply(app, openapi=OpenAPI(title="baseroute tests"))
+    return router.apply(app, openapi=OpenAPI(title="baseroute tests"), native_json=backend == "robyn-native-json")
 
 
 def _without_websockets(router: Router) -> Router:
@@ -612,7 +616,7 @@ def serve(backend: str, port: int) -> None:
             await asyncio.Event().wait()
 
         asyncio.run(main())
-    elif backend == "robyn":
+    elif backend in ("robyn", "robyn-native-json"):
         app.start(host="127.0.0.1", port=port)
     elif backend == "aiohttp":
         from aiohttp import web
