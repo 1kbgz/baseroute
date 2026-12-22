@@ -34,8 +34,8 @@ class RobynWebSocket(WebSocket):
 
 
 def _decoded(query) -> list[tuple[str, str]]:
-    # Robyn passes query keys and values through without percent-decoding them
-    return [(unquote_plus(k), unquote_plus(v)) for k, v in query.multi_items()]
+    # Robyn passes query keys and values through without percent-decoding them; most have nothing to decode
+    return [(unquote_plus(k) if "%" in k or "+" in k else k, unquote_plus(v) if "%" in v or "+" in v else v) for k, v in query.multi_items()]
 
 
 def _url(scheme: str, host: str, path: str, query: list[tuple[str, str]]) -> str:
@@ -86,18 +86,26 @@ class RobynRequest(Request):
         return await super().form()
 
 
+def _headers(pairs: list[tuple[str, str]]) -> Headers:
+    out = Headers({})
+    for k, v in pairs:
+        out.append(k, v)
+    return out
+
+
 def _http(endpoint: HTTPEndpoint):
-    async def handler(request):
+    # annotated, so Robyn passes the request without inspecting the parameter on every call
+    async def handler(request: NativeRequest):
         response = await endpoint(RobynRequest(request))
         if isinstance(response, FileResponse):
             response = await response._in_memory()
-        out = Headers({})
-        for k, v in response.headers.multi_items():
-            out.append(k, v)
+        pairs = response.headers.multi_items()
         if isinstance(response, StreamingResponse):
             media_type = response.headers.get("content-type", "application/octet-stream")
-            return NativeStreamingResponse(response.body_iterator(), response.status, out, media_type=media_type)
-        return NativeResponse(response.status, out, description=response.body)
+            return NativeStreamingResponse(response.body_iterator(), response.status, _headers(pairs), media_type=media_type)
+        # a dict is quicker to hand to Robyn's Response, but holds one value per name
+        headers = dict(pairs)
+        return NativeResponse(response.status, headers if len(headers) == len(pairs) else _headers(pairs), description=response.body)
 
     return handler
 
