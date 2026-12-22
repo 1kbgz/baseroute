@@ -155,10 +155,13 @@ def test_url_and_client(server):
 
 def test_request_details(server):
     _, _, client = server
-    r = client.get("/api/inspect?a=1&a=2&b=x%2By+z&c=%C3%A9&d=&e", headers=[("X-Multi", "one"), ("x-multi", "two"), ("cookie", 'a=1; b="q"')])
+    r = client.get(
+        "/api/inspect?a=1&a=2&b=x%2By+z&c=%C3%A9&d=&e&%C3%A9=k", headers=[("X-Multi", "one"), ("x-multi", "two"), ("cookie", 'a=1; b="q"')]
+    )
     seen = r.json()
     # Robyn reorders the query
-    assert sorted(seen["query"]) == [["a", "1"], ["a", "2"], ["b", "x+y z"], ["c", "é"], ["d", ""], ["e", ""]]
+    assert sorted(seen["query"]) == [["a", "1"], ["a", "2"], ["b", "x+y z"], ["c", "é"], ["d", ""], ["e", ""], ["é", "k"]]
+    assert seen["lookup"] == ["1", "x+y z", "é", "k", None]
     # WSGI servers and Falcon join repeated headers into one
     assert ",".join(v for k, v in seen["headers"] if k.lower() == "x-multi") == "one,two"
     assert seen["cookies"] == {"a": "1", "b": "q"}

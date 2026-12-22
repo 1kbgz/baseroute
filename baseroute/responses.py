@@ -13,6 +13,7 @@ from typing import IO, Any, ClassVar, Literal
 from urllib.parse import quote
 
 from ._threads import call_sync, iterate_sync
+from .baseroute import dumps
 from .datastructures import Headers
 
 __all__ = (
@@ -109,12 +110,23 @@ class JSONResponse(Response):
     media_type = "application/json"
 
     def __init__(self, content: Any, status: int = 200, headers: HeadersLike = None):
-        super().__init__(content, status, headers)
+        if headers or self.media_type is None:
+            super().__init__(content, status, headers)
+            return
+        # `Response.__init__` for the common case, inlined: a JSON response is built on most requests
+        self.status = int(status)
+        self.headers = Headers.__new__(Headers)
+        self.headers._items = [("content-type", self.media_type)]
+        self.body = self.render(content)
 
     def render(self, content: Any) -> bytes:
-        """`_json.encode(content)`: the C encoder it would build, built directly, which saves its Python-level setup per call."""
+        """`_json.encode(content).encode()`, in Rust for plain dicts, lists, strings, numbers, booleans and None."""
+        body = dumps(content)
+        if body is not None:
+            return body
         if c_make_encoder is None:
             return _json.encode(content).encode()
+        # the C encoder that `_json.encode` would build, built directly, which saves its Python-level setup per call
         return "".join(c_make_encoder({}, _json.default, encode_basestring, None, ":", ",", False, False, True)(content, 0)).encode()
 
 

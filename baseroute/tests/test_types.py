@@ -1,7 +1,9 @@
 import asyncio
 import json
 import threading
+from collections import OrderedDict
 from datetime import UTC, datetime
+from enum import IntEnum
 
 import pytest
 
@@ -29,6 +31,7 @@ from baseroute import (
     UploadFile,
     WebSocketClose,
 )
+from baseroute.baseroute import dumps, unquote_pairs
 from baseroute.datastructures import Headers, QueryParams, parse_cookies
 
 
@@ -79,6 +82,10 @@ def test_query_parsing_matches_parse_qsl():
     queries.append("\udcff=%C3%A9")
     for query in queries:
         assert QueryParams(query).multi_items() == parse_qsl(query, keep_blank_values=True)
+    # pairs a framework has already split decode as parse_qsl decodes them
+    for query in queries[:-1]:
+        pairs = [tuple(field.partition("=")[::2]) for field in query.split("&") if field]
+        assert unquote_pairs(pairs) == parse_qsl(query, keep_blank_values=True)
 
 
 def test_header_lookup_ignores_case():
@@ -224,12 +231,41 @@ def test_response_types():
 def test_json_encoding_matches_json_dumps(monkeypatch):
     import baseroute.responses
 
-    values = [{"a": [1, 2.5, float("nan"), 1e16, None, True], "é": "\u2028\x00"}, "text", 3, [(1, 2)]]
+    class Flag(IntEnum):
+        ON = 1
+
+    class Ratio(float):
+        pass
+
+    nested: list = []
+    for _ in range(100):
+        nested = [nested]
+    plain = [
+        {
+            "a": [1, -(2**63), 2**63 - 1, 2.5, 0.1 + 0.2, float("nan"), float("-inf"), 1e16, 5e-324, None, True, False],
+            "é": '\u2028\x00\x1f"\\\n\r\t\b\f',
+        },
+        "text",
+        3,
+        [(1, 2)],
+        {},
+        [],
+        Flag.ON,
+    ]
+    # left to Python's encoder: big integers, non-string keys, dict and float subclasses, deep nesting
+    fallback = [2**64, {1: "a", None: 2, 1.5: 3, False: 4}, OrderedDict(a=1), Ratio(0.5), nested]
+    values = plain + fallback
     expected = [json.dumps(v, separators=(",", ":"), ensure_ascii=False).encode() for v in values]
+    assert [dumps(v) for v in plain] == expected[: len(plain)]
+    assert [dumps(v) for v in fallback] == [None] * len(fallback)
     assert [JSONResponse(v).body for v in values] == expected
-    # and the same through JSONEncoder.encode, used when the C encoder is missing
+    # the same through the C encoder alone, and through JSONEncoder.encode, used when the C encoder is missing
+    monkeypatch.setattr(baseroute.responses, "dumps", lambda value: None)
+    assert [JSONResponse(v).body for v in values] == expected
     monkeypatch.setattr(baseroute.responses, "c_make_encoder", None)
     assert [JSONResponse(v).body for v in values] == expected
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        JSONResponse({"a": object()})
 
 
 def test_cookies():

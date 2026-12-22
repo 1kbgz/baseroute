@@ -1,8 +1,11 @@
-from urllib.parse import urlencode
+from functools import cached_property
+from typing import Any
+from urllib.parse import unquote_plus, urlencode
 
 from robyn import Headers, Request as NativeRequest, Response as NativeResponse, Robyn, StreamingResponse as NativeStreamingResponse
 from robyn.ws import WebSocketDisconnect as NativeDisconnect
 
+from ..baseroute import unquote_pairs
 from ..datastructures import Address, FormData, QueryParams, UploadFile
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
@@ -34,8 +37,29 @@ class RobynWebSocket(WebSocket):
 
 
 def _decoded(query) -> QueryParams:
-    # Robyn splits the query string but leaves keys and values percent-encoded: joined again, they parse like any query string
-    return QueryParams("&".join([f"{k}={v}" for k, v in query.multi_items()]))
+    # Robyn splits the query string but leaves keys and values percent-encoded
+    params = QueryParams.__new__(QueryParams)
+    params._items = unquote_pairs(query.multi_items())
+    return params
+
+
+class RobynQueryParams(QueryParams):
+    """Robyn's parsed query, decoded when used. A lookup goes to Robyn's own parse, and the whole query is decoded only when needed."""
+
+    def __init__(self, native):
+        self.native = native
+
+    @cached_property
+    def _items(self) -> list[tuple[str, Any]]:
+        return _decoded(self.native)._items
+
+    def get(self, key: object, default: Any = None) -> Any:
+        if isinstance(key, str):
+            value = self.native.get_first(key)
+            if value is not None:
+                return unquote_plus(value) if "%" in value or "+" in value else value
+        # a missing name may still be in the query with escapes in it
+        return super().get(key, default)
 
 
 def _url(scheme: str, host: str, path: str, query: list[tuple[str, str]]) -> str:
@@ -61,11 +85,16 @@ class RobynRequest(Request):
 
     def __init__(self, native: NativeRequest):
         self.native = native
-        self.method = native.method
-        self.path_params = dict(native.path_params)
+        # a new dict on every access
+        self.path_params = native.path_params
         self.state = {}
         body = native.body
-        self._body = body.encode() if isinstance(body, str) else bytes(body)
+        self._body = body if type(body) is bytes else body.encode() if isinstance(body, str) else bytes(body)
+
+    @cached_property
+    def method(self) -> str:
+        # read on first use: routes are registered per method, so most requests never need it
+        return self.native.method
 
     def _read_url(self) -> str:
         url = self.native.url
@@ -75,7 +104,7 @@ class RobynRequest(Request):
         return self.native.headers.multi_items()
 
     def _read_query(self) -> QueryParams:
-        return _decoded(self.native.query_params)
+        return RobynQueryParams(self.native.query_params)
 
     def _read_client(self) -> Address | None:
         return Address(self.native.ip_addr) if self.native.ip_addr else None
@@ -97,12 +126,19 @@ def _http(endpoint: HTTPEndpoint):
     # annotated, so Robyn passes the request without inspecting the parameter on every call
     async def handler(request: NativeRequest):
         response = await endpoint(RobynRequest(request))
-        if isinstance(response, FileResponse):
-            response = await response._in_memory()
-        pairs = response.headers.multi_items()
         if isinstance(response, StreamingResponse):
-            media_type = response.headers.get("content-type", "application/octet-stream")
-            return NativeStreamingResponse(response.body_iterator(), response.status, _headers(pairs), media_type=media_type)
+            if isinstance(response, FileResponse):
+                response = await response._in_memory()
+            if isinstance(response, StreamingResponse):
+                media_type = response.headers.get("content-type", "application/octet-stream")
+                return NativeStreamingResponse(
+                    response.body_iterator(), response.status, _headers(response.headers.multi_items()), media_type=media_type
+                )
+        pairs = response.headers._items
+        if len(pairs) == 1:
+            # the common case, a content type alone
+            ((name, value),) = pairs
+            return NativeResponse(response.status, {name: value}, description=response.body)
         # a dict is quicker to hand to Robyn's Response, but holds one value per name
         headers = dict(pairs)
         return NativeResponse(response.status, headers if len(headers) == len(pairs) else _headers(pairs), description=response.body)

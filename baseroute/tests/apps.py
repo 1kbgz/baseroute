@@ -278,6 +278,7 @@ def build_router() -> Router:
             "body": [body.decode()] + [b.decode() for b in again],
             "url": request.url,
             "query": request.query.multi_items(),
+            "lookup": [request.query.get(name) for name in ("a", "b", "c", "é", "missing")],
             "headers": request.headers.multi_items(),
             "cookies": request.cookies,
             "client": request.client and request.client.host,

@@ -347,7 +347,8 @@ pub fn parse_query(query: &str) -> Vec<(Cow<'_, str>, Cow<'_, str>)> {
         .collect()
 }
 
-fn unquote_plus(raw: &str) -> Cow<'_, str> {
+/// Decode `+` and `%XX` escapes as Python's `urllib.parse.unquote_plus` does, replacing invalid UTF-8.
+pub fn unquote_plus(raw: &str) -> Cow<'_, str> {
     if !raw.bytes().any(|b| b == b'%' || b == b'+') {
         return Cow::Borrowed(raw);
     }
@@ -367,6 +368,36 @@ fn unquote_plus(raw: &str) -> Cow<'_, str> {
         i += 1;
     }
     Cow::Owned(String::from_utf8_lossy(&out).into_owned())
+}
+
+/// Append `text` as a JSON string, escaped as Python's `json` does with `ensure_ascii=False`:
+/// quotes, backslashes and control characters are escaped, everything else is written as is.
+pub fn write_json_str(out: &mut Vec<u8>, text: &str) {
+    out.push(b'"');
+    let bytes = text.as_bytes();
+    let mut start = 0;
+    for (i, &b) in bytes.iter().enumerate() {
+        let escape: &[u8] = match b {
+            b'"' => b"\\\"",
+            b'\\' => b"\\\\",
+            b'\n' => b"\\n",
+            b'\r' => b"\\r",
+            b'\t' => b"\\t",
+            0x08 => b"\\b",
+            0x0c => b"\\f",
+            0..=0x1f => b"",
+            _ => continue,
+        };
+        out.extend_from_slice(&bytes[start..i]);
+        if escape.is_empty() {
+            out.extend_from_slice(format!("\\u{b:04x}").as_bytes());
+        } else {
+            out.extend_from_slice(escape);
+        }
+        start = i + 1;
+    }
+    out.extend_from_slice(&bytes[start..]);
+    out.push(b'"');
 }
 
 #[cfg(test)]
@@ -531,5 +562,15 @@ mod tests {
             parse_query("q=blue")[0],
             (Cow::Borrowed(_), Cow::Borrowed(_))
         ));
+    }
+
+    #[test]
+    fn json_strings_escape_as_python_does() {
+        let mut out = Vec::new();
+        write_json_str(&mut out, "a\"b\\c\n\r\t\u{8}\u{c}\u{1}\u{1f} é\u{2028}");
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "\"a\\\"b\\\\c\\n\\r\\t\\b\\f\\u0001\\u001f é\u{2028}\""
+        );
     }
 }

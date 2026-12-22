@@ -105,9 +105,32 @@ class Signature:
         bodies = [p for p in self.parameters if p.source in _BODIES]
         if len(bodies) > 1 and not all(p.source in ("form", "file") for p in bodies):
             raise TypeError(f"{handler!r} reads the request body more than one way: {[p.name for p in bodies]}")
+        self.reads_body = bool(bodies)
         self.returns = hints.get("return", inspect.signature(handler).return_annotation)
 
+    def bind_now(self, conn: Any) -> dict[str, Any]:
+        """`bind` for a handler that reads no body, which has nothing to wait for."""
+        kwargs: dict[str, Any] = {}
+        errors: list[dict[str, Any]] = []
+        for p, read, _ in self._readers:
+            try:
+                value = read(conn)
+            except ValidationFailure as e:
+                errors += [{**err, "loc": [*p.location, *err["loc"]]} for err in e.errors]
+                continue
+            if value is MISSING:
+                if p.required:
+                    errors.append({"type": "missing", "loc": list(p.location), "msg": "Field required", "input": None})
+                    continue
+                value = p.default
+            kwargs[p.name] = value
+        if errors:
+            raise RequestValidationError(errors)
+        return kwargs
+
     async def bind(self, conn: Any) -> dict[str, Any]:
+        if not self.reads_body:
+            return self.bind_now(conn)
         kwargs: dict[str, Any] = {}
         errors: list[dict[str, Any]] = []
         for p, read, is_body in self._readers:
@@ -196,7 +219,10 @@ def _json(p: Parameter) -> Reader:
     adapter = p.adapter
 
     async def read(conn: Any) -> Any:
-        body = await conn.body()
+        # a body the backend already holds is used without waiting on `body()`
+        body = conn._body
+        if body is None:
+            body = await conn.body()
         if not body:
             return MISSING
         return parse_json(body) if adapter is None else adapter.validate_json(body)
