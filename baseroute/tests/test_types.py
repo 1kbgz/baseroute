@@ -192,6 +192,86 @@ def test_form_errors():
         asyncio.run(Request("POST", "/", headers={"content-type": "multipart/form-data; boundary=x"}, body=b"garbage").form())
 
 
+def parse_multipart(content_type: str, chunks: list[bytes]) -> list[tuple]:
+    async def run():
+        form = await Request("POST", "/", headers={"content-type": content_type}, stream=chunked_list(chunks)).form()
+        items = [
+            (k, (v.filename, v.content_type, v.headers.multi_items(), v.size, await v.read()) if isinstance(v, UploadFile) else v)
+            for k, v in form.multi_items()
+        ]
+        await form.close()
+        return items
+
+    return asyncio.run(run())
+
+
+def chunked_list(chunks: list[bytes]):
+    async def gen():
+        for chunk in chunks:
+            yield chunk
+
+    return gen()
+
+
+def test_multipart_split_at_every_offset():
+    body = multipart(
+        "XyZ", [("name", None, None, b"report"), ("file", "data.csv", "text/csv", b"a,b\r\n--XyZ-\r\n1,2\r\n--Xy"), ("empty", "e.bin", None, b"")]
+    )
+    whole = parse_multipart("multipart/form-data; boundary=XyZ", [body])
+    assert whole[1] == (
+        "file",
+        (
+            "data.csv",
+            "text/csv",
+            [("Content-Disposition", 'form-data; name="file"; filename="data.csv"'), ("Content-Type", "text/csv")],
+            22,
+            b"a,b\r\n--XyZ-\r\n1,2\r\n--Xy",
+        ),
+    )
+    for i in range(len(body) + 1):
+        assert parse_multipart("multipart/form-data; boundary=XyZ", [body[:i], body[i:]]) == whole, i
+    assert parse_multipart("multipart/form-data; boundary=XyZ", [body[i : i + 1] for i in range(len(body))]) == whole
+
+
+def test_multipart_edge_cases():
+    def parse(body: bytes, content_type: str = "multipart/form-data; boundary=b") -> list[tuple]:
+        return parse_multipart(content_type, [body])
+
+    # preamble and epilogue are ignored, boundary lines may be padded
+    assert parse(b"preamble\r\n--b \t\r\nContent-Disposition: form-data; name=a\r\n\r\n1\r\n--b--\r\nepilogue") == [("a", "1")]
+    # quoted boundary, parameter names in any case
+    assert parse(b'--a;b\r\nContent-Disposition: form-data; NAME="x"\r\n\r\n1\r\n--a;b--', 'Multipart/Form-Data; Boundary="a;b"') == [("x", "1")]
+    # RFC 2231 `filename*` is ignored, so a part with only `filename*` is a field
+    assert parse(b"--b\r\nContent-Disposition: form-data; name=f; filename*=UTF-8''%E2%82%AC.txt\r\n\r\nx\r\n--b--") == [("f", "x")]
+    upload = parse(b'--b\r\nContent-Disposition: form-data; name=f; filename="C:\\\\dir\\\\a.txt"; filename*=x\r\n\r\nx\r\n--b--')[0][1]
+    assert upload[0] == "a.txt" and upload[1] == "application/octet-stream"
+    # empty parts, UTF-8 names, and a body that ends early keeps the complete parts
+    assert parse(b"--b\r\n\r\n\r\n--b\r\nContent-Disposition: form-data; name=\xc3\xa9\r\n\r\n\xc3\xa9\r\n--b\r\n\r\ncut") == [("", ""), ("é", "é")]
+    assert parse(b"") == [] and parse(b"\r\n--b--") == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"--c\r\n",
+        b"--b\r\nNo colon\r\n",
+        b"--b\r\nA: v\nB: w\r\n",
+        b"--b\r\n" + b"A: v\r\n" * 9,
+        b"--b\r\nA: " + b"v" * 5000 + b"\r\n",
+        b"--b\r\n\r\n1\r\n--b x",
+        b"--b\r\nContent-Disposition: form-data; name=a\r\n\r\n\xff\r\n--b--",
+    ],
+)
+def test_malformed_multipart(body):
+    with pytest.raises(BadRequest, match="malformed"):
+        parse_multipart("multipart/form-data; boundary=b", [body])
+
+
+def test_long_multipart_boundary():
+    with pytest.raises(BadRequest, match="longer than 256"):
+        parse_multipart("multipart/form-data; boundary=" + "b" * 257, [b""])
+
+
 def test_body_injection():
     router = Router()
 

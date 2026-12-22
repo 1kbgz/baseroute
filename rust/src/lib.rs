@@ -4,6 +4,8 @@
 //! into each web framework's own routing syntax, and used to convert the raw string
 //! parameters a framework hands back into typed values.
 
+pub mod multipart;
+
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt;
