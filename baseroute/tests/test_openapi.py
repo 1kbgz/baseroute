@@ -11,6 +11,7 @@ from typing_extensions import TypedDict  # pydantic needs this TypedDict before 
 
 from baseroute import Body, Cookie, Header, Middleware, OpenAPI, Path, Query, Response, Router, UploadFile
 from baseroute.models import _PlainAdapter, adapter_for, jsonable
+from baseroute.openapi import merge_schema
 from baseroute.tests.test_router import call
 
 
@@ -69,6 +70,23 @@ def test_document_info_and_paths():
     assert operation["parameters"] == [{"name": "pet_id", "in": "path", "required": True, "schema": {"type": "integer"}}]
     assert operation["responses"]["200"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Pet"}
     assert set(schema["components"]["schemas"]) == {"Pet", "Size"}
+
+
+def test_document_servers_tags_and_merge():
+    router = Router()
+
+    @router.get("/pets", tags=["pets"])
+    def list_pets(after: object = object(), limit: int = 10) -> list[str]:
+        return []
+
+    schema = OpenAPI(servers=[{"url": "https://api.example.com"}], tags=[{"name": "pets"}]).schema(router)
+    assert schema["servers"] == [{"url": "https://api.example.com"}]
+    # a default that is not JSON is left out
+    assert [p.get("schema", {}).get("default") for p in schema["paths"]["/pets"]["get"]["parameters"]] == [None, 10]
+    merged = merge_schema({"tags": [{"name": "pets"}]}, schema | {"tags": [{"name": "pets"}, {"name": "owners"}]})
+    assert merged["tags"] == [{"name": "pets"}, {"name": "owners"}]
+    assert "/pets" in merged["paths"]
+    assert call(router, "GET", "/pets").body == b"[]"
 
 
 def test_route_options():
