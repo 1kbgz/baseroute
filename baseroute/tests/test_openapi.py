@@ -86,6 +86,7 @@ def test_document_servers_tags_and_merge():
     merged = merge_schema({"tags": [{"name": "pets"}]}, schema | {"tags": [{"name": "pets"}, {"name": "owners"}]})
     assert merged["tags"] == [{"name": "pets"}, {"name": "owners"}]
     assert "/pets" in merged["paths"]
+    assert call(router, "GET", "/pets").body == b"[]"
 
 
 def test_route_options():
