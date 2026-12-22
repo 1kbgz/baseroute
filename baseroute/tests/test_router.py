@@ -568,7 +568,7 @@ def test_websocket_exception_sets_close_code():
     assert ws.cookies == {"a": "1"} and ws.query == {}
 
 
-def test_raw_endpoints_leave_plain_json_to_the_framework():
+def test_direct_hands_plain_json_to_the_framework():
     from pydantic import BaseModel
 
     class Item(BaseModel):
@@ -581,7 +581,7 @@ def test_raw_endpoints_leave_plain_json_to_the_framework():
         return {"n": n}
 
     @router.get("/list")
-    def items():
+    async def items():
         return [1, 2]
 
     @router.get("/model", response_model=Item)
@@ -591,6 +591,10 @@ def test_raw_endpoints_leave_plain_json_to_the_framework():
     @router.get("/count", response_model=int)
     def count():
         return 3
+
+    @router.get("/nothing", response_model=Item | None)
+    def nothing():
+        return None
 
     @router.get("/text")
     def text():
@@ -604,11 +608,17 @@ def test_raw_endpoints_leave_plain_json_to_the_framework():
     def pair():
         return {"ok": True}, 202
 
+    @router.get("/missing")
+    def missing(q: int):
+        return {"q": q}
+
     tagged = Router()
 
     @tagged.middleware
     async def tag(request, call_next):
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers["x-tag"] = "1"
+        return response
 
     @tagged.get("/tagged")
     def tagged_route():
@@ -617,22 +627,33 @@ def test_raw_endpoints_leave_plain_json_to_the_framework():
     router.include(tagged)
     routes = {r.pattern.template: r for r in router.compile()[0]}
 
-    def raw(path: str, method: str = "GET", path_params=None):
-        return asyncio.run(routes[path].raw_endpoint(method)(Request(method, path, path_params=path_params or {})))
+    async def respond(response, native):
+        return "response", native, response
 
-    assert raw("/dict/{n:int}", path_params={"n": "4"}) == {"n": 4}
-    assert raw("/dict/{n:int}", "HEAD", path_params={"n": "4"}) == {"n": 4}
-    assert raw("/dict/{n:int}", path_params={"n": "x"}).status == 404
-    assert raw("/list") == [1, 2]
-    assert raw("/model") == {"id": 1}
-    # anything else is still a baseroute response
-    count_response = raw("/count")
-    assert count_response.body == b"3" and count_response.headers["content-type"] == "application/json"
-    assert raw("/text").body == b"hi"
-    assert raw("/created").status == 201
-    assert raw("/tuple").status == 202
+    def direct(path: str, method: str = "GET", path_params=None):
+        calls = routes[path].direct(
+            lambda native: Request(native, path, path_params=path_params or {}), respond, lambda data, native: ("json", native, data)
+        )
+        return asyncio.run(calls[method](method))
+
+    assert direct("/dict/{n:int}", path_params={"n": "4"}) == ("json", "GET", {"n": 4})
+    assert direct("/dict/{n:int}", "HEAD", path_params={"n": "4"}) == ("json", "HEAD", {"n": 4})
+    assert direct("/list") == ("json", "GET", [1, 2])
+    assert direct("/model") == ("json", "GET", {"id": 1})
+    # anything else is a baseroute response, for `respond`
+    kind, native, response = direct("/dict/{n:int}", path_params={"n": "x"})
+    assert (kind, native, response.status) == ("response", "GET", 404)
+    _, _, response = direct("/count")
+    assert response.body == b"3" and response.headers["content-type"] == "application/json"
+    _, _, response = direct("/nothing")
+    assert (response.status, response.body) == (200, b"null")
+    assert direct("/text")[2].body == b"hi"
+    assert direct("/created")[2].status == 201
+    assert direct("/tuple")[2].status == 202
+    assert json.loads(direct("/missing")[2].body)["detail"][0]["loc"] == ["query", "q"]
     # middleware works on responses, so its routes always get one
-    assert routes["/tagged"].raw_endpoint("GET") is routes["/tagged"].endpoint("GET")
+    _, _, response = direct("/tagged")
+    assert json.loads(response.body) == {"ok": True} and response.headers["x-tag"] == "1"
 
 
 def test_wsgi_run_on_other_event_loops():

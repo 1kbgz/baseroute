@@ -488,6 +488,20 @@ def test_typed_body_and_response(server):
     assert client.get("/typed/widgets/7", params={"size": "5"}).json() == {"name": "w", "size": 5, "id": 7}
 
 
+def test_route_without_middleware(server):
+    _, _, client = server
+    # GET and DELETE share the path; HEAD uses GET's handler
+    r = client.get("/typed/widgets/7")
+    assert (r.status_code, r.headers["content-type"], r.content) == (200, "application/json", b'{"name":"w","size":3,"id":7}')
+    head = client.head("/typed/widgets/7")
+    assert (head.status_code, head.headers["content-type"], head.content) == (200, "application/json", b"")
+    assert client.delete("/typed/widgets/7").json() == {"deleted": 7}
+    missing = client.delete("/typed/widgets/0")
+    assert (missing.status_code, missing.text) == (404, "no such widget")
+    assert client.get("/typed/widgets/x").status_code == 404
+    assert [e["loc"] for e in client.get("/typed/widgets/7", params={"size": "x"}).json()["detail"]] == [["query", "size"]]
+
+
 def test_openapi_document(server):
     backend, _, client = server
     # litestar serves its own document and docs pages under /schema

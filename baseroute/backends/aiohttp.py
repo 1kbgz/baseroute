@@ -8,8 +8,8 @@ from aiohttp.helpers import must_be_empty_body
 from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import FileResponse, StreamingResponse
-from ..router import CompiledRoute, CompiledWebSocket, HTTPEndpoint
+from ..responses import FileResponse, Response, StreamingResponse, dumps
+from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 
 
@@ -94,24 +94,27 @@ class AiohttpWebSocket(WebSocket):
         await self.native.close(code=code, message=reason.encode())
 
 
-def _http(endpoint: HTTPEndpoint):
-    async def handler(native: web.Request) -> web.StreamResponse:
-        response = await endpoint(AiohttpRequest(native))
-        if not isinstance(response, StreamingResponse):
-            # aiohttp copies the headers, so they are passed without a copy of their own
-            return web.Response(body=response.body, status=response.status, headers=response.headers._items)
-        out = web.StreamResponse(status=response.status, headers=response.headers.multi_items())
-        await out.prepare(native)
-        # aiohttp would send the body of a HEAD response written here
-        if not must_be_empty_body(native.method, response.status):
-            if isinstance(response, FileResponse):
-                await _send_file(native, out, response)
-            else:
-                await _write(out, response)
-        await out.write_eof()
-        return out
+async def _respond(response: Response, native: web.Request) -> web.StreamResponse:
+    if not isinstance(response, StreamingResponse):
+        # aiohttp copies the headers, so they are passed without a copy of their own
+        return web.Response(body=response.body, status=response.status, headers=response.headers._items)
+    out = web.StreamResponse(status=response.status, headers=response.headers.multi_items())
+    await out.prepare(native)
+    # aiohttp would send the body of a HEAD response written here
+    if not must_be_empty_body(native.method, response.status):
+        if isinstance(response, FileResponse):
+            await _send_file(native, out, response)
+        else:
+            await _write(out, response)
+    await out.write_eof()
+    return out
 
-    return handler
+
+_JSON = (("content-type", "application/json"),)
+
+
+def _json(data: dict | list, native: web.Request) -> web.Response:
+    return web.Response(body=dumps(data), headers=_JSON)
 
 
 async def _write(out: web.StreamResponse, response: StreamingResponse) -> None:
@@ -144,9 +147,7 @@ def _websocket(route: CompiledWebSocket):
 def apply(app: web.Application, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:
     for route in routes:
         resource = app.router.add_resource(route.pattern.render("aiohttp"))
-        for method in route.methods:
-            resource.add_route(method, _http(route.endpoint(method)))
-        if "GET" in route.methods and "HEAD" not in route.methods:
-            resource.add_route("HEAD", _http(route.endpoint("HEAD")))
+        for method, handler in route.direct(AiohttpRequest, _respond, _json).items():
+            resource.add_route(method, handler)
     for socket in sockets:
         app.router.add_get(socket.pattern.render("aiohttp"), _websocket(socket), allow_head=False)

@@ -5,7 +5,7 @@ from falcon.app_helpers import CloseableStreamIterator
 from ..datastructures import Address
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import FileResponse, Response, StreamingResponse
+from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 from ._sync import read_chunks, run_response
@@ -100,16 +100,33 @@ def _wsgi_responder(route: CompiledRoute):
     return responder
 
 
+def _asgi_request(native) -> Request:
+    req, _, path_params = native
+    return FalconRequest(req, path_params, req.stream)
+
+
+async def _asgi_respond(response: Response, native) -> None:
+    resp = native[1]
+    if isinstance(response, FileResponse):
+        response = await response._in_memory()
+    _write(resp, response)
+    if isinstance(response, StreamingResponse):
+        resp.stream = response.body_iterator()
+    else:
+        resp.data = response.body
+
+
+def _asgi_json(data: dict | list, native) -> None:
+    resp = native[1]
+    resp.content_type = "application/json"
+    resp.data = dumps(data)
+
+
 def _asgi_responder(route: CompiledRoute):
+    calls = route.direct(_asgi_request, _asgi_respond, _asgi_json)
+
     async def responder(self, req, resp, **path_params):
-        response = await route.dispatch(_request(req, path_params, req.stream))
-        if isinstance(response, FileResponse):
-            response = await response._in_memory()
-        _write(resp, response)
-        if isinstance(response, StreamingResponse):
-            resp.stream = response.body_iterator()
-        else:
-            resp.data = response.body
+        await calls[req.method]((req, resp, path_params))
 
     return responder
 
