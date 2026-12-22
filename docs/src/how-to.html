@@ -245,6 +245,9 @@
     <a href="#how-to-apply-a-router-to-each-framework">How to apply a router to each framework</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-let-robyn-encode-json-responses">How to let Robyn encode JSON responses</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-serve-the-same-routes-from-two-apps">How to serve the same routes from two apps</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -935,6 +938,16 @@
 </table>
 <p>Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, Falcon ASGI, and Litestar; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code>, such as the development server or gunicorn); <code class="docutils literal notranslate"><span class="pre">app.listen(port)</span></code> for Tornado; <code class="docutils literal notranslate"><span class="pre">app.start()</span></code> for Robyn; <code class="docutils literal notranslate"><span class="pre">web.run_app(app)</span></code> or an <code class="docutils literal notranslate"><span class="pre">AppRunner</span></code> for aiohttp. aiohttp freezes the router when the app starts, so apply the router before starting it. <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code> has no websocket support, so applying a router with websocket routes to it raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 </section>
+<section id="how-to-let-robyn-encode-json-responses">
+<h3>How to let Robyn encode JSON responses<a class="headerlink" href="#how-to-let-robyn-encode-json-responses" title="Link to this heading">¶</a></h3>
+<p>Robyn encodes the dicts and lists its own handlers return in Rust, which is faster than encoding them in Python. To do the same for baseroute routes, pass <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code> when you apply the router:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">robyn</span><span class="w"> </span><span class="kn">import</span> <span class="n">Robyn</span>
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">router</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">Robyn</span><span class="p">(</span><span class="vm">__file__</span><span class="p">),</span> <span class="n">native_json</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Use it when your handlers return plain JSON data. Robyn writes NaN and infinity as <code class="docutils literal notranslate"><span class="pre">null</span></code>, and answers 500 for integers beyond 64 bits, dict keys that are not strings, and <code class="docutils literal notranslate"><span class="pre">float</span></code> subclasses. Routes with middleware and results with a custom status or headers still use baseroute’s encoding. <a class="reference internal" href="reference.html#robyns-json-encoding"><span class="std std-ref">Robyn’s JSON encoding</span></a> lists every difference.</p>
+</section>
 <section id="how-to-serve-the-same-routes-from-two-apps">
 <h3>How to serve the same routes from two apps<a class="headerlink" href="#how-to-serve-the-same-routes-from-two-apps" title="Link to this heading">¶</a></h3>
 <p>Apply one router to each app. Routes, middleware, and included routers are resolved separately for each call, so the apps do not share state through baseroute:</p>
@@ -1143,6 +1156,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-apply-a-router-to-each-framework">How to apply a router to each framework</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-let-robyn-encode-json-responses">How to let Robyn encode JSON responses</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-serve-the-same-routes-from-two-apps">How to serve the same routes from two apps</a>
