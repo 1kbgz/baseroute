@@ -47,7 +47,6 @@ classifiers = [
 ]
 
 dependencies = [
-    "python-multipart>=0.0.20",
     # wheels for Linux (glibc), macOS on Apple silicon, and Windows; elsewhere responses use Python's json
     "xorjson>=4.0.0; sys_platform != 'darwin' or platform_machine == 'arm64'",
 ]

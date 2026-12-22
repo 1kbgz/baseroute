@@ -4,6 +4,8 @@ use pyo3::types::{PyDict, PyList, PyMapping, PyString};
 
 use ::baseroute::{Converter, Dialect, Pattern, PatternError, Value};
 
+mod multipart;
+
 fn value_error(e: PatternError) -> PyErr {
     PyValueError::new_err(e.to_string())
 }
@@ -115,6 +117,8 @@ fn unquote_pairs<'py>(
 #[pymodule]
 fn baseroute(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_class::<PathPattern>()?;
+    m.add_class::<multipart::MultipartParser>()?;
+    m.add_function(wrap_pyfunction!(multipart::parse_options_header, m)?)?;
     m.add_function(wrap_pyfunction!(join, m)?)?;
     m.add_function(wrap_pyfunction!(parse_query, m)?)?;
     m.add_function(wrap_pyfunction!(unquote_pairs, m)?)?;

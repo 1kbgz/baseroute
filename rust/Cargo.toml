@@ -14,4 +14,5 @@ path = "src/lib.rs"
 crate-type = ["rlib"]
 
 [dependencies]
+memchr = "2"
 
