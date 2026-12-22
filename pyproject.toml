@@ -75,6 +75,7 @@ develop = [
     "fastapi",
     "flask",
     "flask-sock",
+    "gunicorn",
     "hatch-rs>=0.6.1",
     "hatchling",
     "httpx",

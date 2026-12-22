@@ -1,4 +1,4 @@
-"""Compare the same three endpoints written natively and with baseroute, over HTTP, on each framework.
+"""Compare the same four endpoints written natively and with baseroute, over HTTP, on each framework.
 
 Run from the repository root: `python -m benchmarks.http [--frameworks fastapi flask] [--duration 10] [--concurrency 64]`.
 Each app runs in its own server subprocess. Load comes from `oha` when it is on PATH, otherwise from a
@@ -26,6 +26,11 @@ ENDPOINTS = {
     "GET /plain": ("GET", "/plain", None),
     "GET /items/{id}?q": ("GET", "/items/42?q=blue", None),
     "POST /items": ("POST", "/items", BODY),
+    "GET /large": ("GET", "/large", None),
+}
+# a response big enough for JSON encoding to show: 100 items of mixed types
+LARGE = {
+    "items": [{"id": i, "name": f"item {i}", "price": i * 1.25, "tags": ["red", "large", f"tag{i % 7}"], "in_stock": i % 2 == 0} for i in range(100)]
 }
 
 
@@ -53,6 +58,10 @@ def router() -> Router:
     async def create_item(item: Item):
         return item.model_dump()
 
+    @router.get("/large")
+    async def large():
+        return LARGE
+
     return router
 
 
@@ -74,6 +83,10 @@ def fastapi(native: bool):
     @app.post("/items")
     async def create_item(item: Item):
         return item.model_dump()
+
+    @app.get("/large")
+    async def large():
+        return LARGE
 
     return app
 
@@ -99,7 +112,11 @@ def starlette(native: bool):
             return JSONResponse(_errors(e), 422)
         return JSONResponse(item.model_dump())
 
-    return Starlette(routes=[Route("/plain", plain), Route("/items/{item_id:int}", get_item), Route("/items", create_item, methods=["POST"])])
+    async def large(request):
+        return JSONResponse(LARGE)
+
+    routes = [Route("/plain", plain), Route("/items/{item_id:int}", get_item), Route("/items", create_item, methods=["POST"]), Route("/large", large)]
+    return Starlette(routes=routes)
 
 
 def flask(native: bool):
@@ -124,6 +141,10 @@ def flask(native: bool):
         except ValidationError as e:
             return _errors(e), 422
         return item.model_dump()
+
+    @app.get("/large")
+    def large():
+        return LARGE
 
     return app
 
@@ -150,6 +171,10 @@ def quart(native: bool):
         except ValidationError as e:
             return _errors(e), 422
         return item.model_dump()
+
+    @app.get("/large")
+    async def large():
+        return LARGE
 
     return app
 
@@ -178,7 +203,11 @@ def tornado(native: bool):
                 return
             self.write(item.model_dump())
 
-    return Application([(r"/plain", Plain), (r"/items/([0-9]+)", GetItem), (r"/items", CreateItem)])
+    class Large(RequestHandler):
+        async def get(self):  # ty: ignore[incompatible-mutable-override]
+            self.write(LARGE)
+
+    return Application([(r"/plain", Plain), (r"/items/([0-9]+)", GetItem), (r"/items", CreateItem), (r"/large", Large)])
 
 
 def robyn(native: bool):
@@ -207,6 +236,10 @@ def robyn(native: bool):
             return Response(422, {"content-type": "application/json"}, json.dumps(_errors(e)))
         return item.model_dump()
 
+    @app.get("/large")
+    async def large(request):
+        return LARGE
+
     return app
 
 
@@ -234,9 +267,14 @@ def falcon(native: bool):
                 return
             resp.media = item.model_dump()
 
+    class Large:
+        def on_get(self, req, resp):
+            resp.media = LARGE
+
     app.add_route("/plain", Plain())
     app.add_route("/items/{item_id:int}", GetItem())
     app.add_route("/items", CreateItem())
+    app.add_route("/large", Large())
     return app
 
 
@@ -264,9 +302,14 @@ def falcon_asgi(native: bool):
                 return
             resp.media = item.model_dump()
 
+    class Large:
+        async def on_get(self, req, resp):
+            resp.media = LARGE
+
     app.add_route("/plain", Plain())
     app.add_route("/items/{item_id:int}", GetItem())
     app.add_route("/items", CreateItem())
+    app.add_route("/large", Large())
     return app
 
 
@@ -289,10 +332,14 @@ def aiohttp(native: bool):
             return web.json_response(_errors(e), status=422)
         return web.json_response(item.model_dump())
 
+    async def large(request):
+        return web.json_response(LARGE)
+
     app = web.Application()
     app.router.add_get("/plain", plain)
     app.router.add_get(r"/items/{item_id:\d+}", get_item)
     app.router.add_post("/items", create_item)
+    app.router.add_get("/large", large)
     return app
 
 
@@ -314,7 +361,11 @@ def litestar(native: bool):
     async def create_item(data: Item) -> Item:
         return data
 
-    return Litestar([plain, get_item, create_item])
+    @get("/large")
+    async def large() -> dict:
+        return LARGE
+
+    return Litestar([plain, get_item, create_item, large])
 
 
 def uvicorn(app, port: int) -> None:
@@ -323,13 +374,20 @@ def uvicorn(app, port: int) -> None:
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", access_log=False)
 
 
-def werkzeug(app, port: int) -> None:
-    import logging
+def gunicorn(app, port: int) -> None:
+    from gunicorn.app.base import BaseApplication
+    from gunicorn.config import Config
 
-    from werkzeug.serving import run_simple
+    class Server(BaseApplication):
+        def load_config(self):
+            self.cfg = Config()
+            self.cfg.set("bind", f"127.0.0.1:{port}")
+            self.cfg.set("loglevel", "warning")
 
-    logging.getLogger("werkzeug").setLevel(logging.WARNING)
-    run_simple("127.0.0.1", port, app, threaded=True)
+        def load(self):
+            return app
+
+    Server().run()
 
 
 def tornado_server(app, port: int) -> None:
@@ -354,11 +412,11 @@ def aiohttp_server(app, port: int) -> None:
 FRAMEWORKS = {
     "fastapi": (fastapi, uvicorn, "uvicorn"),
     "starlette": (starlette, uvicorn, "uvicorn"),
-    "flask": (flask, werkzeug, "werkzeug, threaded"),
+    "flask": (flask, gunicorn, "gunicorn, one sync worker"),
     "quart": (quart, uvicorn, "uvicorn"),
     "tornado": (tornado, tornado_server, "tornado"),
     "robyn": (robyn, robyn_server, "robyn"),
-    "falcon": (falcon, werkzeug, "werkzeug, threaded"),
+    "falcon": (falcon, gunicorn, "gunicorn, one sync worker"),
     "falcon-asgi": (falcon_asgi, uvicorn, "uvicorn"),
     "aiohttp": (aiohttp, aiohttp_server, "aiohttp"),
     "litestar": (litestar, uvicorn, "uvicorn"),
