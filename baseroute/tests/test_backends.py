@@ -139,8 +139,6 @@ def test_raw_query_bytes(server):
     if status == 400:
         return
     assert status == 200
-    if b"chunked" in head.lower():
-        body = b"".join(body.split(b"\r\n")[1::2])
     assert json.loads(body)["q"] == "é"
 
 
