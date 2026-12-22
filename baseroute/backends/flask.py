@@ -5,7 +5,7 @@ from socket import SHUT_WR
 import flask
 from werkzeug.wsgi import wrap_file
 
-from ..datastructures import Address
+from ..datastructures import Address, QueryParams, from_latin1
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse
@@ -67,6 +67,10 @@ class FlaskRequest(Request):
 
     def _read_headers(self):
         return self.native.headers.items()
+
+    def _read_query(self) -> QueryParams:
+        # without building the whole URL, as `request.url` does
+        return QueryParams(from_latin1(self.native.environ.get("QUERY_STRING", "")))
 
     def _read_client(self) -> Address | None:
         client = _client(self.native)

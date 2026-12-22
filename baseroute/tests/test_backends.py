@@ -124,6 +124,26 @@ def test_path_converter(server):
     assert r.text == "a/b/c.txt"
 
 
+def test_raw_query_bytes(server):
+    backend, port, _ = server
+    if backend in ("flask", "falcon"):
+        pytest.skip("Werkzeug's development server encodes raw query bytes twice, before the app sees them")
+    # clients percent-encode non-ASCII query text; sent raw, it must decode the same, or the server refuses it
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall(b"GET /api/items/1?q=\xc3\xa9 HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        data = b""
+        while chunk := sock.recv(65536):
+            data += chunk
+    head, _, body = data.partition(b"\r\n\r\n")
+    status = int(head.split()[1])
+    if status == 400:
+        return
+    assert status == 200
+    if b"chunked" in head.lower():
+        body = b"".join(body.split(b"\r\n")[1::2])
+    assert json.loads(body)["q"] == "é"
+
+
 def test_path_params_are_decoded(server):
     _, _, client = server
     assert client.get("/api/words/a%20b%3Ac%C3%A9+").text == "a b:cé+"

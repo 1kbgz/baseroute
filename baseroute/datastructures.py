@@ -56,6 +56,11 @@ class URL(str):
         return f"URL({str(self)!r})"
 
 
+def from_latin1(text: str) -> str:
+    """Decode as UTF-8 text from a server that passes raw bytes as latin-1 characters, as WSGI servers and Tornado do."""
+    return text if text.isascii() else text.encode("latin-1").decode("utf-8", "replace")
+
+
 class QueryParams(Mapping[str, Any]):
     """Ordered multi-value mapping. Item access returns the first value for a key; `getall` returns every value."""
 
