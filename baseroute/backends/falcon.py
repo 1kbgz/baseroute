@@ -2,7 +2,7 @@ import falcon
 import falcon.asgi
 from falcon.app_helpers import CloseableStreamIterator
 
-from ..datastructures import Address
+from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
@@ -58,6 +58,9 @@ class FalconRequest(Request):
 
     def _read_headers(self):
         return self.native.headers.items()
+
+    def _read_query(self) -> QueryParams:
+        return QueryParams(self.native.query_string)
 
     def _read_client(self) -> Address | None:
         client = _client(self.native)

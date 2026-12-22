@@ -4,7 +4,7 @@ import itertools
 import quart
 from werkzeug.datastructures import Headers
 
-from ..datastructures import Address
+from ..datastructures import Address, QueryParams
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledRoute, CompiledWebSocket
@@ -52,6 +52,9 @@ class QuartRequest(Request):
 
     def _read_headers(self):
         return _headers(self.native)
+
+    def _read_query(self) -> QueryParams:
+        return QueryParams(self.native.scope["query_string"].decode())
 
     def _read_client(self) -> Address | None:
         client = self.native.scope.get("client")
