@@ -2,7 +2,7 @@ import falcon
 import falcon.asgi
 from falcon.app_helpers import CloseableStreamIterator
 
-from ..datastructures import Address, QueryParams
+from ..datastructures import Address, QueryParams, from_latin1
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
@@ -60,7 +60,10 @@ class FalconRequest(Request):
         return self.native.headers.items()
 
     def _read_query(self) -> QueryParams:
-        return QueryParams(self.native.query_string)
+        if hasattr(self.native, "scope"):
+            # falcon.asgi has decoded it as UTF-8
+            return QueryParams(self.native.query_string)
+        return QueryParams(from_latin1(self.native.env.get("QUERY_STRING", "")))
 
     def _read_client(self) -> Address | None:
         client = _client(self.native)

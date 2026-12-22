@@ -471,3 +471,33 @@ def test_async_stream_closed_with_body_iterator():
     asyncio.run(stop_early(StreamingResponse(chunks())))
     asyncio.run(stop_early(EventSourceResponse(chunks())))
     assert closed == [True, True]
+
+
+def test_wsgi_query_is_decoded_as_utf8():
+    flask = pytest.importorskip("flask")
+    falcon = pytest.importorskip("falcon")
+    from werkzeug.test import EnvironBuilder
+
+    from baseroute.backends.falcon import FalconRequest
+    from baseroute.backends.flask import FlaskRequest
+
+    # WSGI passes the raw bytes of the query as latin-1 characters
+    environ = EnvironBuilder(path="/items").get_environ()
+    environ["QUERY_STRING"] = "q=\xc3\xa9&p=%C3%A9&s=a+b"
+    expected = [("q", "é"), ("p", "é"), ("s", "a b")]
+    assert FlaskRequest(flask.Request(environ), {}).query.multi_items() == expected
+    assert FalconRequest(falcon.Request(environ), {}, None).query.multi_items() == expected
+
+
+def test_tornado_query_is_decoded_as_utf8():
+    pytest.importorskip("tornado")
+    from types import SimpleNamespace
+
+    from tornado.httputil import HTTPHeaders, HTTPServerRequest, RequestStartLine
+
+    from baseroute.backends.tornado import TornadoRequest
+
+    # Tornado, like WSGI, passes the raw bytes of the query as latin-1 characters
+    native = HTTPServerRequest(start_line=RequestStartLine("GET", "/items?q=\xc3\xa9&p=%C3%A9", "HTTP/1.1"), headers=HTTPHeaders(host="x"))
+    handler = SimpleNamespace(request=native, path_kwargs={})
+    assert TornadoRequest(handler, b"", None).query.multi_items() == [("q", "é"), ("p", "é")]  # ty: ignore[invalid-argument-type]

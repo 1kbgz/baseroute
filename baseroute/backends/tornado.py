@@ -5,7 +5,7 @@ from contextlib import aclosing
 from tornado.web import Application, RequestHandler, stream_request_body
 from tornado.websocket import WebSocketClosedError, WebSocketHandler
 
-from ..datastructures import Address
+from ..datastructures import Address, QueryParams, from_latin1
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
@@ -57,6 +57,9 @@ class TornadoRequest(Request):
 
     def _read_url(self) -> str:
         return self.native.full_url()
+
+    def _read_query(self) -> QueryParams:
+        return QueryParams(from_latin1(self.native.query))
 
     def _read_headers(self):
         return list(self.native.headers.get_all())
