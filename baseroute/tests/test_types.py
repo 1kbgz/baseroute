@@ -218,6 +218,17 @@ def test_response_types():
     assert Response(status=HTTPStatus.CREATED).status == 201
 
 
+def test_json_encoding_matches_json_dumps(monkeypatch):
+    import baseroute.responses
+
+    values = [{"a": [1, 2.5, float("nan"), 1e16, None, True], "é": "\u2028\x00"}, "text", 3, [(1, 2)]]
+    expected = [json.dumps(v, separators=(",", ":"), ensure_ascii=False).encode() for v in values]
+    assert [JSONResponse(v).body for v in values] == expected
+    # and the same through JSONEncoder.encode, used when the C encoder is missing
+    monkeypatch.setattr(baseroute.responses, "c_make_encoder", None)
+    assert [JSONResponse(v).body for v in values] == expected
+
+
 def test_cookies():
     response = Response()
     response.set_cookie("s", "v", max_age=60, httponly=True, secure=True, samesite="strict", domain="example.com")

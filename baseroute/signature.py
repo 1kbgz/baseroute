@@ -97,7 +97,7 @@ class Signature:
             needs_adapter = source in ("path", "query", "header", "cookie", "json") and annotation not in _PASSTHROUGH
             adapter = adapter_for(annotation) if needs_adapter else None
             self.parameters.append(Parameter(name, source, annotation, param.default, marker, adapter))
-        self._readers = [(p, _READERS[p.source]) for p in self.parameters]
+        self._readers = [(p, _READERS[p.source], p.source in _BODIES) for p in self.parameters]
         bodies = [p for p in self.parameters if p.source in _BODIES]
         if len(bodies) > 1 and not all(p.source in ("form", "file") for p in bodies):
             raise TypeError(f"{handler!r} reads the request body more than one way: {[p.name for p in bodies]}")
@@ -106,10 +106,10 @@ class Signature:
     async def bind(self, conn: Any) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
         errors: list[dict[str, Any]] = []
-        for p, read in self._readers:
+        for p, read, is_body in self._readers:
             try:
                 value = read(p, conn)
-                if p.source in _BODIES:
+                if is_body:
                     value = await value
             except ValidationFailure as e:
                 errors += [{**err, "loc": [*p.location, *err["loc"]]} for err in e.errors]
@@ -137,7 +137,7 @@ def _identity(p: Parameter, conn: Any) -> Any:
 
 def _path(p: Parameter, conn: Any) -> Any:
     value = conn.path_params[p.wire]
-    if p.adapter is None or (inspect.isclass(p.annotation) and isinstance(value, p.annotation)):
+    if p.adapter is None or (isinstance(p.annotation, type) and isinstance(value, p.annotation)):
         return value
     return p.adapter.validate(value)
 

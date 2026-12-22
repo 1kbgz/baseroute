@@ -16,7 +16,7 @@ The cost is that mistakes such as a duplicate route surface at `apply` time rath
 
 1. Prefixes are joined and each route's middleware stack is collected, outer routers first.
 1. Each handler's signature is inspected once to decide where every parameter comes from. Requests never pay for `inspect` again.
-1. Routes with the same path are grouped, so a `GET` and a `DELETE` on `/items/{id}` become one endpoint that dispatches by method. Tornado and Falcon register one handler class per path, so grouping is what lets them host several baseroute handlers on one path.
+1. Routes with the same path are grouped, so a `GET` and a `DELETE` on `/items/{id}` become one endpoint that dispatches by method. Tornado and Falcon register one handler class per path, so grouping is what lets them host several baseroute handlers on one path. aiohttp, Robyn, and Tornado then call the endpoint for the request's method directly, without the grouped endpoint's lookup. A route without middleware has an endpoint that calls its handler with no middleware chain around it.
 
 Middleware that sets `preflight`, such as `CORS`, changes step 3. Browsers send a CORS preflight as an `OPTIONS` request, and if no `OPTIONS` route exists the framework rejects it before baseroute runs. So when a path's middleware includes a preflight middleware, compiling adds an `OPTIONS` route for that path, and the middleware answers it. Paths without such middleware are left alone, so `OPTIONS` behaves as the framework defines it.
 

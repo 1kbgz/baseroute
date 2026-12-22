@@ -92,6 +92,20 @@ def test_method_not_allowed_and_head():
     assert response.headers["allow"] == "GET"
 
 
+def test_route_without_middleware():
+    async def later():
+        return "later"
+
+    router = Router()
+    router.get("/n/{n:int}")(lambda n: n)
+    # a sync handler can return an awaitable
+    router.post("/n/{n:int}")(lambda n: later())
+    assert call(router, "GET", "/n/{n:int}", {"n": "x"}).status == 404
+    assert call(router, "POST", "/n/{n:int}", {"n": "1"}).text == "later"
+    (route,) = router.compile()[0]
+    assert route.endpoint("HEAD") is route.endpoint("GET") is not route.endpoint("POST")
+
+
 def test_middleware_order_and_laziness():
     calls = []
     router = Router()
