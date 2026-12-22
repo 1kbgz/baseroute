@@ -204,6 +204,13 @@ def test_dataclass_msgspec_and_typeddict_bodies():
     }
 
 
+def _json_error(body: str) -> str:
+    # the wording of json's errors changes between Python versions
+    with pytest.raises(json.JSONDecodeError) as e:
+        json.loads(body)
+    return f"JSON decode error: {e.value}"
+
+
 @pytest.mark.parametrize(
     ("path", "body", "error"),
     [
@@ -213,7 +220,7 @@ def test_dataclass_msgspec_and_typeddict_bodies():
             {
                 "type": "json_invalid",
                 "loc": ["body"],
-                "msg": "JSON decode error: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+                "msg": _json_error("{nope"),
                 "input": "{nope",
             },
         ),
@@ -233,7 +240,7 @@ def test_dataclass_msgspec_and_typeddict_bodies():
         (
             "/event",
             b"[1,]",
-            {"type": "json_invalid", "loc": ["body"], "msg": "JSON decode error: Expecting value: line 1 column 4 (char 3)", "input": "[1,]"},
+            {"type": "json_invalid", "loc": ["body"], "msg": _json_error("[1,]"), "input": "[1,]"},
         ),
         (
             "/event",

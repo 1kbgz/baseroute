@@ -140,7 +140,8 @@ class StreamingResponse(Response):
 class FileResponse(StreamingResponse):
     """Stream a file from disk. With `filename`, browsers download it under that name."""
 
-    chunk_size = 64 * 1024
+    # each chunk is read in a worker thread on async frameworks, so larger chunks mean fewer thread hops
+    chunk_size = 256 * 1024
 
     def __init__(
         self,
