@@ -3,8 +3,9 @@
 Run with `make benchmark-check`; it needs oha on PATH. The native and baseroute servers run side by side and short loads
 alternate between them, so drift on a shared machine hits both. Overhead is the median of several rounds. A framework
 with an endpoint over its limit is measured again with new server processes, and fails only if the same endpoint is
-over its limit both times. On Linux the servers run on one half of the CPUs and oha on the other, so they do not compete
-for cores. Without that, Robyn's rounds, whose server runs a thread per CPU, moved by about 20 points on a 4-CPU machine.
+over its limit both times. On Linux both servers run on the first CPU and oha on the others. Robyn passes each request
+between two threads, and its speed depends on where the kernel puts them, so two Robyn servers sharing several CPUs could
+measure 15 to 30% apart on every endpoint. On one CPU they get the same placement.
 
 Some endpoints have a higher limit in KNOWN, with the reason next to it. BASEROUTE_OVERHEAD_LIMIT changes the 10% limit.
 """
@@ -43,10 +44,10 @@ def _rps(port: int, endpoint: str) -> float:
 def _measure(framework: str) -> dict[str, list[float]]:
     """Return native req/s divided by baseroute req/s, minus one, for each round of each endpoint."""
     if len(CPUS) > 1:
-        os.sched_setaffinity(0, CPUS[: len(CPUS) // 2])
+        os.sched_setaffinity(0, CPUS[:1])
     servers = {variant: _start(framework, variant) for variant in ("native", "baseroute")}
     if len(CPUS) > 1:
-        os.sched_setaffinity(0, CPUS[len(CPUS) // 2 :])
+        os.sched_setaffinity(0, CPUS[1:])
     try:
         ports = {variant: port for variant, (_, port) in servers.items()}
         for endpoint in ENDPOINTS:
