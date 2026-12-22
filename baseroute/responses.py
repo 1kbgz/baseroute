@@ -35,13 +35,6 @@ _json = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False)
 c_make_encoder = getattr(json.encoder, "c_make_encoder", None)
 
 
-def _dumps(content: Any) -> str:
-    """`_json.encode(content)`: the C encoder it would build, built directly, which saves its Python-level setup per call."""
-    if c_make_encoder is None:
-        return _json.encode(content)
-    return "".join(c_make_encoder({}, _json.default, encode_basestring, None, ":", ",", False, False, True)(content, 0))
-
-
 class Response:
     """A complete response body with a status and headers."""
 
@@ -119,7 +112,10 @@ class JSONResponse(Response):
         super().__init__(content, status, headers)
 
     def render(self, content: Any) -> bytes:
-        return _dumps(content).encode()
+        """`_json.encode(content)`: the C encoder it would build, built directly, which saves its Python-level setup per call."""
+        if c_make_encoder is None:
+            return _json.encode(content).encode()
+        return "".join(c_make_encoder({}, _json.default, encode_basestring, None, ":", ",", False, False, True)(content, 0)).encode()
 
 
 class RedirectResponse(Response):

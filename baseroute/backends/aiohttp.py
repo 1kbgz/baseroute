@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
+from functools import cached_property
 
 from aiohttp import WSMsgType, web
 from aiohttp.helpers import must_be_empty_body
@@ -24,9 +25,13 @@ class AiohttpRequest(Request):
 
     def __init__(self, native: web.Request):
         self.native = native
-        self.method = native.method
         self.path_params = dict(native.match_info)
         self.state = {}
+
+    @cached_property
+    def method(self) -> str:
+        # read on first use: routes are registered per method, so most requests never need it
+        return self.native.method
 
     def _read_url(self) -> str:
         return str(self.native.url)
@@ -92,7 +97,8 @@ def _http(endpoint: HTTPEndpoint):
     async def handler(native: web.Request) -> web.StreamResponse:
         response = await endpoint(AiohttpRequest(native))
         if not isinstance(response, StreamingResponse):
-            return web.Response(body=response.body, status=response.status, headers=response.headers.multi_items())
+            # aiohttp copies the headers, so they are passed without a copy of their own
+            return web.Response(body=response.body, status=response.status, headers=response.headers._items)
         out = web.StreamResponse(status=response.status, headers=response.headers.multi_items())
         await out.prepare(native)
         # aiohttp would send the body of a HEAD response written here

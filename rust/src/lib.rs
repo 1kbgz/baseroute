@@ -4,6 +4,7 @@
 //! into each web framework's own routing syntax, and used to convert the raw string
 //! parameters a framework hands back into typed values.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt;
 
@@ -331,6 +332,43 @@ pub fn join(prefix: &str, path: &str) -> String {
     format!("{prefix}{path}")
 }
 
+/// Split a query string into decoded `(name, value)` pairs, as Python's
+/// `urllib.parse.parse_qsl(query, keep_blank_values=True)` does: fields are
+/// separated by `&`, empty fields are skipped, a field without `=` has an empty
+/// value, and `+` and `%XX` escapes are decoded, with invalid UTF-8 replaced.
+pub fn parse_query(query: &str) -> Vec<(Cow<'_, str>, Cow<'_, str>)> {
+    query
+        .split('&')
+        .filter(|field| !field.is_empty())
+        .map(|field| {
+            let (name, value) = field.split_once('=').unwrap_or((field, ""));
+            (unquote_plus(name), unquote_plus(value))
+        })
+        .collect()
+}
+
+fn unquote_plus(raw: &str) -> Cow<'_, str> {
+    if !raw.bytes().any(|b| b == b'%' || b == b'+') {
+        return Cow::Borrowed(raw);
+    }
+    let bytes = raw.as_bytes();
+    let hex = |i: usize| bytes.get(i).and_then(|&b| (b as char).to_digit(16));
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match (bytes[i], hex(i + 1), hex(i + 2)) {
+            (b'+', _, _) => out.push(b' '),
+            (b'%', Some(hi), Some(lo)) => {
+                out.push((hi * 16 + lo) as u8);
+                i += 2;
+            }
+            (b, _, _) => out.push(b),
+        }
+        i += 1;
+    }
+    Cow::Owned(String::from_utf8_lossy(&out).into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,5 +503,33 @@ mod tests {
         assert_eq!(join("/api/", "/a"), "/api/a");
         assert_eq!(join("/api", "/"), "/api");
         assert_eq!(join("/", "/a"), "/a");
+    }
+
+    #[test]
+    fn parse_query_pairs() {
+        assert!(parse_query("").is_empty());
+        assert_eq!(
+            parse_query("a=1&&b=&c&=v&k==v"),
+            vec![
+                ("a".into(), "1".into()),
+                ("b".into(), "".into()),
+                ("c".into(), "".into()),
+                ("".into(), "v".into()),
+                ("k".into(), "=v".into())
+            ]
+        );
+        assert_eq!(
+            parse_query("x=a+b%2Bc&y=%C3%a9&z=%E9&w=%zz%4"),
+            vec![
+                ("x".into(), "a b+c".into()),
+                ("y".into(), "\u{e9}".into()),
+                ("z".into(), "\u{fffd}".into()),
+                ("w".into(), "%zz%4".into())
+            ]
+        );
+        assert!(matches!(
+            parse_query("q=blue")[0],
+            (Cow::Borrowed(_), Cow::Borrowed(_))
+        ));
     }
 }

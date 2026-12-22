@@ -74,7 +74,10 @@ def test_query_params_from_string():
 def test_query_parsing_matches_parse_qsl():
     from urllib.parse import parse_qsl
 
-    for query in ["", "a", "a=1&&b=", "x=a+b%2Bc&y=%C3%A9&z=%E9&w=%zz", "=v&k==v&;=;", "caf\u00e9=%20+"]:
+    queries = ["", "a", "a=1&&b=", "x=a+b%2Bc&y=%C3%A9&z=%E9&w=%zz", "=v&k==v&;=;", "caf\u00e9=%20+", "%e2%82%ac=%E2%82&%C3\u00e9=%4&%F0%9F%98%80"]
+    # lone surrogates, which a server can decode invalid UTF-8 to, are parsed by parse_qsl itself
+    queries.append("\udcff=%C3%A9")
+    for query in queries:
         assert QueryParams(query).multi_items() == parse_qsl(query, keep_blank_values=True)
 
 
