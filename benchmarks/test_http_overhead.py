@@ -7,7 +7,7 @@ over its limit both times. On Linux both servers run on the first CPU and oha on
 between two threads, and its speed depends on where the kernel puts them, so two Robyn servers sharing several CPUs could
 measure 15 to 30% apart on every endpoint. On one CPU they get the same placement.
 
-Some endpoints have a higher limit in KNOWN, with the reason next to it. BASEROUTE_OVERHEAD_LIMIT changes the 10% limit.
+An endpoint can have another limit in KNOWN, with the reason next to it. BASEROUTE_OVERHEAD_LIMIT changes the 10% limit.
 """
 
 import os
@@ -19,12 +19,8 @@ import pytest
 from .http import ENDPOINTS, FRAMEWORKS, _oha, _start, _stop
 
 LIMIT = float(os.environ.get("BASEROUTE_OVERHEAD_LIMIT", "0.10"))
-KNOWN = {
-    # every request runs as a task on an event loop from a pool, which costs more than these frameworks' own work
-    # (see "Where the time goes" in docs/src/explanation.md)
-    "flask": dict.fromkeys(ENDPOINTS, 0.25),
-    "falcon": dict.fromkeys(ENDPOINTS, 0.25),
-}
+# per framework and endpoint, a limit other than LIMIT, with the reason next to it
+KNOWN: dict[str, dict[str, float]] = {}
 ROUNDS = int(os.environ.get("BASEROUTE_OVERHEAD_ROUNDS", "7"))
 DURATION = float(os.environ.get("BASEROUTE_OVERHEAD_DURATION", "0.5"))
 CONCURRENCY = 64
