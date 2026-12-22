@@ -140,8 +140,12 @@ def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tup
     own_convert = None if middleware else convert
 
     async def call_handler(request: Request) -> Response:
-        if own_convert is not None and not _convert(own_convert, request):
-            return NotFound().to_response()
+        if own_convert is not None:
+            # `_convert`, inlined: this is the whole endpoint on routes without middleware
+            params = own_convert(request.path_params)
+            if params is None:
+                return NotFound().to_response()
+            request.path_params = params
         try:
             kwargs = await bind(request) if bind is not None else {}
             if is_async:

@@ -1,4 +1,4 @@
-from urllib.parse import unquote_plus, urlencode
+from urllib.parse import urlencode
 
 from robyn import Headers, Request as NativeRequest, Response as NativeResponse, Robyn, StreamingResponse as NativeStreamingResponse
 from robyn.ws import WebSocketDisconnect as NativeDisconnect
@@ -33,9 +33,9 @@ class RobynWebSocket(WebSocket):
         await self.native.close()
 
 
-def _decoded(query) -> list[tuple[str, str]]:
-    # Robyn passes query keys and values through without percent-decoding them; most have nothing to decode
-    return [(unquote_plus(k) if "%" in k or "+" in k else k, unquote_plus(v) if "%" in v or "+" in v else v) for k, v in query.multi_items()]
+def _decoded(query) -> QueryParams:
+    # Robyn splits the query string but leaves keys and values percent-encoded: joined again, they parse like any query string
+    return QueryParams("&".join([f"{k}={v}" for k, v in query.multi_items()]))
 
 
 def _url(scheme: str, host: str, path: str, query: list[tuple[str, str]]) -> str:
@@ -69,13 +69,13 @@ class RobynRequest(Request):
 
     def _read_url(self) -> str:
         url = self.native.url
-        return _url(url.scheme, url.host, url.path, _decoded(self.native.query_params))
+        return _url(url.scheme, url.host, url.path, _decoded(self.native.query_params).multi_items())
 
     def _read_headers(self):
         return self.native.headers.multi_items()
 
     def _read_query(self) -> QueryParams:
-        return QueryParams(_decoded(self.native.query_params))
+        return _decoded(self.native.query_params)
 
     def _read_client(self) -> Address | None:
         return Address(self.native.ip_addr) if self.native.ip_addr else None
@@ -112,7 +112,7 @@ def _http(endpoint: HTTPEndpoint):
 
 def _websocket(route: CompiledWebSocket):
     async def handler(websocket):
-        url = _url("ws", "", route.pattern.template, _decoded(websocket.query_params))
+        url = _url("ws", "", route.pattern.template, _decoded(websocket.query_params).multi_items())
         await route.dispatch(RobynWebSocket(url, native=websocket))
 
     return handler

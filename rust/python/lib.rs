@@ -1,6 +1,6 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyMapping, PyString};
+use pyo3::types::{PyDict, PyList, PyMapping, PyString};
 
 use ::baseroute::{Converter, Dialect, Pattern, PatternError, Value};
 
@@ -90,9 +90,16 @@ fn join(prefix: &str, path: &str) -> String {
     ::baseroute::join(prefix, path)
 }
 
+/// Split a query string into decoded `(name, value)` pairs, as `parse_qsl(query, keep_blank_values=True)` does.
+#[pyfunction]
+fn parse_query<'py>(py: Python<'py>, query: &Bound<'py, PyString>) -> PyResult<Bound<'py, PyList>> {
+    PyList::new(py, ::baseroute::parse_query(&query.to_cow()?))
+}
+
 #[pymodule]
 fn baseroute(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_class::<PathPattern>()?;
     m.add_function(wrap_pyfunction!(join, m)?)?;
+    m.add_function(wrap_pyfunction!(parse_query, m)?)?;
     Ok(())
 }

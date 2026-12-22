@@ -2,8 +2,10 @@
 
 import inspect
 import typing
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
+from operator import attrgetter
 from typing import Annotated, Any
 
 from .connection import Identity
@@ -19,6 +21,8 @@ MISSING = inspect.Parameter.empty
 _PASSTHROUGH = (MISSING, Any, str)
 _MULTI = (list, tuple, set, frozenset)
 _BODIES = ("json", "body", "form", "file")
+Reader = Callable[[Any], Any]
+"""Reads one parameter's value from a connection, or MISSING. Body readers return an awaitable."""
 
 
 @dataclass
@@ -97,7 +101,7 @@ class Signature:
             needs_adapter = source in ("path", "query", "header", "cookie", "json") and annotation not in _PASSTHROUGH
             adapter = adapter_for(annotation) if needs_adapter else None
             self.parameters.append(Parameter(name, source, annotation, param.default, marker, adapter))
-        self._readers = [(p, _READERS[p.source], p.source in _BODIES) for p in self.parameters]
+        self._readers = [(p, _READERS[p.source](p), p.source in _BODIES) for p in self.parameters]
         bodies = [p for p in self.parameters if p.source in _BODIES]
         if len(bodies) > 1 and not all(p.source in ("form", "file") for p in bodies):
             raise TypeError(f"{handler!r} reads the request body more than one way: {[p.name for p in bodies]}")
@@ -108,7 +112,7 @@ class Signature:
         errors: list[dict[str, Any]] = []
         for p, read, is_body in self._readers:
             try:
-                value = read(p, conn)
+                value = read(conn)
                 if is_body:
                     value = await value
             except ValidationFailure as e:
@@ -125,63 +129,106 @@ class Signature:
         return kwargs
 
 
-def _connection(p: Parameter, conn: Any) -> Any:
-    return conn
+def _connection(p: Parameter) -> Reader:
+    def read(conn: Any) -> Any:
+        return conn
+
+    return read
 
 
-def _identity(p: Parameter, conn: Any) -> Any:
-    if conn.identity is None and p.required:
-        raise Unauthorized()
-    return conn.identity if conn.identity is not None else MISSING
+def _identity(p: Parameter) -> Reader:
+    required = p.required
+
+    def read(conn: Any) -> Any:
+        if conn.identity is None and required:
+            raise Unauthorized()
+        return conn.identity if conn.identity is not None else MISSING
+
+    return read
 
 
-def _path(p: Parameter, conn: Any) -> Any:
-    value = conn.path_params[p.wire]
-    if p.adapter is None or (isinstance(p.annotation, type) and isinstance(value, p.annotation)):
-        return value
-    return p.adapter.validate(value)
+def _path(p: Parameter) -> Reader:
+    wire, adapter, annotation = p.wire, p.adapter, p.annotation
+    exact = isinstance(annotation, type)
+
+    def read(conn: Any) -> Any:
+        value = conn.path_params[wire]
+        if adapter is None or (exact and isinstance(value, annotation)):
+            return value
+        return adapter.validate(value)
+
+    return read
 
 
-def _lookup(p: Parameter, values: Any, multi: bool) -> Any:
-    raw = (values.getall(p.wire) or MISSING) if multi else values.get(p.wire, MISSING)
-    if raw is MISSING or p.adapter is None:
-        return raw
-    return p.adapter.validate(raw)
+def _lookup(p: Parameter, values: Callable[[Any], Any], multi: bool) -> Reader:
+    wire, adapter = p.wire, p.adapter
+
+    def read(conn: Any) -> Any:
+        raw = (values(conn).getall(wire) or MISSING) if multi else values(conn).get(wire, MISSING)
+        if raw is MISSING or adapter is None:
+            return raw
+        return adapter.validate(raw)
+
+    return read
 
 
-def _query(p: Parameter, conn: Any) -> Any:
-    return _lookup(p, conn.query, p.multi)
+def _query(p: Parameter) -> Reader:
+    if p.adapter is None and not p.multi:
+        # the common case, a plain string, without the generic lookup's extra call
+        wire = p.wire
+
+        def read(conn: Any) -> Any:
+            return conn.query.get(wire, MISSING)
+
+        return read
+    return _lookup(p, attrgetter("query"), p.multi)
 
 
-def _header(p: Parameter, conn: Any) -> Any:
-    return _lookup(p, conn.headers, p.multi)
+def _header(p: Parameter) -> Reader:
+    return _lookup(p, attrgetter("headers"), p.multi)
 
 
-def _cookie(p: Parameter, conn: Any) -> Any:
-    return _lookup(p, conn.cookies, False)
+def _cookie(p: Parameter) -> Reader:
+    return _lookup(p, attrgetter("cookies"), False)
 
 
-async def _json(p: Parameter, conn: Any) -> Any:
-    body = await conn.body()
-    if not body:
-        return MISSING
-    return parse_json(body) if p.adapter is None else p.adapter.validate_json(body)
+def _json(p: Parameter) -> Reader:
+    adapter = p.adapter
+
+    async def read(conn: Any) -> Any:
+        body = await conn.body()
+        if not body:
+            return MISSING
+        return parse_json(body) if adapter is None else adapter.validate_json(body)
+
+    return read
 
 
-async def _body(p: Parameter, conn: Any) -> Any:
-    return await conn.body()
+def _body(p: Parameter) -> Reader:
+    async def read(conn: Any) -> Any:
+        return await conn.body()
+
+    return read
 
 
-async def _form(p: Parameter, conn: Any) -> Any:
-    return await conn.form()
+def _form(p: Parameter) -> Reader:
+    async def read(conn: Any) -> Any:
+        return await conn.form()
+
+    return read
 
 
-async def _file(p: Parameter, conn: Any) -> Any:
-    upload = (await conn.form()).get(p.wire)
-    return upload if isinstance(upload, UploadFile) else MISSING
+def _file(p: Parameter) -> Reader:
+    wire = p.wire
+
+    async def read(conn: Any) -> Any:
+        upload = (await conn.form()).get(wire)
+        return upload if isinstance(upload, UploadFile) else MISSING
+
+    return read
 
 
-_READERS = {
+_READERS: dict[str, Callable[[Parameter], Reader]] = {
     "connection": _connection,
     "identity": _identity,
     "path": _path,

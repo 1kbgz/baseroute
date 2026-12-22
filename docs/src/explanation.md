@@ -90,7 +90,7 @@ A baseroute route is a native route whose handler converts the framework's reque
 
 - Building the `Request`: the method and the path parameters. The URL, headers, query, cookies, and client address are read from the framework's request only when first used, and the query from the framework's own query string or parsed copy where it has one.
 - Converting path parameters in the Rust core. The framework has already matched the path with untyped parameters, so this is a second, small pass over the raw strings.
-- Binding the handler's arguments. Reading a query parameter parses the query string, and a JSON body is validated straight from the bytes by pydantic or msgspec. When that fails, the body is parsed again with `json.loads` so that the 422 errors read the same whichever library validated it.
+- Binding the handler's arguments. Reading a query parameter parses the query string in the Rust core, and a JSON body is validated straight from the bytes by pydantic or msgspec. When that fails, the body is parsed again with `json.loads` so that the 422 errors read the same whichever library validated it.
 - Building the `Response`: encoding the result as JSON and creating a `Headers` object, which the adapter then copies into the framework's response.
 
 On the machine described below, in microseconds per call (medians from `make benchmark`):

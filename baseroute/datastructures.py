@@ -1,7 +1,9 @@
 import tempfile
 from collections.abc import Iterable, Iterator, Mapping
 from typing import IO, Any, NamedTuple
-from urllib.parse import SplitResult, unquote_plus, urlsplit
+from urllib.parse import SplitResult, parse_qsl, urlsplit
+
+from .baseroute import parse_query
 
 __all__ = ("URL", "Address", "FormData", "Headers", "QueryParams", "UploadFile", "parse_cookies")
 
@@ -54,22 +56,17 @@ class URL(str):
         return f"URL({str(self)!r})"
 
 
-def _parse_query(query: str) -> list[tuple[str, str]]:
-    """`parse_qsl(query, keep_blank_values=True)`, without unquoting the parts that have nothing to unquote."""
-    items = []
-    for field in query.split("&"):
-        if field:
-            key, _, value = field.partition("=")
-            items.append((unquote_plus(key) if "%" in key or "+" in key else key, unquote_plus(value) if "%" in value or "+" in value else value))
-    return items
-
-
 class QueryParams(Mapping[str, Any]):
     """Ordered multi-value mapping. Item access returns the first value for a key; `getall` returns every value."""
 
     def __init__(self, items: "Iterable[tuple[str, Any]] | Mapping[str, Any] | str" = ()):
         if isinstance(items, str):
-            self._items: list[tuple[str, Any]] = _parse_query(items)
+            try:
+                # `parse_qsl(items, keep_blank_values=True)`, in Rust
+                self._items: list[tuple[str, Any]] = parse_query(items)
+            except UnicodeEncodeError:
+                # a Rust string cannot hold the lone surrogates a server decodes invalid UTF-8 to
+                self._items = parse_qsl(items, keep_blank_values=True)
         else:
             pairs = items.items() if isinstance(items, Mapping) else items
             self._items = [(str(k), self._value(v)) for k, v in pairs]
