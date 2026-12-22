@@ -266,7 +266,7 @@ Prefixes from `Router(prefix=...)` and `include(..., prefix=...)` are joined wit
 
 A handler is a sync or async function. On Flask and `falcon.App`, which are WSGI, a sync handler runs on the server's request thread. On every other framework it runs in a worker thread (`asyncio.to_thread`), so it does not block the event loop.
 
-On Flask and `falcon.App`, each server thread keeps one event loop and runs every request it handles on that loop, in a fresh copy of the thread's context. Tasks a request leaves running are cancelled once its response is complete.
+On Flask and `falcon.App`, each request runs on an idle event loop from a pool shared by the server's threads, in a fresh copy of the request thread's context. Tasks a request leaves running are cancelled once its response is complete, and the loop goes back to the pool.
 
 Each parameter is filled from the first source that applies:
 

@@ -2,7 +2,6 @@
 
 import asyncio
 import contextvars
-import threading
 from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator
 from typing import IO, Any, TypeVar
 
@@ -12,19 +11,22 @@ from ..responses import Response, StreamingResponse
 T = TypeVar("T")
 
 
-class _ThreadRunner(asyncio.Runner):  # ty: ignore[subclass-of-final-class]
+class _Runner(asyncio.Runner):  # ty: ignore[subclass-of-final-class]
     def __del__(self) -> None:
-        # runs on the owning thread as it exits, when its thread-local state is dropped
+        # a runner is only dropped when a request does not give it back, or when the interpreter exits
         self.close()
 
 
-class _Local(threading.local):
-    def __init__(self) -> None:
-        self.runner = _ThreadRunner()
+# idle event loops, shared by all server threads. Each request takes one and gives it back when it is done,
+# so a server that starts a thread per connection, like Werkzeug's, does not create a loop per connection.
+_idle: list[asyncio.Runner] = []
 
 
-# one event loop per server thread, reused for every request that thread handles
-_local = _Local()
+def _acquire() -> asyncio.Runner:
+    try:
+        return _idle.pop()
+    except IndexError:
+        return _Runner()
 
 
 async def read_chunks(stream: IO[bytes], size: int = 64 * 1024) -> AsyncIterator[bytes]:
@@ -33,12 +35,12 @@ async def read_chunks(stream: IO[bytes], size: int = 64 * 1024) -> AsyncIterator
 
 
 def run(coro: Coroutine[Any, Any, T]) -> T:
-    """Run `coro` on this thread's event loop in a copy of the current context, like `asyncio.run` without a new loop."""
-    runner = _local.runner
+    """Run `coro` on an idle event loop in a copy of the current context, like `asyncio.run` without a new loop."""
+    runner = _acquire()
     try:
         return runner.run(coro)
     finally:
-        _cancel_leftovers(runner)
+        _release(runner)
 
 
 def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Generator[bytes, None, None] | None]:
@@ -46,16 +48,16 @@ def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Gen
 
     The body runs on the same loop and context as `dispatch`, so async generators keep working.
     """
-    runner = _local.runner
+    runner = _acquire()
     context = contextvars.copy_context()
     context.run(sync_inline.set, True)
     try:
         response = runner.run(dispatch, context=context)
     except BaseException:
-        _cancel_leftovers(runner)
+        _release(runner)
         raise
     if not isinstance(response, StreamingResponse):
-        _cancel_leftovers(runner)
+        _release(runner)
         return response, None
     return response, _drain(runner, context, response.body_iterator())
 
@@ -73,13 +75,14 @@ def _drain(runner: asyncio.Runner, context: contextvars.Context, chunks: AsyncGe
         runner.run(chunks.aclose(), context=context)
         raise
     finally:
-        _cancel_leftovers(runner)
+        _release(runner)
 
 
-def _cancel_leftovers(runner: asyncio.Runner) -> None:
-    """Cancel tasks the request left running, as closing a per-request loop would."""
+def _release(runner: asyncio.Runner) -> None:
+    """Cancel tasks the request left running, as closing a per-request loop would, and make the loop idle again."""
     if tasks := asyncio.all_tasks(runner.get_loop()):
         runner.run(_cancel(tasks))
+    _idle.append(runner)
 
 
 async def _cancel(tasks: set[asyncio.Task]) -> None:
