@@ -1,8 +1,8 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyMapping};
+use pyo3::types::{PyDict, PyMapping, PyString};
 
-use ::baseroute::{Dialect, Pattern, PatternError, Value};
+use ::baseroute::{Converter, Dialect, Pattern, PatternError, Value};
 
 fn value_error(e: PatternError) -> PyErr {
     PyValueError::new_err(e.to_string())
@@ -12,15 +12,21 @@ fn value_error(e: PatternError) -> PyErr {
 #[pyclass(frozen, module = "baseroute")]
 pub struct PathPattern {
     inner: Pattern,
+    /// Parameter names as Python strings, made once so `convert` does not build them on every call.
+    names: Vec<(Py<PyString>, Converter)>,
 }
 
 #[pymethods]
 impl PathPattern {
     #[new]
-    fn py_new(template: &str) -> PyResult<Self> {
-        Ok(PathPattern {
-            inner: Pattern::parse(template).map_err(value_error)?,
-        })
+    fn py_new(py: Python<'_>, template: &str) -> PyResult<Self> {
+        let inner = Pattern::parse(template).map_err(value_error)?;
+        let names = inner
+            .params()
+            .into_iter()
+            .map(|(name, converter)| (PyString::intern(py, name).unbind(), converter))
+            .collect();
+        Ok(PathPattern { inner, names })
     }
 
     #[getter]
@@ -51,24 +57,16 @@ impl PathPattern {
         py: Python<'py>,
         raw: &Bound<'py, PyMapping>,
     ) -> PyResult<Option<Bound<'py, PyDict>>> {
-        let mut strings = Vec::new();
-        for (name, _) in self.inner.params() {
-            match raw.get_item(name) {
-                Ok(v) => strings.push((name, v.str()?.to_string())),
-                Err(_) => return Ok(None),
-            }
-        }
-        let converted = self.inner.convert(|name| {
-            strings
-                .iter()
-                .find(|(n, _)| *n == name)
-                .map(|(_, v)| v.as_str())
-        });
-        let Some(values) = converted else {
-            return Ok(None);
-        };
         let out = PyDict::new(py);
-        for (name, value) in values {
+        for (name, converter) in &self.names {
+            let name = name.bind(py);
+            let Ok(value) = raw.get_item(name) else {
+                return Ok(None);
+            };
+            let text = value.str()?;
+            let Some(value) = Pattern::convert_one(*converter, &text.to_cow()?) else {
+                return Ok(None);
+            };
             match value {
                 Value::Str(s) => out.set_item(name, s)?,
                 Value::Int(i) => out.set_item(name, i)?,

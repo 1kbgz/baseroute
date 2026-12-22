@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from email.utils import format_datetime
 from http.cookies import SimpleCookie
+from json.encoder import encode_basestring
 from typing import IO, Any, ClassVar, Literal
 from urllib.parse import quote
 
@@ -30,6 +31,15 @@ __all__ = (
 HeadersLike = Mapping[str, str] | Iterable[tuple[str, str]] | None
 
 _json = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False)
+# not in the type stubs; None where the C accelerator is missing
+c_make_encoder = getattr(json.encoder, "c_make_encoder", None)
+
+
+def _dumps(content: Any) -> str:
+    """`_json.encode(content)`: the C encoder it would build, built directly, which saves its Python-level setup per call."""
+    if c_make_encoder is None:
+        return _json.encode(content)
+    return "".join(c_make_encoder({}, _json.default, encode_basestring, None, ":", ",", False, False, True)(content, 0))
 
 
 class Response:
@@ -39,11 +49,16 @@ class Response:
 
     def __init__(self, content: str | bytes = b"", status: int = 200, headers: HeadersLike = None, media_type: str | None = None):
         self.status = int(status)
-        self.headers = Headers(headers or ())
-        self.body = self.render(content)
         media_type = media_type or self.media_type
-        if media_type is not None and "content-type" not in self.headers:
-            self.headers.add("content-type", media_type)
+        if headers:
+            self.headers = Headers(headers)
+            if media_type is not None and "content-type" not in self.headers:
+                self.headers.add("content-type", media_type)
+        else:
+            # skips Headers' input checks: the common case, on every request
+            self.headers = Headers.__new__(Headers)
+            self.headers._items = [("content-type", media_type)] if media_type is not None else []
+        self.body = self.render(content)
 
     def render(self, content: Any) -> bytes:
         return content.encode() if isinstance(content, str) else bytes(content)
@@ -104,7 +119,7 @@ class JSONResponse(Response):
         super().__init__(content, status, headers)
 
     def render(self, content: Any) -> bytes:
-        return _json.encode(content).encode()
+        return _dumps(content).encode()
 
 
 class RedirectResponse(Response):

@@ -68,7 +68,8 @@ class _Handler(RequestHandler):
 
     def prepare(self) -> None:
         self.chunks: asyncio.Queue[bytes | None] = asyncio.Queue(1)
-        self.response = asyncio.ensure_future(self.route.dispatch(TornadoRequest(self, self._stream())))
+        request = TornadoRequest(self, self._stream())
+        self.response = asyncio.ensure_future(self.route.endpoint(request.method)(request))
 
     async def _stream(self) -> AsyncIterator[bytes]:
         while (chunk := await self.chunks.get()) is not None:

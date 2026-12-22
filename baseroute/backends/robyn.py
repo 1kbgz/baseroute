@@ -7,7 +7,7 @@ from ..datastructures import Address, FormData, QueryParams, UploadFile
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, StreamingResponse
-from ..router import CompiledRoute, CompiledWebSocket
+from ..router import CompiledRoute, CompiledWebSocket, HTTPEndpoint
 from ..websocket import WebSocket
 
 
@@ -86,9 +86,9 @@ class RobynRequest(Request):
         return await super().form()
 
 
-def _http(route: CompiledRoute):
+def _http(endpoint: HTTPEndpoint):
     async def handler(request):
-        response = await route.dispatch(RobynRequest(request))
+        response = await endpoint(RobynRequest(request))
         if isinstance(response, FileResponse):
             response = await response._in_memory()
         out = Headers({})
@@ -124,7 +124,7 @@ def apply(app: Robyn, routes: list[CompiledRoute], sockets: list[CompiledWebSock
     for route in routes:
         methods = route.methods + (("HEAD",) if "GET" in route.methods and "HEAD" not in route.methods else ())
         for method in methods:
-            app.add_route(method, route.pattern.render("robyn"), _http(route), include_in_schema=False)
+            app.add_route(method, route.pattern.render("robyn"), _http(route.endpoint(method)), include_in_schema=False)
     for socket in sockets:
         if socket.pattern.params:
             raise ValueError(f"Robyn websocket routes cannot have path parameters: {socket.pattern.template}")

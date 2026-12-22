@@ -8,7 +8,7 @@ from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, StreamingResponse
-from ..router import CompiledRoute, CompiledWebSocket
+from ..router import CompiledRoute, CompiledWebSocket, HTTPEndpoint
 from ..websocket import WebSocket
 
 
@@ -88,9 +88,9 @@ class AiohttpWebSocket(WebSocket):
         await self.native.close(code=code, message=reason.encode())
 
 
-def _http(route: CompiledRoute):
+def _http(endpoint: HTTPEndpoint):
     async def handler(native: web.Request) -> web.StreamResponse:
-        response = await route.dispatch(AiohttpRequest(native))
+        response = await endpoint(AiohttpRequest(native))
         if not isinstance(response, StreamingResponse):
             return web.Response(body=response.body, status=response.status, headers=response.headers.multi_items())
         out = web.StreamResponse(status=response.status, headers=response.headers.multi_items())
@@ -137,10 +137,9 @@ def _websocket(route: CompiledWebSocket):
 def apply(app: web.Application, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:
     for route in routes:
         resource = app.router.add_resource(route.pattern.render("aiohttp"))
-        handler = _http(route)
         for method in route.methods:
-            resource.add_route(method, handler)
+            resource.add_route(method, _http(route.endpoint(method)))
         if "GET" in route.methods and "HEAD" not in route.methods:
-            resource.add_route("HEAD", handler)
+            resource.add_route("HEAD", _http(route.endpoint("HEAD")))
     for socket in sockets:
         app.router.add_get(socket.pattern.render("aiohttp"), _websocket(socket), allow_head=False)

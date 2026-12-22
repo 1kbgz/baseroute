@@ -82,6 +82,11 @@ class CompiledRoute:
     methods: tuple[str, ...]
     dispatch: HTTPEndpoint
     operations: Mapping[str, Operation] = field(default_factory=dict)
+    endpoints: Mapping[str, HTTPEndpoint] = field(default_factory=dict)
+
+    def endpoint(self, method: str) -> HTTPEndpoint:
+        """The endpoint for one of `methods`, or GET's for HEAD, for frameworks that route by method themselves."""
+        return self.endpoints.get(method) or self.endpoints[Method.GET]
 
 
 @dataclass(frozen=True)
@@ -102,14 +107,26 @@ def _finish(result: Any, adapter: Adapter | None, info: RouteInfo) -> Response:
     if isinstance(result, tuple) and 2 <= len(result) <= 3:
         result, status, *rest = result
         headers = rest[0] if rest else None
-    response = JSONResponse(adapter.dump(adapter.validate(result))) if adapter is not None else to_response(result)
+    if adapter is not None:
+        response = JSONResponse(adapter.dump(adapter.validate(result)))
+    else:
+        response = JSONResponse(result) if isinstance(result, (dict, list)) else to_response(result)
     if status is not None:
         response.status = int(status)
     elif info.status is not None and response.status != 204:
         response.status = info.status
-    for k, v in (headers or {}).items():
-        response.headers[k] = v
+    if headers:
+        for k, v in headers.items():
+            response.headers[k] = v
     return response
+
+
+def _convert(convert: Callable[[Any], dict[str, Any] | None], request: Request) -> bool:
+    params = convert(request.path_params)
+    if params is None:
+        return False
+    request.path_params = params
+    return True
 
 
 def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tuple[Middleware, ...]) -> tuple[Operation, HTTPEndpoint]:
@@ -117,13 +134,22 @@ def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tup
     adapter = _response_adapter(entry.handler, entry.info, signature)
     handler, info = entry.handler, entry.info
     is_async = inspect.iscoroutinefunction(handler)
+    bind = signature.bind if signature.parameters else None
+    convert = pattern.convert if pattern.params else None
+    # without middleware the handler is the whole endpoint, so it converts the path itself
+    own_convert = None if middleware else convert
 
     async def call_handler(request: Request) -> Response:
+        if own_convert is not None and not _convert(own_convert, request):
+            return NotFound().to_response()
         try:
-            kwargs = await signature.bind(request) if signature.parameters else {}
-            result = handler(**kwargs) if is_async else await call_sync(handler, **kwargs)
-            if inspect.isawaitable(result):
-                result = await result
+            kwargs = await bind(request) if bind is not None else {}
+            if is_async:
+                result = await handler(**kwargs)
+            else:
+                result = await call_sync(handler, **kwargs)
+                if inspect.isawaitable(result):
+                    result = await result
             return _finish(result, adapter, info)
         except HTTPException as e:
             return e.to_response()
@@ -133,16 +159,14 @@ def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tup
         chain = _wrap(mw.http, chain)
 
     async def endpoint(request: Request) -> Response:
-        params = pattern.convert(request.path_params)
-        if params is None:
+        if convert is not None and not _convert(convert, request):
             return NotFound().to_response()
-        request.path_params = params
         try:
             return to_response(await chain(request))
         except HTTPException as e:
             return e.to_response()
 
-    return Operation(method, handler, info, signature, adapter, middleware), endpoint
+    return Operation(method, handler, info, signature, adapter, middleware), endpoint if middleware else call_handler
 
 
 def _wrap(mw: Callable[[Request, CallNext], Awaitable[Any]], call_next: CallNext) -> CallNext:
@@ -166,7 +190,7 @@ def _group(pattern: PathPattern, endpoints: dict[str, HTTPEndpoint], operations:
             return MethodNotAllowed(headers={"allow": allow}).to_response()
         return await endpoint(request)
 
-    return CompiledRoute(pattern, tuple(endpoints), dispatch, operations)
+    return CompiledRoute(pattern, tuple(endpoints), dispatch, operations, endpoints)
 
 
 def _websocket_endpoint(pattern: PathPattern, handler: Callable[..., Awaitable[None]], middleware: Sequence[Middleware]) -> CompiledWebSocket:
