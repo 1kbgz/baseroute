@@ -7,16 +7,20 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
+from datetime import date
+from typing import Annotated
 from urllib.parse import urlencode
 
 import pytest
 
 from baseroute import (
     APIKey,
+    Body,
     Headers,
     HTTPException,
     Identity,
     PathPattern,
+    Query,
     Request,
     Response,
     Router,
@@ -130,6 +134,93 @@ def test_middleware_order_and_laziness():
     child.middleware(recorder("inner"))
     assert call(router, "GET", "/a").text == "ok"
     assert calls == ["outer:in", "inner:in", "handler", "inner:out", "outer:out"]
+
+
+def test_include_middleware_runs_for_the_included_routes():
+    calls = []
+
+    async def record(request, call_next):
+        calls.append(request.path)
+        return await call_next(request)
+
+    child = Router()
+    child.get("/c")(lambda: "c")
+    router = Router()
+    router.get("/own")(lambda: "own")
+    router.include(child, prefix="/sub", middleware=[record])
+    assert call(router, "GET", "/sub/c").text == "c"
+    assert call(router, "GET", "/own").text == "own"
+    assert calls == ["/sub/c"]
+
+
+def test_annotated_metadata_validates_parameters():
+    from pydantic import AfterValidator, BaseModel, Field, StringConstraints, WrapValidator
+
+    class Rec(BaseModel):
+        note: str
+
+    seen = []
+
+    def wrap(value, handler):
+        seen.append(value)
+        return handler(value)
+
+    router = Router()
+
+    @router.post("/send")
+    def send(data: Annotated[list[Rec] | Rec, WrapValidator(wrap), Body()]):
+        return {"type": type(data).__name__}
+
+    @router.post("/upper")
+    def upper(rec: Annotated[Rec, AfterValidator(lambda r: Rec(note=r.note.upper()))]):
+        return {"note": rec.note}
+
+    @router.get("/n/{n:int}")
+    def read(
+        n: Annotated[int, AfterValidator(lambda v: v * 10)],
+        code: Annotated[str, StringConstraints(max_length=3), Query(alias="c")],
+        ids: Annotated[list[int], AfterValidator(sorted), Query()] = [],  # noqa: B006
+        limit: Annotated[int, Field(gt=0)] = 1,
+    ):
+        return {"n": n, "code": code, "ids": ids, "limit": limit}
+
+    assert json.loads(call(router, "POST", "/send", body=b'{"note": "a"}').body) == {"type": "Rec"}
+    assert seen == [{"note": "a"}]
+    assert json.loads(call(router, "POST", "/upper", body=b'{"note": "a"}').body) == {"note": "A"}
+    response = call(router, "GET", "/n/{n:int}", {"n": "2"}, query=[("c", "abc"), ("ids", "3"), ("ids", "1")])
+    assert json.loads(response.body) == {"n": 20, "code": "abc", "ids": [1, 3], "limit": 1}
+    response = call(router, "GET", "/n/{n:int}", {"n": "2"}, query={"c": "abcd", "limit": "0"})
+    assert [(e["loc"], e["type"]) for e in invalid_errors(response)] == [
+        (["query", "c"], "string_too_long"),
+        (["query", "limit"], "greater_than"),
+    ]
+
+
+def test_response_model_of_any_pydantic_type():
+    from pydantic_core import core_schema
+
+    class Custom:
+        def __init__(self, v):
+            self.v = v
+
+        @classmethod
+        def __get_pydantic_core_schema__(cls, source, handler):
+            return core_schema.no_info_plain_validator_function(
+                lambda x: x if isinstance(x, cls) else cls(x),
+                serialization=core_schema.plain_serializer_function_ser_schema(lambda o: {"v": o.v}),
+            )
+
+    router = Router()
+    router.get("/model", response_model=Custom)(lambda: Custom(3))
+
+    @router.get("/annotated")
+    def annotated() -> Custom:
+        return Custom(4)
+
+    router.get("/date", response_model=date)(lambda: date(2024, 1, 2))
+    assert json.loads(call(router, "GET", "/model").body) == {"v": 3}
+    assert json.loads(call(router, "GET", "/annotated").body) == {"v": 4}
+    assert json.loads(call(router, "GET", "/date").body) == "2024-01-02"
 
 
 def test_middleware_can_short_circuit_and_return_plain_values():

@@ -11,12 +11,14 @@ import inspect
 import json
 import types
 import typing
-from typing import Any
+from typing import Any, Literal
 
-__all__ = ("Adapter", "ValidationFailure", "adapter_for", "is_model", "jsonable", "parse_json")
+__all__ = ("Adapter", "Schemas", "ValidationFailure", "adapter_for", "is_model", "jsonable", "parse_json")
 
 _HAS_PYDANTIC = importlib.util.find_spec("pydantic") is not None
 _HAS_MSGSPEC = importlib.util.find_spec("msgspec") is not None
+_REF_TEMPLATE = "#/components/schemas/{model}"
+Mode = Literal["validation", "serialization"]
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
 
@@ -104,7 +106,7 @@ class Adapter:
         raise NotImplementedError
 
     def schema(self, components: dict[str, Any]) -> dict[str, Any]:
-        """Return the JSON schema, adding referenced definitions to `components`."""
+        """Return the JSON schema, adding referenced definitions to `components`. `Schemas` does this for pydantic types."""
         raise NotImplementedError
 
 
@@ -130,16 +132,7 @@ class _PydanticAdapter(Adapter):
             return super().validate_json(body)
 
     def dump(self, value: Any) -> Any:
-        return self.adapter.dump_python(value, mode="json")
-
-    def schema(self, components: dict[str, Any]) -> dict[str, Any]:
-        schema = self.adapter.json_schema(ref_template="#/components/schemas/{model}")
-        components.update(schema.pop("$defs", {}))
-        # named types (models, dataclasses, TypedDicts, enums) become shared components, as nested ones already are
-        if inspect.isclass(self.annotation) and self.annotation.__module__ != "builtins" and (schema.get("type") == "object" or "enum" in schema):
-            components[self.annotation.__name__] = schema
-            return {"$ref": f"#/components/schemas/{self.annotation.__name__}"}
-        return schema
+        return self.adapter.dump_python(value, mode="json", by_alias=True)
 
 
 class _MsgspecAdapter(Adapter):
@@ -222,6 +215,40 @@ class _PlainAdapter(Adapter):
         if isinstance(kind, type) and issubclass(kind, enum.Enum):
             return {"enum": [m.value for m in kind]}
         return dict(_PLAIN_SCHEMAS.get(kind, {}))
+
+
+class Schemas:
+    """The JSON schemas of one document's types, with named types shared under `components`.
+
+    pydantic names a component only once it has seen every type, so for pydantic types `add` returns an empty schema
+    that `finish` fills in. Same-named models get longer names, and a model that serializes differently from how it
+    validates becomes two components, `Name-Input` and `Name-Output`, as in FastAPI.
+    """
+
+    def __init__(self) -> None:
+        self.components: dict[str, Any] = {}
+        self._pending: list[tuple[Any, Mode, dict[str, Any]]] = []
+
+    def add(self, adapter: Adapter, mode: Mode = "validation") -> dict[str, Any]:
+        """The schema of `adapter`'s type, in pydantic's "validation" or "serialization" mode."""
+        if not isinstance(adapter, _PydanticAdapter):
+            return adapter.schema(self.components)
+        schema: dict[str, Any] = {}
+        self._pending.append((adapter.adapter.core_schema, mode, schema))
+        return schema
+
+    def finish(self) -> dict[str, Any]:
+        """Fill in the schemas returned by `add` and return the components."""
+        if self._pending:
+            from pydantic.json_schema import GenerateJsonSchema
+
+            inputs = [(i, mode, core) for i, (core, mode, _) in enumerate(self._pending)]
+            schemas, definitions = GenerateJsonSchema(ref_template=_REF_TEMPLATE).generate_definitions(inputs)
+            for i, (_, mode, schema) in enumerate(self._pending):
+                # keys set after `add`, such as a parameter's default, are kept
+                schema.update({**schemas[i, mode], **schema})
+            self.components.update(definitions.items())
+        return self.components
 
 
 def adapter_for(annotation: Any) -> Adapter:

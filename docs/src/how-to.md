@@ -75,6 +75,27 @@ def create_item(item: NewItem):
 
 Invalid JSON, or a body that fails validation, returns 422 with each error's location, such as `["body", "price"]`. Pydantic validates models, dataclasses, and `TypedDict`s; install `baseroute[pydantic]`. msgspec validates `Struct`s; install `baseroute[msgspec]`.
 
+To run your own checks, add pydantic validators with `Annotated`. They run for the body, and for query, header, cookie, and path parameters, also next to a marker such as `Body()` or `Query()`:
+
+```python
+from typing import Annotated
+
+from pydantic import AfterValidator, Field
+
+
+def no_test_items(item: NewItem) -> NewItem:
+    if item.name.startswith("test"):
+        raise ValueError("test items are not accepted")
+    return item
+
+
+@router.post("/items/checked")
+def create_checked_item(item: Annotated[NewItem, AfterValidator(no_test_items)], limit: Annotated[int, Field(gt=0)] = 10):
+    return {"name": item.name}
+```
+
+A `ValueError` raised by a validator becomes a 422 error at the parameter's location.
+
 For an unvalidated body, annotate the parameter as `dict` or `list`. To read a single value such as a bare number as the body, use `Annotated[int, Body()]`. In an async handler you can also call `await request.json()`, `await request.body()`, or `await request.text()`.
 
 ### How to accept form posts and file uploads
@@ -653,7 +674,14 @@ def delete_item(item_id: int):
     """Delete the item permanently. This cannot be undone."""
 ```
 
-Add `deprecated=True` to mark a route as deprecated, `include_in_schema=False` to leave it out, and `operation_id` to fix the name that generated clients use. In `responses`, a value can also be a model, or a mapping with a `model` key, to document the error body.
+Add `deprecated=True` to mark a route as deprecated, `include_in_schema=False` to leave it out, and `operation_id` to fix the name that generated clients use. `name` replaces the function name in the default summary and operation ID.
+
+For anything the options do not cover, pass `openapi_extra`. It is merged into the generated operation, so nested mappings such as `responses` keep their generated keys:
+
+````python
+@router.get("/items", openapi_extra={"x-internal": True, "responses": {"200": {"description": "Every item"}}})
+def list_items() -> list[Item]: ...
+``` In `responses`, a value can also be a model, or a mapping with a `model` key, to document the error body.
 
 To describe a parameter, pass `description`, `examples`, or `deprecated` to its `Query`, `Header`, `Cookie`, `Path`, or `Body` marker.
 
@@ -673,7 +701,7 @@ class KeyAuth(Middleware):
 
     def openapi_security(self):
         return {"apiKey": {"type": "apiKey", "in": "header", "name": "x-api-key"}}, [{"apiKey": []}]
-```
+````
 
 Every route behind this middleware is listed with that requirement, and the docs page shows an **Authorize** button. Several requirements in the list are alternatives; when several middleware add requirements, a request must satisfy all of them.
 
@@ -736,6 +764,12 @@ api.include(v1, prefix="/latest")
 ```
 
 This serves `/api/v1/status` and `/api/latest/v1/status`.
+
+To tag every route of a router in the API docs, pass `tags` to `Router` or to `include`. `include` also takes `middleware`, which runs only around the included routes:
+
+```python
+api.include(admin, prefix="/admin", tags=["admin"], middleware=[APIKey({"admin-k3y": "admin"})])
+```
 
 ## Benchmarks
 

@@ -1,5 +1,6 @@
 """OpenAPI 3.1 schema generation, and Swagger UI / ReDoc pages for frameworks without their own."""
 
+import copy
 import enum
 import inspect
 import itertools
@@ -9,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from .models import adapter_for, jsonable
+from .models import Schemas, adapter_for, jsonable
 from .responses import HTMLResponse, JSONResponse
 
 if TYPE_CHECKING:
@@ -88,17 +89,17 @@ def _jsonable_default(value: Any) -> Any:
 
 
 def _name(op: "Operation") -> str:
-    return getattr(op.handler, "__name__", "handler")
+    return op.info.name or getattr(op.handler, "__name__", "handler")
 
 
 def _operation_id(op: "Operation", path: str) -> str:
     return op.info.operation_id or re.sub(r"\W", "_", f"{_name(op)}{path}_{op.method.lower()}")
 
 
-def _parameter(p: Any, components: dict[str, Any], converters: Mapping[str, str]) -> dict[str, Any]:
+def _parameter(p: Any, schemas: Schemas, converters: Mapping[str, str]) -> dict[str, Any]:
     schema: dict[str, Any]
     if p.adapter is not None:
-        schema = p.adapter.schema(components)
+        schema = schemas.add(p.adapter)
     elif p.source == "path":
         schema = dict(_CONVERTER_SCHEMAS[converters[p.wire]])
     else:
@@ -118,11 +119,11 @@ def _parameter(p: Any, components: dict[str, Any], converters: Mapping[str, str]
     return out
 
 
-def _request_body(parameters: list[Any], components: dict[str, Any]) -> dict[str, Any] | None:
+def _request_body(parameters: list[Any], schemas: Schemas) -> dict[str, Any] | None:
     json_body = [p for p in parameters if p.source == "json"]
     if json_body:
         p = json_body[0]
-        schema = p.adapter.schema(components) if p.adapter is not None else {}
+        schema = schemas.add(p.adapter) if p.adapter is not None else {}
         body: dict[str, Any] = {"required": p.required, "content": {getattr(p.marker, "media_type", "application/json"): {"schema": schema}}}
         if p.marker is not None and p.marker.description:
             body["description"] = p.marker.description
@@ -142,7 +143,10 @@ def _request_body(parameters: list[Any], components: dict[str, Any]) -> dict[str
     return None
 
 
-def _response_content(model: Any, components: dict[str, Any]) -> dict[str, Any] | None:
+def _response_content(op: "Operation", schemas: Schemas) -> dict[str, Any] | None:
+    if op.response_adapter is not None:
+        return {"application/json": {"schema": schemas.add(op.response_adapter, "serialization")}}
+    model = op.signature.returns
     if model is inspect.Parameter.empty or model is None or model is type(None):
         return None
     if model in _TEXT_TYPES:
@@ -150,16 +154,15 @@ def _response_content(model: Any, components: dict[str, Any]) -> dict[str, Any] 
     if inspect.isclass(model) and model.__module__.startswith("baseroute"):
         return None
     try:
-        return {"application/json": {"schema": adapter_for(model).schema(components)}}
+        return {"application/json": {"schema": schemas.add(adapter_for(model), "serialization")}}
     except TypeError:
         return None
 
 
-def _responses(op: "Operation", components: dict[str, Any]) -> dict[str, Any]:
+def _responses(op: "Operation", schemas: Schemas) -> dict[str, Any]:
     status = str(op.info.status or 200)
-    model = op.info.response_model if op.info.response_model is not None else op.signature.returns
     success: dict[str, Any] = {"description": HTTPStatus(int(status)).phrase if status != "200" else "Successful Response"}
-    content = _response_content(model, components)
+    content = _response_content(op, schemas)
     if content:
         success["content"] = content
     responses: dict[str, Any] = {status: success}
@@ -169,14 +172,17 @@ def _responses(op: "Operation", components: dict[str, Any]) -> dict[str, Any]:
             model = value.pop("model", None)
             value.setdefault("description", HTTPStatus(int(code)).phrase)
             if model is not None:
-                value["content"] = {"application/json": {"schema": adapter_for(model).schema(components)}}
+                value["content"] = {"application/json": {"schema": schemas.add(adapter_for(model), "serialization")}}
         else:
-            value = {"description": HTTPStatus(int(code)).phrase, "content": {"application/json": {"schema": adapter_for(value).schema(components)}}}
+            value = {
+                "description": HTTPStatus(int(code)).phrase,
+                "content": {"application/json": {"schema": schemas.add(adapter_for(value), "serialization")}},
+            }
         responses[str(code)] = value
     # path parameters are converted before validation and give 404 when they don't match
     validated = [p for p in op.signature.parameters if p.source in ("query", "header", "cookie", "json", "file")]
     if validated and "422" not in responses:
-        components.update(_VALIDATION_SCHEMAS)
+        schemas.components.update(_VALIDATION_SCHEMAS)
         responses["422"] = {
             "description": "Validation Error",
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HTTPValidationError"}}},
@@ -205,10 +211,21 @@ def _security(op: "Operation", schemes: dict[str, Any]) -> list[dict[str, list[s
     return combined
 
 
+def _merge_extra(target: dict[str, Any], extra: Mapping[str, Any]) -> None:
+    """Merge `extra` into `target` as FastAPI merges `openapi_extra`: mappings merge, lists extend, other values replace."""
+    for key, value in extra.items():
+        if isinstance(target.get(key), dict) and isinstance(value, Mapping):
+            _merge_extra(target[key], value)
+        elif isinstance(target.get(key), list) and isinstance(value, list):
+            target[key] = target[key] + value
+        else:
+            target[key] = value
+
+
 def build_paths(routes: Sequence["CompiledRoute"]) -> dict[str, Any]:
     """The `paths` and `components` of an OpenAPI document describing `routes`."""
     paths: dict[str, Any] = {}
-    components: dict[str, Any] = {}
+    schemas = Schemas()
     schemes: dict[str, Any] = {}
     for route in routes:
         converters = dict(route.pattern.params)
@@ -227,17 +244,20 @@ def build_paths(routes: Sequence["CompiledRoute"]) -> dict[str, Any]:
                 operation["tags"] = list(op.info.tags)
             if op.info.deprecated:
                 operation["deprecated"] = True
-            parameters = [_parameter(p, components, converters) for p in op.signature.parameters if p.source in ("path", "query", "header", "cookie")]
+            parameters = [_parameter(p, schemas, converters) for p in op.signature.parameters if p.source in ("path", "query", "header", "cookie")]
             if parameters:
                 operation["parameters"] = parameters
-            body = _request_body(op.signature.parameters, components)
+            body = _request_body(op.signature.parameters, schemas)
             if body:
                 operation["requestBody"] = body
-            operation["responses"] = _responses(op, components)
+            operation["responses"] = _responses(op, schemas)
             security = _security(op, schemes)
             if security:
                 operation["security"] = security
+            if op.info.openapi_extra:
+                _merge_extra(operation, copy.deepcopy(op.info.openapi_extra))
             paths.setdefault(path, {})[method.lower()] = operation
+    components = schemas.finish()
     out: dict[str, Any] = {"paths": paths}
     if components or schemes:
         out["components"] = {}
