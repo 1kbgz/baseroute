@@ -7,8 +7,9 @@ from werkzeug.datastructures import Headers
 from ..datastructures import Address, QueryParams
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
-from ..router import CompiledRoute, CompiledWebSocket
+from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
+from ._asgi import dispatch_mounts
 
 _ids = itertools.count()
 
@@ -20,6 +21,17 @@ def _headers(native) -> list[tuple[str, str]]:
 
 class QuartWebSocket(WebSocket):
     """Wraps quart's websocket. Quart cancels the handler when the client disconnects, so `_receive` never raises."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        close = self.native._close
+
+        # quart refuses a second close, and a handler given `native` may have closed it already
+        async def noting_close(code: int, reason: str) -> None:
+            self.closed = True
+            await close(code, reason)
+
+        self.native._close = noting_close
 
     async def _accept(self) -> None:
         await self.native.accept()
@@ -99,6 +111,11 @@ def _websocket(route: CompiledWebSocket):
         await route.dispatch(ws)
 
     return view
+
+
+def mount(app: quart.Quart, mounts: list[CompiledMount]) -> None:
+    # quart's way to add ASGI middleware; the mounts are matched before quart's own routing
+    app.asgi_app = dispatch_mounts(mounts, app.asgi_app)  # ty: ignore[invalid-assignment]
 
 
 def apply(app: quart.Quart, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:

@@ -1,6 +1,7 @@
 import asyncio
 import importlib.util
 import json
+import logging
 import socket
 import subprocess
 import sys
@@ -537,6 +538,99 @@ def test_websocket_middleware(server):
     assert "hello alice" not in received
 
 
+ASGI_BACKENDS = ("fastapi", "starlette", "quart", "falcon-asgi", "litestar")
+
+
+def test_websocket_accepted_by_handler(server):
+    backend, port, _ = server
+    _skip_without_websockets(backend)
+    with ws_client.connect(f"ws://127.0.0.1:{port}/ws/deferred") as ws:
+        assert ws.recv(timeout=5) == "accepted"
+    with ws_client.connect(f"ws://127.0.0.1:{port}/secure/deferred?token=secret") as ws:
+        assert ws.recv(timeout=5) == "hello alice"
+    for path in ("/ws/deferred?refuse=true", "/secure/deferred"):
+        if backend in ASGI_BACKENDS:
+            # refused before the handshake completes
+            with pytest.raises(ws_exceptions.InvalidStatus):
+                ws_client.connect(f"ws://127.0.0.1:{port}{path}")
+        else:
+            # tornado and robyn accept before the handler runs, and aiohttp accepts to send the close code
+            received = []
+            with pytest.raises(ws_exceptions.ConnectionClosed), ws_client.connect(f"ws://127.0.0.1:{port}{path}") as ws:
+                while True:
+                    received.append(ws.recv(timeout=5))
+            assert not {"accepted", "hello alice"} & set(received)
+
+
+def test_websocket_accepted_natively(server):
+    backend, port, _ = server
+    if backend not in ASGI_BACKENDS:
+        pytest.skip("the handler accepts on the framework's own websocket, as the ASGI frameworks offer it")
+    for _ in range(2):
+        with ws_client.connect(f"ws://127.0.0.1:{port}/ws/native") as ws:
+            assert ws.recv(timeout=5) == "native"
+            with pytest.raises(ws_exceptions.ConnectionClosedOK):
+                ws.recv(timeout=5)
+
+
+def test_websocket_send_after_client_left(server):
+    backend, port, client = server
+    _skip_without_websockets(backend)
+    if backend.startswith("robyn"):
+        pytest.skip("robyn drops sends to a closed connection, and cancels the handler five seconds after the client leaves")
+    with ws_client.connect(f"ws://127.0.0.1:{port}/ws/send-until-closed") as ws:
+        assert ws.recv(timeout=5) == "ready"
+    _until(lambda: client.get("/ws/send-until-closed/error").json()["error"] is not None)
+    error = client.get("/ws/send-until-closed/error").json()["error"]
+    # quart cancels the handler when the client leaves
+    assert error == ("asyncio.exceptions.CancelledError" if backend == "quart" else "baseroute.exceptions.WebSocketDisconnect")
+
+
+def _skip_without_mounts(backend):
+    if backend not in ASGI_BACKENDS:
+        pytest.skip("mounted ASGI apps need an ASGI framework")
+
+
+def test_mount_behind_middleware(server):
+    backend, _, client = server
+    _skip_without_mounts(backend)
+    assert client.get("/mounted/app/x").status_code == 401
+    secret = {"authorization": "secret"}
+    r = client.post("/mounted/app/x/y?q=1", content=b"payload", headers=secret)
+    assert r.status_code == 200
+    assert r.json() == {"root_path": "/mounted/app", "path": "/mounted/app/x/y", "method": "POST", "body": "payload"}
+    # middleware can change the status and headers of the app's response
+    assert (r.headers["x-app"], r.headers["x-mounted"]) == ("foreign", "foreign")
+    assert client.head("/mounted/app/x", headers=secret).status_code == 200
+    # the mount takes only the paths under it
+    assert client.get("/mounted/apps", headers=secret).status_code == 404
+    # middleware that read the body hands it on, and middleware can answer in place of the app
+    assert client.post("/mounted/read/x", content=b"again", headers=secret).json()["body"] == "again"
+    assert client.get("/mounted/replaced/x", headers=secret).json() == {"replaced": True}
+    assert client.get("/mounted/replaced/x", headers=secret).headers["x-mounted"] == "baseroute"
+
+
+def test_mount_streams_without_buffering(server):
+    backend, _, client = server
+    _skip_without_mounts(backend)
+    secret = {"authorization": "secret"}
+    with client.stream("GET", "/mounted/app/stream", headers=secret) as r:
+        chunks = r.iter_bytes()
+        # the first chunk arrives while the app is still waiting to send the second
+        assert next(chunks) == b"first;"
+        assert client.get("/mounted/app/release", headers=secret).status_code == 200
+        assert b"".join(chunks) == b"second"
+
+
+def test_mount_websocket_behind_middleware(server):
+    backend, port, _ = server
+    _skip_without_mounts(backend)
+    with ws_client.connect(f"ws://127.0.0.1:{port}/mounted/app/ws?token=secret") as ws:
+        assert json.loads(ws.recv(timeout=5)) == {"root_path": "/mounted/app", "path": "/mounted/app/ws"}
+    with pytest.raises(ws_exceptions.InvalidStatus):
+        ws_client.connect(f"ws://127.0.0.1:{port}/mounted/app/ws")
+
+
 def test_typed_body_and_response(server):
     _, _, client = server
     created = client.post("/typed/widgets", json={"name": "a", "size": 2}, headers={"x-request-id": "r1"})
@@ -571,6 +665,7 @@ def test_openapi_document(server):
     }
     assert {"NewWidget", "Widget"} <= set(document["components"]["schemas"])
     assert "/openapi.json" not in document["paths"]
+    assert not [path for path in document["paths"] if path.startswith("/mounted")]
     docs = client.get("/schema/swagger" if backend == "litestar" else "/docs")
     assert docs.status_code == 200
     assert "swagger" in docs.text.lower()
@@ -770,6 +865,59 @@ def test_asgi_pathsend(backend, method):
         assert end == {"type": "http.response.body", "body": b""}
     else:
         assert end == {"type": "http.response.pathsend", "path": str(HERE.resolve())}
+
+
+@pytest.mark.parametrize(
+    ("path", "leaves", "expected"),
+    [("/ws/native", False, ["websocket.accept", "websocket.send", "websocket.close"]), ("/ws/native-receive", True, ["websocket.accept"])],
+)
+@pytest.mark.parametrize("backend", ASGI_BACKENDS)
+def test_websocket_closed_natively(backend, path, leaves, expected, caplog):
+    """Servers refuse sends after a close, so call the app directly as a server that fails on them."""
+    pytest.importorskip(REQUIRES[backend])
+    from apps import make_app
+
+    scope = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "scheme": "ws",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"testserver")],
+        "client": ("127.0.0.1", 1),
+        "server": ("testserver", 80),
+        "subprotocols": [],
+    }
+    sent = []
+
+    async def main():
+        closed = asyncio.Event()
+        messages = iter([{"type": "websocket.connect"}] + [{"type": "websocket.disconnect", "code": 1000}] * leaves)
+
+        async def receive():
+            message = next(messages, None)
+            if message is None:
+                await closed.wait()
+                message = {"type": "websocket.disconnect", "code": 1000}
+            elif message["type"] == "websocket.disconnect":
+                closed.set()
+            return message
+
+        async def send(message):
+            if closed.is_set():
+                raise RuntimeError(f"{message['type']} sent after websocket.close")
+            sent.append(message["type"])
+            if message["type"] == "websocket.close":
+                closed.set()
+
+        await asyncio.wait_for(make_app(backend)(scope, receive, send), 5)
+
+    asyncio.run(main())
+    assert sent == expected
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
 
 
 def test_aiohttp_file_without_sendfile():

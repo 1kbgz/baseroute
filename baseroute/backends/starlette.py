@@ -1,16 +1,16 @@
 from starlette.requests import Request as NativeRequest
 from starlette.responses import Response as NativeResponse, StreamingResponse as NativeStreamingResponse
-from starlette.routing import Route, WebSocketRoute
+from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.types import ASGIApp
-from starlette.websockets import WebSocket as NativeWebSocket
+from starlette.websockets import WebSocket as NativeWebSocket, WebSocketDisconnect as NativeDisconnect, WebSocketState
 
 from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
-from ..router import CompiledRoute, CompiledWebSocket
+from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
-from ._asgi import PATHSEND, pathsend
+from ._asgi import PATHSEND, mounted, pathsend
 
 
 class StarletteWebSocket(WebSocket):
@@ -24,13 +24,18 @@ class StarletteWebSocket(WebSocket):
         return message["text"] if message.get("text") is not None else message["bytes"]
 
     async def _send(self, data: str | bytes) -> None:
-        if isinstance(data, str):
-            await self.native.send_text(data)
-        else:
-            await self.native.send_bytes(data)
+        try:
+            if isinstance(data, str):
+                await self.native.send_text(data)
+            else:
+                await self.native.send_bytes(data)
+        except NativeDisconnect as e:
+            raise WebSocketDisconnect(e.code, e.reason) from None
 
     async def _close(self, code: int, reason: str) -> None:
-        await self.native.close(code, reason or None)
+        # a handler given `native` may have closed it, or seen the client leave, already
+        if WebSocketState.DISCONNECTED not in (self.native.client_state, self.native.application_state):
+            await self.native.close(code, reason or None)
 
 
 class StarletteRequest(Request):
@@ -122,6 +127,11 @@ def merge_openapi(app, routes: list[CompiledRoute]) -> bool:
     app.openapi = openapi
     app.openapi_schema = None
     return True
+
+
+def mount(app, mounts: list[CompiledMount]) -> None:
+    for m in mounts:
+        app.router.routes.append(Mount(m.path, app=mounted(m)))
 
 
 def apply(app, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:

@@ -81,6 +81,8 @@ baseroute hides most differences, but it cannot add capabilities a framework doe
 - Flask has no built-in websockets; baseroute uses `flask-sock`, which works with the development server and some production servers but not every WSGI server.
 - Tornado, aiohttp, and Robyn have no root path setting, so `request.root_path` is always empty there and an app behind a path prefix has to carry the prefix in its routes.
 - Path matching, trailing slashes included, stays with the framework. A path that differs from a route only by its trailing slash is redirected by some frameworks, matched by others, and refused by the rest. baseroute does not add redirects of its own, so a router behaves on each framework as that framework's own routes do.
+- Tornado and Robyn complete the websocket handshake before any Python code runs, so a route with `accept=False` cannot delay or refuse it there; a refusal closes the open connection. Robyn also gives no error for a send to a client that has left.
+- Mounted ASGI apps need a framework that speaks ASGI. Flask and Falcon WSGI speak WSGI, and Tornado, Robyn, and aiohttp run their own servers, so they cannot pass a request to an ASGI app.
 
 The [reference](reference.md#framework-support) lists these per framework. When a difference matters for one route, `request.native` and `ws.native` give access to the framework's own objects.
 

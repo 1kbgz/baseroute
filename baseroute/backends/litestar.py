@@ -9,12 +9,24 @@ from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
-from ..router import CompiledRoute, CompiledWebSocket
+from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
-from ._asgi import PATHSEND, pathsend
+from ._asgi import PATHSEND, dispatch_mounts, pathsend
 
 
 class LitestarWebSocket(WebSocket):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        send = self.native.send
+
+        # litestar lets a handler given `native` close it again, which servers refuse, so a close sent there is noted here
+        async def noting_close(message) -> None:
+            if message["type"] == "websocket.close":
+                self.closed = True
+            await send(message)
+
+        self.native.send = noting_close
+
     async def _accept(self) -> None:
         await self.native.accept()
 
@@ -25,13 +37,19 @@ class LitestarWebSocket(WebSocket):
         return message["text"] if message.get("text") is not None else message["bytes"]
 
     async def _send(self, data: str | bytes) -> None:
-        if isinstance(data, str):
-            await self.native.send_text(data)
-        else:
-            await self.native.send_bytes(data)
+        try:
+            if isinstance(data, str):
+                await self.native.send_text(data)
+            else:
+                await self.native.send_bytes(data)
+        except OSError:
+            # the server's error for a client that has gone
+            raise WebSocketDisconnect(1006) from None
 
     async def _close(self, code: int, reason: str) -> None:
-        await self.native.close(code, reason or None)
+        # a handler given `native` may have seen the client leave
+        if self.native.connection_state != "disconnect":
+            await self.native.close(code, reason or None)
 
 
 def _path_params(native: NativeRequest | NativeWebSocket) -> dict[str, str]:
@@ -156,6 +174,11 @@ def merge_openapi(app: Litestar, routes: list[CompiledRoute]) -> bool:
 
     plugin.__class__ = MergedOpenAPIPlugin
     return True
+
+
+def mount(app: Litestar, mounts: list[CompiledMount]) -> None:
+    # litestar's own mounts strip the mount path from the scope's path, so the mounts are matched before litestar's routing
+    app.asgi_handler = dispatch_mounts(mounts, app.asgi_handler)
 
 
 def apply(app: Litestar, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:

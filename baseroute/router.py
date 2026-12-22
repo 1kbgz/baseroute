@@ -18,7 +18,7 @@ from .websocket import WebSocket
 if TYPE_CHECKING:
     from .openapi import OpenAPI
 
-__all__ = ("CompiledRoute", "CompiledWebSocket", "Operation", "RouteInfo", "Router")
+__all__ = ("CompiledMount", "CompiledRoute", "CompiledWebSocket", "Operation", "RouteInfo", "Router")
 
 CallNext = Callable[[Request], Awaitable[Response]]
 HTTPEndpoint = Callable[[Request], Coroutine[Any, Any, Response]]
@@ -57,6 +57,14 @@ class _Route:
 class _WebSocketRoute:
     path: str
     handler: Callable[..., Awaitable[None]]
+    middleware: tuple[Middleware, ...] = ()
+    accept: bool = True
+
+
+@dataclass(frozen=True)
+class _Mount:
+    path: str
+    app: Any
     middleware: tuple[Middleware, ...] = ()
 
 
@@ -128,6 +136,15 @@ def _respond_to(endpoint: HTTPEndpoint, wrap: Callable[[Any], Request], respond:
 class CompiledWebSocket:
     pattern: PathPattern
     dispatch: WebSocketEndpoint
+
+
+@dataclass(frozen=True)
+class CompiledMount:
+    """An ASGI app serving every path under `path`, with the middleware that runs before it."""
+
+    path: str
+    app: Any
+    middleware: tuple[Middleware, ...]
 
 
 def _response_adapter(handler: Callable[..., Any], info: RouteInfo, signature: Signature) -> Adapter | None:
@@ -268,12 +285,15 @@ def _group(pattern: PathPattern, endpoints: dict[str, HTTPEndpoint], operations:
     return CompiledRoute(pattern, tuple(endpoints), dispatch, operations, endpoints)
 
 
-def _websocket_endpoint(pattern: PathPattern, handler: Callable[..., Awaitable[None]], middleware: Sequence[Middleware]) -> CompiledWebSocket:
+def _websocket_endpoint(
+    pattern: PathPattern, handler: Callable[..., Awaitable[None]], middleware: Sequence[Middleware], accept: bool = True
+) -> CompiledWebSocket:
     signature = Signature(handler, {n for n, _ in pattern.params}, WebSocket)
 
     async def call_handler(ws: WebSocket) -> None:
         kwargs = await signature.bind(ws)
-        await ws._accept()
+        if accept:
+            await ws.accept()
         await handler(**kwargs)
 
     chain: Callable[[WebSocket], Awaitable[None]] = call_handler
@@ -330,7 +350,7 @@ class Router:
         self.prefix = prefix
         self.tags = tuple(tags)
         self.trailing_slash = trailing_slash
-        self._entries: list[_Route | _WebSocketRoute | _Include] = []
+        self._entries: list[_Route | _WebSocketRoute | _Mount | _Include] = []
         self._middleware: list[Middleware] = [as_middleware(m) for m in middleware]
 
     def add_route(
@@ -348,12 +368,23 @@ class Router:
         stack = tuple(as_middleware(m) for m in middleware)
         self._entries.append(_Route(path, tuple(str(m).upper() for m in methods), handler, stack, RouteInfo(tags=tuple(tags), **info)))
 
-    def add_websocket_route(self, path: str, handler: Callable[..., Awaitable[None]], *, middleware: Sequence[Any] = ()) -> None:
+    def add_websocket_route(self, path: str, handler: Callable[..., Awaitable[None]], *, middleware: Sequence[Any] = (), accept: bool = True) -> None:
+        """Register `handler`. With `accept=False` the handler accepts the connection itself, with `ws.accept()` or on `ws.native`."""
         PathPattern(path)
         if not inspect.iscoroutinefunction(handler):
             raise TypeError(f"websocket handler {handler!r} must be an async function")
         stack = tuple(as_middleware(m, websocket=True) for m in middleware)
-        self._entries.append(_WebSocketRoute(path, handler, stack))
+        self._entries.append(_WebSocketRoute(path, handler, stack, accept))
+
+    def mount(self, path: str, app: Any, *, middleware: Sequence[Any] = ()) -> None:
+        """Serve every path under `path` with the ASGI app `app`, behind the router's middleware.
+
+        Middleware sees each request or websocket first, and the app gets the original scope with `path` added to its
+        `root_path`, as Starlette's `Mount` does. Mounts need an ASGI framework: FastAPI, Starlette, Quart, Litestar or Falcon's ASGI app.
+        """
+        if PathPattern(path).params:
+            raise ValueError(f"mount path {path!r} cannot have parameters")
+        self._entries.append(_Mount(path.rstrip("/"), app, tuple(as_middleware(m) for m in middleware)))
 
     def add_middleware(self, middleware: Any, *, websocket: bool = False) -> None:
         """Add a Middleware instance, or an async function: `(request, call_next)`, or `(ws, call_next)` with `websocket=True`."""
@@ -390,9 +421,13 @@ class Router:
     def options(self, path: str, **options: Any):
         return self.route(path, (Method.OPTIONS,), **options)
 
-    def websocket(self, path: str, *, middleware: Sequence[Any] = ()) -> Callable[[Callable[..., Awaitable[None]]], Callable[..., Awaitable[None]]]:
+    def websocket(
+        self, path: str, *, middleware: Sequence[Any] = (), accept: bool = True
+    ) -> Callable[[Callable[..., Awaitable[None]]], Callable[..., Awaitable[None]]]:
+        """Decorator form of `add_websocket_route`."""
+
         def decorator(handler: Callable[..., Awaitable[None]]) -> Callable[..., Awaitable[None]]:
-            self.add_websocket_route(path, handler, middleware=middleware)
+            self.add_websocket_route(path, handler, middleware=middleware, accept=accept)
             return handler
 
         return decorator
@@ -428,11 +463,13 @@ class Router:
         preflight: dict[str, tuple[Middleware, ...]] = {}
         sockets: dict[str, CompiledWebSocket] = {}
         for path, entry, middleware in self._flatten("", (), ()):
+            if isinstance(entry, _Mount):
+                continue
             pattern = PathPattern(path)
             if isinstance(entry, _WebSocketRoute):
                 if path in sockets:
                     raise ValueError(f"duplicate websocket route {path}")
-                sockets[path] = _websocket_endpoint(pattern, entry.handler, middleware)
+                sockets[path] = _websocket_endpoint(pattern, entry.handler, middleware, entry.accept)
                 continue
             _, endpoints, operations = groups.setdefault(path, (pattern, {}, {}))
             for method in entry.methods:
@@ -449,6 +486,19 @@ class Router:
                 entry = _Route(path, (Method.OPTIONS,), _default_options(allow), info=RouteInfo(include_in_schema=False))
                 _, endpoints[Method.OPTIONS] = _operation(pattern, Method.OPTIONS, entry, middleware)
         return [_group(*group) for group in groups.values()], list(sockets.values())
+
+    def compile_mounts(self) -> list[CompiledMount]:
+        """Resolve prefixes and middleware for the mounted apps."""
+        mounts: dict[str, CompiledMount] = {}
+        for path, entry, middleware in self._flatten("", (), ()):
+            if isinstance(entry, _Mount):
+                # requests are matched against mounts before routes on some frameworks, so a mount at / would hide every route
+                if path == "/":
+                    raise ValueError("cannot mount an app at /")
+                if path in mounts:
+                    raise ValueError(f"duplicate mount {path}")
+                mounts[path] = CompiledMount(path, entry.app, middleware)
+        return list(mounts.values())
 
     def apply(self, app: Any, *, openapi: "OpenAPI | None" = None, native_json: bool = False) -> Any:
         """Register every route on `app` (FastAPI, Starlette, Litestar, Flask, Tornado, Robyn, Falcon or aiohttp) and return it.

@@ -2,9 +2,11 @@
 
 import asyncio
 import base64
+import contextlib
 import gc
 import hashlib
 import io
+import json
 import sys
 import tempfile
 import threading
@@ -45,9 +47,10 @@ from baseroute import (
     Unauthorized,
     UploadFile,
     WebSocket,
+    WebSocketClose,
     WebSocketException,
 )
-from baseroute.router import _Include, _WebSocketRoute
+from baseroute.router import _Include, _Mount, _WebSocketRoute
 
 BACKENDS = ("fastapi", "starlette", "flask", "quart", "tornado", "robyn", "robyn-native-json", "falcon", "falcon-asgi", "aiohttp", "litestar")
 HERE = Path(__file__)
@@ -228,6 +231,42 @@ class TokenAuth(Middleware):
         if token != "secret":
             raise Unauthorized()
         conn.identity = Identity("alice", frozenset({"read"}), scheme="token")
+
+
+def foreign_app():
+    """A plain ASGI app, mounted as a framework's app would be. It reports the scope it got, and `/stream` waits for `/release`."""
+    release = asyncio.Event()
+
+    async def app(scope, receive, send):
+        where = {"root_path": scope["root_path"], "path": scope["path"]}
+        if scope["type"] == "websocket":
+            await receive()
+            await send({"type": "websocket.accept"})
+            await send({"type": "websocket.send", "text": json.dumps(where)})
+            await send({"type": "websocket.close", "code": 1000})
+            return
+        body, more = b"", True
+        while more:
+            message = await receive()
+            body, more = body + message.get("body", b""), message.get("more_body", False)
+        if scope["path"].endswith("/stream"):
+            release.clear()
+            await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"text/plain")]})
+            await send({"type": "http.response.body", "body": b"first;", "more_body": True})
+            try:
+                async with asyncio.timeout(5):
+                    await release.wait()
+                last = b"second"
+            except TimeoutError:
+                last = b"timeout"
+            await send({"type": "http.response.body", "body": last})
+            return
+        if scope["path"].endswith("/release"):
+            release.set()
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", b"application/json"), (b"x-app", b"foreign")]})
+        await send({"type": "http.response.body", "body": json.dumps({**where, "method": scope["method"], "body": body.decode()}).encode()})
+
+    return app
 
 
 def build_router() -> Router:
@@ -541,6 +580,31 @@ def build_router() -> Router:
     async def secure_ws(ws: WebSocket, identity: Identity):
         await ws.send_text(f"hello {identity.subject}")
 
+    @secure.websocket("/deferred", accept=False)
+    async def secure_deferred(ws: WebSocket, identity: Identity):
+        await ws.accept()
+        await ws.send_text(f"hello {identity.subject}")
+
+    mounted = Router(prefix="/mounted", middleware=[TokenAuth()])
+
+    @mounted.middleware
+    async def mark(request, call_next):
+        response = await call_next(request)
+        response.headers["x-mounted"] = response.headers.get("x-app", "baseroute")
+        return response
+
+    async def replace(request, call_next):
+        await call_next(request)
+        return {"replaced": True}
+
+    async def read_body(request, call_next):
+        request.state["body"] = await request.body()
+        return await call_next(request)
+
+    mounted.mount("/app", foreign_app())
+    mounted.mount("/replaced", foreign_app(), middleware=[replace])
+    mounted.mount("/read", foreign_app(), middleware=[read_body])
+
     typed = Router(prefix="/typed")
 
     @typed.post("/widgets", status=201, tags=["widgets"])
@@ -561,6 +625,7 @@ def build_router() -> Router:
     router.include(api)
     router.include(cors)
     router.include(secure)
+    router.include(mounted)
     router.include(typed)
 
     @router.get("/")
@@ -593,6 +658,46 @@ def build_router() -> Router:
     @router.websocket("/ws/reject")
     async def ws_reject(ws: WebSocket):
         raise WebSocketException(4001, "go away")
+
+    @router.websocket("/ws/deferred", accept=False)
+    async def ws_deferred(ws: WebSocket, refuse: bool = False):
+        if refuse:
+            raise WebSocketException(WebSocketClose.TRY_AGAIN_LATER, "busy")
+        await ws.accept()
+        await ws.send_text("accepted")
+
+    @router.websocket("/ws/native", accept=False)
+    async def ws_native(ws: WebSocket):
+        # on the ASGI frameworks, as a framework's own websocket handler would be given the connection
+        native = ws.native
+        await native.accept()
+        await (native.send_text if hasattr(native, "send_text") else native.send)("native")
+        await native.close(1000)
+
+    @router.websocket("/ws/native-receive", accept=False)
+    async def ws_native_receive(ws: WebSocket):
+        # likewise, until the client leaves
+        native = ws.native
+        await native.accept()
+        with contextlib.suppress(Exception):
+            await (native.receive if hasattr(native, "receive") else native.receive_data)()
+
+    send_error = {"error": None}
+
+    @router.websocket("/ws/send-until-closed")
+    async def ws_send_until_closed(ws: WebSocket):
+        await ws.send_text("ready")
+        try:
+            while True:
+                await asyncio.sleep(0.01)
+                await ws.send_text("tick")
+        except BaseException as e:
+            send_error["error"] = f"{type(e).__module__}.{type(e).__qualname__}"
+            raise
+
+    @router.get("/ws/send-until-closed/error")
+    def ws_send_error():
+        return send_error
 
     return router
 
@@ -628,7 +733,7 @@ def make_app(backend: str, port: int = 0):
         import falcon
 
         app = falcon.App()
-        router = _without_websockets(router)
+        router = _without(router, (_WebSocketRoute, _Mount))
     elif backend == "falcon-asgi":
         import falcon.asgi
 
@@ -643,14 +748,16 @@ def make_app(backend: str, port: int = 0):
         app = Litestar()
     else:
         raise ValueError(backend)
+    if backend in ("flask", "tornado", "robyn", "robyn-native-json", "aiohttp"):
+        router = _without(router, (_Mount,))
     return router.apply(app, openapi=OpenAPI(title="baseroute tests"), native_json=backend == "robyn-native-json")
 
 
-def _without_websockets(router: Router) -> Router:
-    router._entries = [e for e in router._entries if not isinstance(e, _WebSocketRoute)]
+def _without(router: Router, kinds: tuple[type, ...]) -> Router:
+    router._entries = [e for e in router._entries if not isinstance(e, kinds)]
     for entry in router._entries:
         if isinstance(entry, _Include):
-            _without_websockets(entry.router)
+            _without(entry.router, kinds)
     return router
 
 
