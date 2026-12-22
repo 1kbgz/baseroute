@@ -1,5 +1,7 @@
 import asyncio
 import json
+import subprocess
+import sys
 import threading
 from collections import OrderedDict
 from datetime import UTC, datetime
@@ -265,6 +267,12 @@ def test_json_encoding(monkeypatch):
     assert JSONResponse([float("nan"), 1e-05]).body == b"[NaN,1e-05]"
     with pytest.raises(TypeError, match="not JSON serializable"):
         JSONResponse({"a": object()})
+
+
+def test_json_encoding_without_xorjson():
+    # as on platforms without an xorjson wheel
+    code = "import sys; sys.modules['xorjson'] = None; from baseroute import JSONResponse; print(JSONResponse([float('nan'), 1e-05]).body.decode())"
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout == "[NaN,1e-05]\n"
 
 
 def test_cookies():
