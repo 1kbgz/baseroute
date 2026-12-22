@@ -258,29 +258,30 @@
 <td class="text-right"><p>0.9</p></td>
 </tr>
 <tr class="row-even"><td><p>Full dispatch, no parameters</p></td>
-<td class="text-right"><p>2.1</p></td>
+<td class="text-right"><p>2.2</p></td>
 </tr>
 <tr class="row-odd"><td><p>Full dispatch, path, query, and pydantic body parameter</p></td>
-<td class="text-right"><p>5.4</p></td>
+<td class="text-right"><p>5.2</p></td>
 </tr>
 </tbody>
 </table>
 <p>The full dispatch numbers exclude the adapter’s conversion to and from the framework’s types. They also run without an event loop, since none of these coroutines suspend.</p>
-<p>How much 2 to 5 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so baseroute is within about 3% of native on most endpoints and at most 8% slower. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share, but still within 8% of native on every endpoint. On Robyn these rows vary by about 10 points between runs; the median of seven interleaved runs was 2 to 7%.</p>
+<p>How much 2 to 5 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so in the results below baseroute is within 1% of native or faster on every endpoint. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share. aiohttp stays within 1% of native or faster. Robyn’s rows vary more than any other framework’s, by 10 to 40 points between single runs such as the one below. The interleaved check from <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">benchmark-check</span></code> measured baseroute 1 to 8% slower than native on two of three pairs of Robyn servers. The third pair measured about 16% slower on every endpoint, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code> included, where baseroute adds the least work, so that difference comes from the server processes rather than from baseroute’s work per request.</p>
 <p>Robyn’s native handlers keep one advantage. A handler that returns a dict hands it to Robyn, which encodes the JSON with orjson without creating a Python response object. baseroute builds a Robyn <code class="docutils literal notranslate"><span class="pre">Response</span></code> by default, which costs about 0.6 microseconds, because orjson answers 500 for integers beyond 64 bits and for dicts with keys that are not strings, both of which every other framework encodes. Passing <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code> to <code class="docutils literal notranslate"><span class="pre">apply</span></code> hands plain dicts and lists to Robyn on routes without middleware, for applications whose data stays within what Robyn’s encoder handles. In process, that brings baseroute’s handler for <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code> from 2.2 to 0.9 microseconds, against 0.3 for the native one.</p>
+<p>On large responses the JSON encoder decides. For the 10 KB body of <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/large</span></code>, xorjson takes about 11 microseconds in process, Python’s <code class="docutils literal notranslate"><span class="pre">json</span></code> module about 64, and msgspec, which Litestar uses, about 14. Native Robyn handlers hand the dict to Robyn, which encodes it with orjson. So on that endpoint baseroute is faster than native on the frameworks that encode with <code class="docutils literal notranslate"><span class="pre">json</span></code>, and about even on Litestar and Robyn.</p>
 <p>FastAPI is the exception in the other direction: baseroute routes are faster than FastAPI’s own. <code class="docutils literal notranslate"><span class="pre">apply</span></code> registers them as plain Starlette routes, so they skip FastAPI’s dependency resolution and its response serialization, and baseroute’s binding replaces FastAPI’s validation rather than adding to it. Litestar routes are a few percent faster than native for a similar reason: the adapter sends a complete response through a small ASGI callable instead of Litestar’s response pipeline.</p>
-<p>Flask and Falcon WSGI pay one more cost. As described under <a class="reference internal" href="#sync-and-async"><span class="xref myst">sync and async</span></a>, every request runs as a task on an event loop from the pool, which a framework with a loop already running does not need. A request that never waits finishes without running the loop, which costs about 5 microseconds in process, and one that waits costs about twice that. The development server the benchmark uses for them starts a thread for every connection and closes the connection after one response, so a loop kept per thread would be created and closed for every request, which costs about 100 microseconds more. That is why the pool is shared by all threads. Under load, the overhead is CPU time rather than threads waiting on the GIL: with 64 connections, the server’s CPU time per request grows by about the same share as its throughput drops, and changing <code class="docutils literal notranslate"><span class="pre">sys.setswitchinterval</span></code> from 0.5 to 50 milliseconds does not move the results. These rows still move by tens of percent between runs, so read them as a direction, not a figure.</p>
+<p>Flask and Falcon WSGI pay one more cost. As described under <a class="reference internal" href="#sync-and-async"><span class="xref myst">sync and async</span></a>, every request runs as a task on an event loop from the pool, which a framework with a loop already running does not need. A request that never waits finishes without running the loop, which costs about 5 microseconds in process, and one that waits costs about twice that. Werkzeug’s development server starts a thread for every connection and closes the connection after one response, so a loop kept per thread would be created and closed for every request, which costs about 100 microseconds more. That is why the pool is shared by all threads. In process, a whole baseroute route on these frameworks takes 10 to 25 microseconds more than the native one. These frameworks do little work of their own: Falcon spends about 10 microseconds on a native request, and on gunicorn’s sync worker, which the benchmark uses for both, a whole native request takes about 110 microseconds on Falcon and 250 on Flask. So on the three small endpoints baseroute is up to 24% slower than native on these two, more than on any other framework, and <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">benchmark-check</span></code> holds them to 25% instead of 10%. On <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/large</span></code>, where encoding takes most of the time, baseroute is faster. The benchmark runs one sync worker, which handles one request at a time, because on a threaded server, such as Werkzeug’s development server, these rows move by tens of percent between runs. On one sync worker the median of interleaved runs moves by about 10 points.</p>
 </section>
 <section id="results-on-one-machine">
 <h3>Results on one machine<a class="headerlink" href="#results-on-one-machine" title="Link to this heading">¶</a></h3>
 <p>These numbers come from one laptop and are only useful relative to each other. Server and load generator ran on the same machine, so absolute requests per second are lower than on a server.</p>
 <ul class="simple">
 <li><p>Machine: Intel Core i7-1360P (12 cores, 16 threads), Linux 6.8, Python 3.12.3</p></li>
-<li><p>Versions: baseroute 0.1.0 (commit b17ef25), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, oha 1.17.0</p></li>
-<li><p>Servers: uvicorn for FastAPI, Starlette, Quart, Falcon ASGI, and Litestar; Werkzeug’s threaded development server for Flask and Falcon WSGI; Tornado’s, Robyn’s, and aiohttp’s own servers, one process each</p></li>
+<li><p>Versions: baseroute 0.1.0 (commit 51c48af), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, gunicorn 27.0.1, xorjson 4.0.0, oha 1.17.0</p></li>
+<li><p>Servers: uvicorn for FastAPI, Starlette, Quart, Falcon ASGI, and Litestar; gunicorn with one sync worker for Flask and Falcon WSGI; Tornado’s, Robyn’s, and aiohttp’s own servers, one process each</p></li>
 <li><p>Command: <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">benchmark-http</span></code>, which is 5 seconds of load per endpoint after a 1 second warm-up, with 64 connections</p></li>
 </ul>
-<p>The endpoints are <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code>, which returns a small JSON object; <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/items/42?q=blue</span></code>, which reads an <code class="docutils literal notranslate"><span class="pre">int</span></code> path parameter and a query parameter; and <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/items</span></code>, which validates a two-field pydantic model from the JSON body. Native handlers do the same work with the framework’s own tools and pydantic. Overhead is native requests per second divided by baseroute requests per second, minus one: the extra time per request when the server is saturated. A negative value means baseroute was faster.</p>
+<p>The endpoints are <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code>, which returns a small JSON object; <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/items/42?q=blue</span></code>, which reads an <code class="docutils literal notranslate"><span class="pre">int</span></code> path parameter and a query parameter; <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/items</span></code>, which validates a two-field pydantic model from the JSON body; and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/large</span></code>, which returns 100 items of five fields each, about 10 KB of JSON, so that the JSON encoder’s speed shows. Native handlers do the same work with the framework’s own tools and pydantic. Overhead is native requests per second divided by baseroute requests per second, minus one: the extra time per request when the server is saturated. A negative value means baseroute was faster.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Framework</p></th>
@@ -295,243 +296,323 @@
 <tbody>
 <tr class="row-even"><td><p>fastapi</p></td>
 <td><p>GET /plain</p></td>
-<td class="text-right"><p>7,275</p></td>
-<td class="text-right"><p>9,575</p></td>
+<td class="text-right"><p>7,309</p></td>
+<td class="text-right"><p>9,633</p></td>
 <td class="text-right"><p>-24%</p></td>
-<td class="text-right"><p>8.02 / 7.17</p></td>
-<td class="text-right"><p>15.90 / 11.15</p></td>
+<td class="text-right"><p>9.16 / 6.79</p></td>
+<td class="text-right"><p>15.36 / 12.14</p></td>
 </tr>
 <tr class="row-odd"><td><p>fastapi</p></td>
 <td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>6,058</p></td>
-<td class="text-right"><p>9,165</p></td>
-<td class="text-right"><p>-34%</p></td>
-<td class="text-right"><p>9.63 / 6.96</p></td>
-<td class="text-right"><p>19.47 / 11.47</p></td>
+<td class="text-right"><p>6,084</p></td>
+<td class="text-right"><p>9,292</p></td>
+<td class="text-right"><p>-35%</p></td>
+<td class="text-right"><p>9.49 / 7.16</p></td>
+<td class="text-right"><p>19.50 / 12.10</p></td>
 </tr>
 <tr class="row-even"><td><p>fastapi</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>5,493</p></td>
-<td class="text-right"><p>7,680</p></td>
-<td class="text-right"><p>-28%</p></td>
-<td class="text-right"><p>10.80 / 8.41</p></td>
-<td class="text-right"><p>21.01 / 13.16</p></td>
+<td class="text-right"><p>5,426</p></td>
+<td class="text-right"><p>7,906</p></td>
+<td class="text-right"><p>-31%</p></td>
+<td class="text-right"><p>10.52 / 7.60</p></td>
+<td class="text-right"><p>21.86 / 14.98</p></td>
 </tr>
-<tr class="row-odd"><td><p>starlette</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>11,057</p></td>
-<td class="text-right"><p>10,871</p></td>
-<td class="text-right"><p>+2%</p></td>
-<td class="text-right"><p>5.77 / 6.20</p></td>
-<td class="text-right"><p>9.79 / 9.89</p></td>
+<tr class="row-odd"><td><p>fastapi</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>1,111</p></td>
+<td class="text-right"><p>8,461</p></td>
+<td class="text-right"><p>-87%</p></td>
+<td class="text-right"><p>51.16 / 6.95</p></td>
+<td class="text-right"><p>110.34 / 14.21</p></td>
 </tr>
 <tr class="row-even"><td><p>starlette</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>10,084</p></td>
-<td class="text-right"><p>10,208</p></td>
-<td class="text-right"><p>-1%</p></td>
-<td class="text-right"><p>5.92 / 5.87</p></td>
-<td class="text-right"><p>11.26 / 11.42</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>11,036</p></td>
+<td class="text-right"><p>11,245</p></td>
+<td class="text-right"><p>-2%</p></td>
+<td class="text-right"><p>5.32 / 5.32</p></td>
+<td class="text-right"><p>10.84 / 10.35</p></td>
 </tr>
 <tr class="row-odd"><td><p>starlette</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>9,996</p></td>
+<td class="text-right"><p>10,584</p></td>
+<td class="text-right"><p>-6%</p></td>
+<td class="text-right"><p>5.78 / 5.98</p></td>
+<td class="text-right"><p>11.84 / 10.17</p></td>
+</tr>
+<tr class="row-even"><td><p>starlette</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>8,770</p></td>
-<td class="text-right"><p>8,517</p></td>
-<td class="text-right"><p>+3%</p></td>
-<td class="text-right"><p>6.88 / 8.00</p></td>
-<td class="text-right"><p>13.00 / 12.00</p></td>
+<td class="text-right"><p>8,757</p></td>
+<td class="text-right"><p>8,890</p></td>
+<td class="text-right"><p>-1%</p></td>
+<td class="text-right"><p>6.51 / 7.34</p></td>
+<td class="text-right"><p>13.37 / 11.09</p></td>
+</tr>
+<tr class="row-odd"><td><p>starlette</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>5,564</p></td>
+<td class="text-right"><p>9,386</p></td>
+<td class="text-right"><p>-41%</p></td>
+<td class="text-right"><p>10.60 / 6.35</p></td>
+<td class="text-right"><p>21.59 / 12.92</p></td>
 </tr>
 <tr class="row-even"><td><p>flask</p></td>
 <td><p>GET /plain</p></td>
-<td class="text-right"><p>1,614</p></td>
-<td class="text-right"><p>1,341</p></td>
-<td class="text-right"><p>+20%</p></td>
-<td class="text-right"><p>36.65 / 41.21</p></td>
-<td class="text-right"><p>63.32 / 72.52</p></td>
+<td class="text-right"><p>4,890</p></td>
+<td class="text-right"><p>4,482</p></td>
+<td class="text-right"><p>+9%</p></td>
+<td class="text-right"><p>13.05 / 14.13</p></td>
+<td class="text-right"><p>16.01 / 16.64</p></td>
 </tr>
 <tr class="row-odd"><td><p>flask</p></td>
 <td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>1,081</p></td>
-<td class="text-right"><p>1,420</p></td>
-<td class="text-right"><p>-24%</p></td>
-<td class="text-right"><p>59.80 / 44.77</p></td>
-<td class="text-right"><p>68.27 / 57.73</p></td>
+<td class="text-right"><p>4,302</p></td>
+<td class="text-right"><p>3,650</p></td>
+<td class="text-right"><p>+18%</p></td>
+<td class="text-right"><p>14.66 / 17.10</p></td>
+<td class="text-right"><p>17.97 / 27.50</p></td>
 </tr>
 <tr class="row-even"><td><p>flask</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>1,026</p></td>
-<td class="text-right"><p>1,410</p></td>
-<td class="text-right"><p>-27%</p></td>
-<td class="text-right"><p>62.53 / 45.06</p></td>
-<td class="text-right"><p>69.92 / 57.49</p></td>
+<td class="text-right"><p>3,772</p></td>
+<td class="text-right"><p>3,748</p></td>
+<td class="text-right"><p>+1%</p></td>
+<td class="text-right"><p>16.59 / 16.75</p></td>
+<td class="text-right"><p>23.35 / 23.98</p></td>
 </tr>
-<tr class="row-odd"><td><p>quart</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>5,259</p></td>
-<td class="text-right"><p>5,307</p></td>
-<td class="text-right"><p>-1%</p></td>
-<td class="text-right"><p>11.84 / 11.90</p></td>
-<td class="text-right"><p>24.18 / 23.44</p></td>
+<tr class="row-odd"><td><p>flask</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>2,932</p></td>
+<td class="text-right"><p>3,917</p></td>
+<td class="text-right"><p>-25%</p></td>
+<td class="text-right"><p>21.39 / 15.86</p></td>
+<td class="text-right"><p>29.22 / 24.94</p></td>
 </tr>
 <tr class="row-even"><td><p>quart</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>4,815</p></td>
-<td class="text-right"><p>4,452</p></td>
-<td class="text-right"><p>+8%</p></td>
-<td class="text-right"><p>13.15 / 13.96</p></td>
-<td class="text-right"><p>23.97 / 26.34</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>5,183</p></td>
+<td class="text-right"><p>5,404</p></td>
+<td class="text-right"><p>-4%</p></td>
+<td class="text-right"><p>12.34 / 11.54</p></td>
+<td class="text-right"><p>26.02 / 22.48</p></td>
 </tr>
 <tr class="row-odd"><td><p>quart</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>4,766</p></td>
+<td class="text-right"><p>5,089</p></td>
+<td class="text-right"><p>-6%</p></td>
+<td class="text-right"><p>13.26 / 12.50</p></td>
+<td class="text-right"><p>27.33 / 23.98</p></td>
+</tr>
+<tr class="row-even"><td><p>quart</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>4,478</p></td>
-<td class="text-right"><p>4,590</p></td>
-<td class="text-right"><p>-2%</p></td>
-<td class="text-right"><p>13.87 / 13.99</p></td>
-<td class="text-right"><p>25.20 / 26.66</p></td>
+<td class="text-right"><p>4,477</p></td>
+<td class="text-right"><p>4,706</p></td>
+<td class="text-right"><p>-5%</p></td>
+<td class="text-right"><p>14.16 / 13.53</p></td>
+<td class="text-right"><p>27.87 / 24.75</p></td>
+</tr>
+<tr class="row-odd"><td><p>quart</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>3,305</p></td>
+<td class="text-right"><p>4,971</p></td>
+<td class="text-right"><p>-34%</p></td>
+<td class="text-right"><p>19.00 / 12.58</p></td>
+<td class="text-right"><p>33.06 / 24.55</p></td>
 </tr>
 <tr class="row-even"><td><p>tornado</p></td>
 <td><p>GET /plain</p></td>
-<td class="text-right"><p>7,775</p></td>
-<td class="text-right"><p>8,179</p></td>
-<td class="text-right"><p>-5%</p></td>
-<td class="text-right"><p>8.12 / 7.77</p></td>
-<td class="text-right"><p>10.58 / 8.60</p></td>
+<td class="text-right"><p>7,669</p></td>
+<td class="text-right"><p>8,347</p></td>
+<td class="text-right"><p>-8%</p></td>
+<td class="text-right"><p>8.24 / 7.54</p></td>
+<td class="text-right"><p>14.25 / 12.91</p></td>
 </tr>
 <tr class="row-odd"><td><p>tornado</p></td>
 <td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>7,122</p></td>
-<td class="text-right"><p>7,226</p></td>
-<td class="text-right"><p>-1%</p></td>
-<td class="text-right"><p>8.87 / 8.72</p></td>
-<td class="text-right"><p>10.42 / 14.46</p></td>
+<td class="text-right"><p>7,100</p></td>
+<td class="text-right"><p>7,366</p></td>
+<td class="text-right"><p>-4%</p></td>
+<td class="text-right"><p>8.90 / 8.61</p></td>
+<td class="text-right"><p>14.09 / 9.96</p></td>
 </tr>
 <tr class="row-even"><td><p>tornado</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>7,141</p></td>
-<td class="text-right"><p>7,348</p></td>
-<td class="text-right"><p>-3%</p></td>
-<td class="text-right"><p>8.89 / 8.59</p></td>
-<td class="text-right"><p>9.66 / 14.44</p></td>
+<td class="text-right"><p>7,049</p></td>
+<td class="text-right"><p>7,714</p></td>
+<td class="text-right"><p>-9%</p></td>
+<td class="text-right"><p>8.93 / 8.23</p></td>
+<td class="text-right"><p>14.90 / 9.15</p></td>
 </tr>
-<tr class="row-odd"><td><p>robyn</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>22,709</p></td>
-<td class="text-right"><p>21,122</p></td>
-<td class="text-right"><p>+8%</p></td>
-<td class="text-right"><p>2.63 / 2.78</p></td>
-<td class="text-right"><p>5.11 / 5.72</p></td>
+<tr class="row-odd"><td><p>tornado</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>4,673</p></td>
+<td class="text-right"><p>7,605</p></td>
+<td class="text-right"><p>-39%</p></td>
+<td class="text-right"><p>13.54 / 8.39</p></td>
+<td class="text-right"><p>19.16 / 8.99</p></td>
 </tr>
 <tr class="row-even"><td><p>robyn</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>19,899</p></td>
-<td class="text-right"><p>19,713</p></td>
-<td class="text-right"><p>+1%</p></td>
-<td class="text-right"><p>2.79 / 3.01</p></td>
-<td class="text-right"><p>6.56 / 6.04</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>21,114</p></td>
+<td class="text-right"><p>21,992</p></td>
+<td class="text-right"><p>-4%</p></td>
+<td class="text-right"><p>2.68 / 2.67</p></td>
+<td class="text-right"><p>5.88 / 5.36</p></td>
 </tr>
 <tr class="row-odd"><td><p>robyn</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>17,663</p></td>
+<td class="text-right"><p>20,815</p></td>
+<td class="text-right"><p>-15%</p></td>
+<td class="text-right"><p>2.95 / 2.85</p></td>
+<td class="text-right"><p>7.76 / 5.98</p></td>
+</tr>
+<tr class="row-even"><td><p>robyn</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>18,983</p></td>
-<td class="text-right"><p>19,040</p></td>
-<td class="text-right"><p>-0%</p></td>
-<td class="text-right"><p>2.91 / 3.09</p></td>
-<td class="text-right"><p>7.36 / 6.35</p></td>
+<td class="text-right"><p>20,311</p></td>
+<td class="text-right"><p>18,640</p></td>
+<td class="text-right"><p>+9%</p></td>
+<td class="text-right"><p>2.85 / 2.94</p></td>
+<td class="text-right"><p>6.18 / 7.81</p></td>
+</tr>
+<tr class="row-odd"><td><p>robyn</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>17,747</p></td>
+<td class="text-right"><p>13,819</p></td>
+<td class="text-right"><p>+28%</p></td>
+<td class="text-right"><p>3.33 / 3.82</p></td>
+<td class="text-right"><p>6.82 / 9.85</p></td>
 </tr>
 <tr class="row-even"><td><p>falcon</p></td>
 <td><p>GET /plain</p></td>
-<td class="text-right"><p>1,941</p></td>
-<td class="text-right"><p>1,934</p></td>
-<td class="text-right"><p>+0%</p></td>
-<td class="text-right"><p>28.61 / 30.66</p></td>
-<td class="text-right"><p>49.10 / 53.61</p></td>
+<td class="text-right"><p>8,239</p></td>
+<td class="text-right"><p>7,475</p></td>
+<td class="text-right"><p>+10%</p></td>
+<td class="text-right"><p>7.54 / 8.22</p></td>
+<td class="text-right"><p>11.05 / 14.91</p></td>
 </tr>
 <tr class="row-odd"><td><p>falcon</p></td>
 <td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>2,334</p></td>
-<td class="text-right"><p>1,255</p></td>
-<td class="text-right"><p>+86%</p></td>
-<td class="text-right"><p>27.29 / 52.20</p></td>
-<td class="text-right"><p>37.88 / 58.26</p></td>
+<td class="text-right"><p>7,886</p></td>
+<td class="text-right"><p>6,356</p></td>
+<td class="text-right"><p>+24%</p></td>
+<td class="text-right"><p>7.77 / 9.57</p></td>
+<td class="text-right"><p>12.73 / 18.62</p></td>
 </tr>
 <tr class="row-even"><td><p>falcon</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>2,130</p></td>
-<td class="text-right"><p>1,423</p></td>
-<td class="text-right"><p>+50%</p></td>
-<td class="text-right"><p>29.87 / 47.81</p></td>
-<td class="text-right"><p>37.46 / 61.12</p></td>
+<td class="text-right"><p>7,051</p></td>
+<td class="text-right"><p>5,888</p></td>
+<td class="text-right"><p>+20%</p></td>
+<td class="text-right"><p>8.86 / 10.68</p></td>
+<td class="text-right"><p>13.96 / 14.50</p></td>
 </tr>
-<tr class="row-odd"><td><p>falcon-asgi</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>11,163</p></td>
-<td class="text-right"><p>10,844</p></td>
-<td class="text-right"><p>+3%</p></td>
-<td class="text-right"><p>5.31 / 6.01</p></td>
-<td class="text-right"><p>10.62 / 10.75</p></td>
+<tr class="row-odd"><td><p>falcon</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>4,289</p></td>
+<td class="text-right"><p>5,877</p></td>
+<td class="text-right"><p>-27%</p></td>
+<td class="text-right"><p>14.43 / 10.51</p></td>
+<td class="text-right"><p>23.96 / 18.28</p></td>
 </tr>
 <tr class="row-even"><td><p>falcon-asgi</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>10,797</p></td>
-<td class="text-right"><p>10,000</p></td>
-<td class="text-right"><p>+8%</p></td>
-<td class="text-right"><p>6.27 / 5.99</p></td>
-<td class="text-right"><p>10.13 / 11.81</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>11,000</p></td>
+<td class="text-right"><p>11,433</p></td>
+<td class="text-right"><p>-4%</p></td>
+<td class="text-right"><p>5.73 / 5.44</p></td>
+<td class="text-right"><p>10.14 / 9.87</p></td>
 </tr>
 <tr class="row-odd"><td><p>falcon-asgi</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>10,690</p></td>
+<td class="text-right"><p>10,673</p></td>
+<td class="text-right"><p>+0%</p></td>
+<td class="text-right"><p>5.98 / 5.45</p></td>
+<td class="text-right"><p>10.01 / 10.82</p></td>
+</tr>
+<tr class="row-even"><td><p>falcon-asgi</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>9,073</p></td>
-<td class="text-right"><p>8,773</p></td>
-<td class="text-right"><p>+3%</p></td>
-<td class="text-right"><p>6.94 / 7.24</p></td>
-<td class="text-right"><p>12.63 / 12.93</p></td>
+<td class="text-right"><p>9,099</p></td>
+<td class="text-right"><p>9,107</p></td>
+<td class="text-right"><p>-0%</p></td>
+<td class="text-right"><p>7.03 / 7.05</p></td>
+<td class="text-right"><p>11.65 / 12.33</p></td>
+</tr>
+<tr class="row-odd"><td><p>falcon-asgi</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>5,676</p></td>
+<td class="text-right"><p>9,547</p></td>
+<td class="text-right"><p>-41%</p></td>
+<td class="text-right"><p>10.00 / 6.00</p></td>
+<td class="text-right"><p>20.54 / 12.63</p></td>
 </tr>
 <tr class="row-even"><td><p>aiohttp</p></td>
 <td><p>GET /plain</p></td>
-<td class="text-right"><p>33,336</p></td>
-<td class="text-right"><p>33,848</p></td>
-<td class="text-right"><p>-2%</p></td>
-<td class="text-right"><p>1.91 / 1.87</p></td>
-<td class="text-right"><p>2.06 / 2.23</p></td>
+<td class="text-right"><p>32,586</p></td>
+<td class="text-right"><p>35,630</p></td>
+<td class="text-right"><p>-9%</p></td>
+<td class="text-right"><p>1.94 / 1.79</p></td>
+<td class="text-right"><p>2.28 / 1.96</p></td>
 </tr>
 <tr class="row-odd"><td><p>aiohttp</p></td>
 <td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>29,996</p></td>
-<td class="text-right"><p>27,975</p></td>
-<td class="text-right"><p>+7%</p></td>
-<td class="text-right"><p>2.12 / 2.26</p></td>
-<td class="text-right"><p>2.34 / 2.59</p></td>
+<td class="text-right"><p>29,624</p></td>
+<td class="text-right"><p>29,242</p></td>
+<td class="text-right"><p>+1%</p></td>
+<td class="text-right"><p>2.14 / 2.16</p></td>
+<td class="text-right"><p>2.33 / 2.79</p></td>
 </tr>
 <tr class="row-even"><td><p>aiohttp</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>22,943</p></td>
-<td class="text-right"><p>22,162</p></td>
-<td class="text-right"><p>+4%</p></td>
-<td class="text-right"><p>2.77 / 2.83</p></td>
-<td class="text-right"><p>2.96 / 3.59</p></td>
+<td class="text-right"><p>22,720</p></td>
+<td class="text-right"><p>23,272</p></td>
+<td class="text-right"><p>-2%</p></td>
+<td class="text-right"><p>2.79 / 2.69</p></td>
+<td class="text-right"><p>3.49 / 4.36</p></td>
 </tr>
-<tr class="row-odd"><td><p>litestar</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>9,318</p></td>
-<td class="text-right"><p>9,861</p></td>
-<td class="text-right"><p>-6%</p></td>
-<td class="text-right"><p>7.01 / 6.78</p></td>
-<td class="text-right"><p>12.22 / 11.07</p></td>
+<tr class="row-odd"><td><p>aiohttp</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>9,553</p></td>
+<td class="text-right"><p>23,539</p></td>
+<td class="text-right"><p>-59%</p></td>
+<td class="text-right"><p>6.66 / 2.66</p></td>
+<td class="text-right"><p>7.30 / 4.63</p></td>
 </tr>
 <tr class="row-even"><td><p>litestar</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>8,618</p></td>
-<td class="text-right"><p>9,357</p></td>
+<td><p>GET /plain</p></td>
+<td class="text-right"><p>9,326</p></td>
+<td class="text-right"><p>10,180</p></td>
 <td class="text-right"><p>-8%</p></td>
-<td class="text-right"><p>7.74 / 6.94</p></td>
-<td class="text-right"><p>12.12 / 12.22</p></td>
+<td class="text-right"><p>6.87 / 5.69</p></td>
+<td class="text-right"><p>11.00 / 11.51</p></td>
 </tr>
 <tr class="row-odd"><td><p>litestar</p></td>
+<td><p>GET /items/{id}?q</p></td>
+<td class="text-right"><p>8,617</p></td>
+<td class="text-right"><p>9,741</p></td>
+<td class="text-right"><p>-12%</p></td>
+<td class="text-right"><p>7.44 / 6.51</p></td>
+<td class="text-right"><p>12.65 / 11.53</p></td>
+</tr>
+<tr class="row-even"><td><p>litestar</p></td>
 <td><p>POST /items</p></td>
-<td class="text-right"><p>6,796</p></td>
-<td class="text-right"><p>7,490</p></td>
-<td class="text-right"><p>-9%</p></td>
-<td class="text-right"><p>10.10 / 8.85</p></td>
-<td class="text-right"><p>16.12 / 13.51</p></td>
+<td class="text-right"><p>6,782</p></td>
+<td class="text-right"><p>7,730</p></td>
+<td class="text-right"><p>-12%</p></td>
+<td class="text-right"><p>9.48 / 8.69</p></td>
+<td class="text-right"><p>15.32 / 14.57</p></td>
+</tr>
+<tr class="row-odd"><td><p>litestar</p></td>
+<td><p>GET /large</p></td>
+<td class="text-right"><p>7,970</p></td>
+<td class="text-right"><p>8,921</p></td>
+<td class="text-right"><p>-11%</p></td>
+<td class="text-right"><p>7.53 / 6.52</p></td>
+<td class="text-right"><p>14.61 / 13.05</p></td>
 </tr>
 </tbody>
 </table>
