@@ -6,7 +6,7 @@ from robyn.ws import WebSocketDisconnect as NativeDisconnect
 from ..datastructures import FormData, UploadFile
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import StreamingResponse
+from ..responses import FileResponse, StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 
@@ -69,6 +69,8 @@ def _http(route: CompiledRoute):
             native=request,
         )
         response = await route.dispatch(native_request)
+        if isinstance(response, FileResponse):
+            response = await response._in_memory()
         out = Headers({})
         for k, v in response.headers.multi_items():
             out.append(k, v)
@@ -100,7 +102,8 @@ def merge_openapi(app: Robyn, routes: list[CompiledRoute]) -> bool:
 
 def apply(app: Robyn, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:
     for route in routes:
-        for method in route.methods:
+        methods = route.methods + (("HEAD",) if "GET" in route.methods and "HEAD" not in route.methods else ())
+        for method in methods:
             app.add_route(method, route.pattern.render("robyn"), _http(route), include_in_schema=False)
     for socket in sockets:
         if socket.pattern.params:

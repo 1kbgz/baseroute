@@ -1,8 +1,11 @@
+import asyncio
+
 from aiohttp import WSMsgType, web
+from aiohttp.helpers import must_be_empty_body
 
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import StreamingResponse
+from ..responses import FileResponse, StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 
@@ -62,12 +65,34 @@ def _http(route: CompiledRoute):
             return web.Response(body=response.body, status=response.status, headers=response.headers.multi_items())
         out = web.StreamResponse(status=response.status, headers=response.headers.multi_items())
         await out.prepare(native)
-        async for chunk in response.body_iterator():
-            await out.write(chunk)
+        # aiohttp would send the body of a HEAD response written here
+        if not must_be_empty_body(native.method, response.status):
+            if isinstance(response, FileResponse):
+                await _send_file(native, out, response)
+            else:
+                await _write(out, response)
         await out.write_eof()
         return out
 
     return handler
+
+
+async def _write(out: web.StreamResponse, response: StreamingResponse) -> None:
+    async for chunk in response.body_iterator():
+        await out.write(chunk)
+
+
+async def _send_file(native: web.Request, out: web.StreamResponse, response: FileResponse) -> None:
+    # aiohttp's own FileResponse would also answer Range and conditional requests, which other frameworks do not
+    loop = asyncio.get_running_loop()
+    if (transport := native.transport) is None:
+        raise ConnectionResetError("Connection lost")
+    with await loop.run_in_executor(None, lambda: open(response.path, "rb")) as f:
+        try:
+            await loop.sendfile(transport, f)
+        except NotImplementedError:
+            # uvloop has no sendfile
+            await _write(out, response)
 
 
 def _websocket(route: CompiledWebSocket):

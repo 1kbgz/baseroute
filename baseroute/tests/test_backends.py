@@ -204,6 +204,52 @@ def test_file_response(server):
     assert r.headers["content-disposition"] == "attachment; filename*=utf-8''apps.py"
 
 
+APPS_PY = (Path(__file__).parent / "apps.py").read_bytes()
+
+
+@pytest.mark.parametrize("path", ["/api/file", "/api/file-chunked", "/api/file-rewrapped"])
+def test_file_response_headers(server, path):
+    backend, _, client = server
+    # range and conditional headers get the whole file on every framework, without the extras a native file response adds
+    r = client.get(path, headers={"range": "bytes=0-9", "if-modified-since": "Fri, 01 Jan 2100 00:00:00 GMT", "if-none-match": "*"})
+    assert r.status_code == 200
+    assert r.content == APPS_PY
+    assert r.headers["content-type"] == "text/x-python"
+    # a file larger than one chunk is streamed, and Robyn sends a stream chunked, without its content-length
+    assert r.headers.get("content-length") == (None if backend == "robyn" and path != "/api/file" else str(len(APPS_PY)))
+    assert (r.headers["x-file"], r.headers["x-baseroute"]) == ("yes", "GET")
+    assert r.headers.get_list("set-cookie") == ["seen=1; Path=/; SameSite=lax"]
+    assert not {"etag", "last-modified", "accept-ranges", "content-range", "content-disposition"} & set(r.headers)
+
+
+def _raw(port: int, request: bytes) -> bytes:
+    with socket.create_connection(("127.0.0.1", port)) as sock:
+        sock.sendall(request)
+        data = b""
+        while chunk := sock.recv(65536):
+            data += chunk
+    return data
+
+
+@pytest.mark.parametrize("path", ["/api/file", "/api/file-chunked", "/api/file-rewrapped"])
+def test_file_response_head(server, path):
+    backend, port, _ = server
+    head, _, body = _raw(port, f"HEAD {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".encode()).partition(b"\r\n\r\n")
+    assert head.startswith(b"HTTP/1.1 200 ")
+    if not (backend == "robyn" and path != "/api/file"):
+        assert f"content-length: {len(APPS_PY)}".encode() in head.lower()
+    assert body == b""
+
+
+def test_file_handle_closed_on_disconnect(server):
+    _, port, client = server
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}") as other, other.stream("GET", "/api/big") as r:
+        chunks = r.iter_raw()
+        next(chunks)
+        assert client.get("/api/big/open").json()["open"]
+    _until(lambda: not client.get("/api/big/open").json()["open"])
+
+
 def test_multipart_upload(server):
     backend, _, client = server
     r = client.post("/api/upload", data={"name": "report"}, files={"file": ("data.csv", b"a,b\n1,2\n", "text/csv")})
@@ -500,3 +546,126 @@ def test_aiohttp_send_after_disconnect():
     with pytest.raises(WebSocketDisconnect) as excinfo:
         asyncio.run(ws._send("hi"))
     assert excinfo.value.code == 1000
+
+
+@pytest.mark.parametrize("method", ["GET", "HEAD"])
+@pytest.mark.parametrize("backend", ["fastapi", "starlette", "litestar"])
+def test_asgi_pathsend(backend, method):
+    """uvicorn does not offer `http.response.pathsend`, so call the app directly as a server that does."""
+    pytest.importorskip(REQUIRES[backend])
+    from apps import HERE, make_app
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": "/api/file",
+        "raw_path": b"/api/file",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"host", b"testserver")],
+        "client": ("127.0.0.1", 1),
+        "server": ("testserver", 80),
+        "extensions": {"http.response.pathsend": {}},
+    }
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    asyncio.run(make_app(backend)(scope, receive, send))
+    start, end = sent
+    assert start["status"] == 200
+    assert start["headers"] == [
+        (b"x-file", b"yes"),
+        (b"content-type", b"text/x-python"),
+        (b"content-length", str(len(APPS_PY)).encode()),
+        (b"set-cookie", b"seen=1; Path=/; SameSite=lax"),
+        (b"x-baseroute", method.encode()),
+    ]
+    if method == "HEAD":
+        assert end == {"type": "http.response.body", "body": b""}
+    else:
+        assert end == {"type": "http.response.pathsend", "path": str(HERE.resolve())}
+
+
+def test_aiohttp_file_without_sendfile():
+    """uvloop has no `loop.sendfile`; the file is then written in chunks."""
+    pytest.importorskip("aiohttp")
+    from aiohttp import web
+
+    from baseroute import FileResponse, Router
+
+    router = Router()
+    router.get("/file")(lambda: FileResponse(Path(__file__).parent / "apps.py"))
+    app = router.apply(web.Application())
+
+    async def no_sendfile(*args, **kwargs):
+        raise NotImplementedError
+
+    async def main():
+        asyncio.get_running_loop().sendfile = no_sendfile
+        runner = web.AppRunner(app)
+        await runner.setup()
+        await web.TCPSite(runner, "127.0.0.1", 0).start()
+        try:
+            async with httpx.AsyncClient() as client:
+                return (await client.get(f"http://127.0.0.1:{runner.addresses[0][1]}/file")).content
+        finally:
+            await runner.cleanup()
+
+    assert asyncio.run(main()) == APPS_PY
+
+
+@pytest.mark.parametrize("size", [0, 3, 4, 9])
+def test_file_response_chunks(tmp_path, size):
+    from baseroute import FileResponse, Response
+
+    class SmallChunks(FileResponse):
+        chunk_size = 4
+
+    data = bytes(range(size))
+    (tmp_path / "data").write_bytes(data)
+    response = SmallChunks(tmp_path / "data", headers={"x-file": "yes"})
+
+    async def main():
+        return [chunk async for chunk in response.body_iterator()], await response._in_memory()
+
+    chunks, in_memory = asyncio.run(main())
+    assert chunks == [data[i : i + 4] for i in range(0, size, 4)]
+    if size <= 4:
+        assert type(in_memory) is Response
+        assert (in_memory.body, in_memory.status, in_memory.headers.multi_items()) == (
+            data,
+            200,
+            [("x-file", "yes"), ("content-type", "application/octet-stream")],
+        )
+    else:
+        assert in_memory is response
+
+
+def test_file_chunks_closed_before_read(tmp_path):
+    from baseroute.responses import _FileChunks
+
+    (tmp_path / "data").write_bytes(b"data")
+    chunks = _FileChunks(str(tmp_path / "data"), 4)
+    # a read still waiting for its thread when the response stopped does not open the file
+    chunks.close()
+    assert (chunks.read(), chunks.file) == (b"", None)
+
+
+def test_aiohttp_file_after_disconnect():
+    pytest.importorskip("aiohttp")
+    from types import SimpleNamespace
+
+    from baseroute import FileResponse
+    from baseroute.backends.aiohttp import _send_file
+
+    with pytest.raises(ConnectionResetError):
+        gone = SimpleNamespace(transport=None)
+        asyncio.run(_send_file(gone, None, FileResponse(Path(__file__).parent / "apps.py")))  # ty: ignore[invalid-argument-type]
