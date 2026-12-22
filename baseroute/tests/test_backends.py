@@ -70,6 +70,13 @@ def test_html_index(server):
     assert r.headers["content-type"].startswith("text/html")
 
 
+def test_no_etag(server):
+    _, _, client = server
+    r = client.get("/api/items/1")
+    assert "etag" not in r.headers
+    assert client.get("/api/items/1", headers={"if-none-match": '"x"'}).status_code == 200
+
+
 def test_path_and_query_params(server):
     _, _, client = server
     r = client.get("/api/items/42", params={"q": "hello", "limit": "3"})

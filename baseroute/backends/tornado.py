@@ -8,7 +8,7 @@ from tornado.websocket import WebSocketClosedError, WebSocketHandler
 from ..datastructures import Address
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import StreamingResponse
+from ..responses import FileResponse, Response, StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 
@@ -39,15 +39,20 @@ class TornadoWebSocket(WebSocket):
         self.native.close(code, reason or None)
 
 
+# a body declared this small is read whole before the dispatch starts; tornado reads 64 KiB at a time anyway
+_BUFFERED = 65536
+
+
 class TornadoRequest(Request):
     """Reads the url, headers and client from tornado's request when first used."""
 
-    def __init__(self, handler: RequestHandler, stream: AsyncIterator[bytes]):
+    def __init__(self, handler: RequestHandler, body: bytes | None, stream: AsyncIterator[bytes] | None):
         native = handler.request
         self.native = native
         self.method = native.method or "GET"
         self.path_params = dict(handler.path_kwargs)
         self.state = {}
+        self._body = body
         self._stream = stream
 
     def _read_url(self) -> str:
@@ -62,13 +67,21 @@ class TornadoRequest(Request):
 
 @stream_request_body
 class _Handler(RequestHandler):
-    """Starts the dispatch once the headers arrive and feeds it the body as tornado reads it."""
+    """Starts the dispatch once the headers arrive and feeds it the body as tornado reads it, unless the body is small."""
 
     route: CompiledRoute
+    response: "asyncio.Future[Response]"
+    # the body read so far, when it is read whole before the dispatch
+    parts: list[bytes] | None = None
 
     def prepare(self) -> None:
+        headers = self.request.headers
+        length = headers.get("Content-Length", "0")
+        if "Transfer-Encoding" not in headers and length.isdigit() and int(length) <= _BUFFERED:
+            self.parts = []
+            return
         self.chunks: asyncio.Queue[bytes | None] = asyncio.Queue(1)
-        request = TornadoRequest(self, self._stream())
+        request = TornadoRequest(self, None, self._stream())
         self.response = asyncio.ensure_future(self.route.endpoint(request.method)(request))
 
     async def _stream(self) -> AsyncIterator[bytes]:
@@ -82,17 +95,30 @@ class _Handler(RequestHandler):
         put.cancel()
 
     async def data_received(self, chunk: bytes) -> None:
-        await self._feed(chunk)
+        if self.parts is not None:
+            self.parts.append(chunk)
+        else:
+            await self._feed(chunk)
 
     def on_connection_close(self) -> None:
         # the client left before sending the whole body, so the dispatch would wait for the rest forever
-        if not self.request._body_future.done():
+        if self.parts is None and not self.request._body_future.done():
             self.response.cancel()
         super().on_connection_close()
 
+    def compute_etag(self) -> None:
+        # tornado would hash every GET body for an Etag; no other backend sends one
+        return None
+
     async def handle(self, **path_params: str) -> None:
-        await self._feed(None)
-        response = await self.response
+        if self.parts is not None:
+            request = TornadoRequest(self, b"".join(self.parts), None)
+            response = await self.route.endpoint(request.method)(request)
+        else:
+            await self._feed(None)
+            response = await self.response
+        if isinstance(response, FileResponse):
+            response = await response._in_memory()
         self.set_status(response.status)
         self.clear_header("Content-Type")
         for k, v in response.headers.multi_items():

@@ -68,8 +68,8 @@ def _http(route: CompiledRoute):
             out = NativeStreamingResponse(response.body_iterator(), response.status)
         else:
             out = NativeResponse(response.body, response.status)
-        for k, v in response.headers.multi_items():
-            out.headers.append(k, v)
+        # what out.headers.append does, without building starlette's header view
+        out.raw_headers += [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in response.headers.multi_items()]
         return out
 
     return endpoint

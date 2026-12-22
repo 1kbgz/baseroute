@@ -3,12 +3,12 @@ from litestar.enums import HttpMethod
 from litestar.handlers import HTTPRouteHandler, WebsocketRouteHandler
 from litestar.response.base import ASGIResponse
 from litestar.response.streaming import ASGIStreamingResponse
-from litestar.types import ASGIApp
+from litestar.types import ASGIApp, Receive, Scope, Send
 
 from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import FileResponse, StreamingResponse
+from ..responses import FileResponse, Response, StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 from ._asgi import PATHSEND, pathsend
@@ -63,6 +63,23 @@ class LitestarRequest(Request):
         return Address(*client) if client else None
 
 
+class _Sent:
+    """The ASGI app litestar's ASGIResponse amounts to for a complete body that its status allows, without its per-call setup."""
+
+    __slots__ = ("body", "headers", "status")
+
+    def __init__(self, response: Response):
+        self.status = response.status
+        self.body = response.body
+        self.headers = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in response.headers.multi_items()]
+        if "content-length" not in response.headers:
+            self.headers.append((b"content-length", str(len(self.body)).encode("latin-1")))
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await send({"type": "http.response.start", "status": self.status, "headers": self.headers})
+        await send({"type": "http.response.body", "body": self.body, "more_body": False})
+
+
 def _http(route: CompiledRoute):
     # litestar injects arguments by name: `request` is the raw request
     async def endpoint(request: NativeRequest) -> ASGIApp:
@@ -71,6 +88,8 @@ def _http(route: CompiledRoute):
             if PATHSEND in (request.scope.get("extensions") or {}):
                 return pathsend(response)
             response = await response._in_memory()
+        if not isinstance(response, StreamingResponse) and response.status >= 200 and response.status not in (204, 304):
+            return _Sent(response)
         headers = response.headers.multi_items()
         if isinstance(response, StreamingResponse):
             # typed as a dict, but takes header pairs like ASGIResponse
