@@ -8,12 +8,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from email.utils import format_datetime
 from http.cookies import SimpleCookie
-from json.encoder import encode_basestring
 from typing import IO, Any, ClassVar, Literal
 from urllib.parse import quote
 
 from ._threads import call_sync, iterate_sync
-from .baseroute import dumps
 from .datastructures import Headers
 
 __all__ = (
@@ -31,9 +29,25 @@ __all__ = (
 
 HeadersLike = Mapping[str, str] | Iterable[tuple[str, str]] | None
 
+try:
+    import xorjson
+except ImportError:  # no wheel for the platform
+    xorjson = None
+
 _json = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False)
-# not in the type stubs; None where the C accelerator is missing
-c_make_encoder = getattr(json.encoder, "c_make_encoder", None)
+# datetimes and dataclasses go to Python's encoder too, so they fail the same way with or without xorjson
+_XORJSON_OPTIONS = xorjson.OPT_PASSTHROUGH_DATETIME | xorjson.OPT_PASSTHROUGH_DATACLASS if xorjson is not None else 0
+
+
+def dumps(content: Any) -> bytes:
+    """Encode as compact JSON with xorjson, or with Python's `json` for what xorjson rejects or where it is not installed."""
+    if xorjson is not None:
+        try:
+            return xorjson.dumps(content, option=_XORJSON_OPTIONS)
+        except TypeError:
+            # integers beyond 64 bits, dict keys that are not strings, float subclasses, and types neither encoder knows
+            pass
+    return _json.encode(content).encode()
 
 
 class Response:
@@ -120,14 +134,7 @@ class JSONResponse(Response):
         self.body = self.render(content)
 
     def render(self, content: Any) -> bytes:
-        """`_json.encode(content).encode()`, in Rust for plain dicts, lists, strings, numbers, booleans and None."""
-        body = dumps(content)
-        if body is not None:
-            return body
-        if c_make_encoder is None:
-            return _json.encode(content).encode()
-        # the C encoder that `_json.encode` would build, built directly, which saves its Python-level setup per call
-        return "".join(c_make_encoder({}, _json.default, encode_basestring, None, ":", ",", False, False, True)(content, 0)).encode()
+        return dumps(content)
 
 
 class RedirectResponse(Response):

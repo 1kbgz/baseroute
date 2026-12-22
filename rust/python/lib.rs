@@ -1,6 +1,6 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyBytes, PyDict, PyFloat, PyInt, PyList, PyMapping, PyString, PyTuple};
+use pyo3::types::{PyDict, PyList, PyMapping, PyString};
 
 use ::baseroute::{Converter, Dialect, Pattern, PatternError, Value};
 
@@ -112,101 +112,11 @@ fn unquote_pairs<'py>(
     PyList::new(py, decoded)
 }
 
-/// Nesting deeper than this goes to Python's encoder, which reports cycles and recursion itself.
-const MAX_JSON_DEPTH: usize = 64;
-
-/// Write `value` as compact JSON. Returns false for anything this encoder leaves to Python's.
-fn write_json(out: &mut Vec<u8>, value: &Bound<'_, PyAny>, depth: usize) -> PyResult<bool> {
-    if value.is_none() {
-        out.extend_from_slice(b"null");
-    } else if let Ok(b) = value.cast::<PyBool>() {
-        out.extend_from_slice(if b.is_true() { b"true" } else { b"false" });
-    } else if let Ok(s) = value.cast::<PyString>() {
-        let Ok(text) = s.to_cow() else {
-            return Ok(false);
-        };
-        ::baseroute::write_json_str(out, &text);
-    } else if value.is_instance_of::<PyInt>() {
-        match value.extract::<i64>() {
-            Ok(i) => out.extend_from_slice(i.to_string().as_bytes()),
-            Err(_) => return Ok(false),
-        }
-    } else if value.is_exact_instance_of::<PyFloat>() {
-        let f = value.cast::<PyFloat>()?.value();
-        if f.is_nan() {
-            out.extend_from_slice(b"NaN");
-        } else if f.is_infinite() {
-            out.extend_from_slice(if f > 0.0 { b"Infinity" } else { b"-Infinity" });
-        } else {
-            // Python's repr picks the closest of the shortest round-trip forms, which Rust's formatting does not always
-            out.extend_from_slice(value.repr()?.to_cow()?.as_bytes());
-        }
-    } else if depth >= MAX_JSON_DEPTH {
-        return Ok(false);
-    } else if value.is_exact_instance_of::<PyDict>() {
-        let dict = value.cast::<PyDict>()?;
-        out.push(b'{');
-        for (i, (key, item)) in dict.iter().enumerate() {
-            if i > 0 {
-                out.push(b',');
-            }
-            let Ok(key) = key.cast::<PyString>() else {
-                return Ok(false);
-            };
-            let Ok(key) = key.to_cow() else {
-                return Ok(false);
-            };
-            ::baseroute::write_json_str(out, &key);
-            out.push(b':');
-            if !write_json(out, &item, depth + 1)? {
-                return Ok(false);
-            }
-        }
-        out.push(b'}');
-    } else if let Ok(list) = value.cast::<PyList>() {
-        out.push(b'[');
-        for (i, item) in list.iter().enumerate() {
-            if i > 0 {
-                out.push(b',');
-            }
-            if !write_json(out, &item, depth + 1)? {
-                return Ok(false);
-            }
-        }
-        out.push(b']');
-    } else if let Ok(tuple) = value.cast::<PyTuple>() {
-        out.push(b'[');
-        for (i, item) in tuple.iter().enumerate() {
-            if i > 0 {
-                out.push(b',');
-            }
-            if !write_json(out, &item, depth + 1)? {
-                return Ok(false);
-            }
-        }
-        out.push(b']');
-    } else {
-        return Ok(false);
-    }
-    Ok(true)
-}
-
-/// Encode `value` as `json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()` would,
-/// or return None when it holds something left to Python's encoder: types other than dict, list,
-/// tuple, str, int, float, bool and None, dict and float subclasses, non-string keys, integers beyond 64 bits,
-/// strings with lone surrogates, and deep nesting.
-#[pyfunction]
-fn dumps<'py>(py: Python<'py>, value: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyBytes>>> {
-    let mut out = Vec::with_capacity(64);
-    Ok(write_json(&mut out, value, 0)?.then(|| PyBytes::new(py, &out)))
-}
-
 #[pymodule]
 fn baseroute(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_class::<PathPattern>()?;
     m.add_function(wrap_pyfunction!(join, m)?)?;
     m.add_function(wrap_pyfunction!(parse_query, m)?)?;
-    m.add_function(wrap_pyfunction!(dumps, m)?)?;
     m.add_function(wrap_pyfunction!(unquote_pairs, m)?)?;
     Ok(())
 }

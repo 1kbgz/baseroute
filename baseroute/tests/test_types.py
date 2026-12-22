@@ -31,7 +31,7 @@ from baseroute import (
     UploadFile,
     WebSocketClose,
 )
-from baseroute.baseroute import dumps, unquote_pairs
+from baseroute.baseroute import unquote_pairs
 from baseroute.datastructures import Headers, QueryParams, parse_cookies
 
 
@@ -228,7 +228,7 @@ def test_response_types():
     assert Response(status=HTTPStatus.CREATED).status == 201
 
 
-def test_json_encoding_matches_json_dumps(monkeypatch):
+def test_json_encoding(monkeypatch):
     import baseroute.responses
 
     class Flag(IntEnum):
@@ -237,33 +237,32 @@ def test_json_encoding_matches_json_dumps(monkeypatch):
     class Ratio(float):
         pass
 
-    nested: list = []
-    for _ in range(100):
-        nested = [nested]
-    plain = [
-        {
-            "a": [1, -(2**63), 2**63 - 1, 2.5, 0.1 + 0.2, float("nan"), float("-inf"), 1e16, 5e-324, None, True, False],
-            "é": '\u2028\x00\x1f"\\\n\r\t\b\f',
-        },
+    def stdlib(value):
+        return json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
+
+    common = [
+        {"a": [1, -(2**63), 2**63 - 1, 2.5, 0.1 + 0.2, 1e16, None, True, False], "é": '\u2028\x00\x1f"\\\n\r\t\b\f'},
         "text",
         3,
         [(1, 2)],
         {},
         [],
         Flag.ON,
+        OrderedDict(a=1),
     ]
-    # left to Python's encoder: big integers, non-string keys, dict and float subclasses, deep nesting
-    fallback = [2**64, {1: "a", None: 2, 1.5: 3, False: 4}, OrderedDict(a=1), Ratio(0.5), nested]
-    values = plain + fallback
-    expected = [json.dumps(v, separators=(",", ":"), ensure_ascii=False).encode() for v in values]
-    assert [dumps(v) for v in plain] == expected[: len(plain)]
-    assert [dumps(v) for v in fallback] == [None] * len(fallback)
-    assert [JSONResponse(v).body for v in values] == expected
-    # the same through the C encoder alone, and through JSONEncoder.encode, used when the C encoder is missing
-    monkeypatch.setattr(baseroute.responses, "dumps", lambda value: None)
-    assert [JSONResponse(v).body for v in values] == expected
-    monkeypatch.setattr(baseroute.responses, "c_make_encoder", None)
-    assert [JSONResponse(v).body for v in values] == expected
+    # what xorjson rejects is encoded by Python's json: big integers, non-string keys, float subclasses
+    rejected = [2**64, {1: "a", None: 2, 1.5: 3, False: 4}, Ratio(0.5)]
+    assert [JSONResponse(v).body for v in common + rejected] == [stdlib(v) for v in common + rejected]
+    if baseroute.responses.xorjson is not None:
+        # xorjson writes NaN and infinity as null, and small floats without an exponent
+        assert JSONResponse([float("nan"), float("-inf"), 1e-05]).body == b"[null,null,0.00001]"
+    # datetimes and dataclasses fail as they do with Python's json
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        JSONResponse({"at": datetime(2030, 1, 1)})
+    # without xorjson, Python's json encodes everything
+    monkeypatch.setattr(baseroute.responses, "xorjson", None)
+    assert [JSONResponse(v).body for v in common + rejected] == [stdlib(v) for v in common + rejected]
+    assert JSONResponse([float("nan"), 1e-05]).body == b"[NaN,1e-05]"
     with pytest.raises(TypeError, match="not JSON serializable"):
         JSONResponse({"a": object()})
 

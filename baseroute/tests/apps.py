@@ -518,9 +518,9 @@ def build_router() -> Router:
     def index():
         return HTMLResponse("<h1>baseroute</h1>")
 
-    @router.get("/nan")
-    def nan():
-        return {"value": float("nan")}
+    @router.get("/big-integer")
+    def big_integer():
+        return {"value": 2**64}
 
     @router.websocket("/ws/echo")
     async def ws_echo(ws: WebSocket):

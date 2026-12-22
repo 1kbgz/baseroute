@@ -180,10 +180,13 @@ def test_request_details(server):
 
 def test_native_json(server):
     backend, _, client = server
-    r = client.get("/nan")
-    assert r.headers["content-type"].startswith("application/json")
-    # with native_json, Robyn encodes the dict itself, and writes NaN as null
-    assert r.text == ('{"value":null}' if backend == "robyn-native-json" else '{"value":NaN}')
+    r = client.get("/big-integer")
+    if backend == "robyn-native-json":
+        # Robyn encodes the dict itself, and cannot encode integers beyond 64 bits
+        assert r.status_code == 500
+    else:
+        assert r.headers["content-type"].startswith("application/json")
+        assert r.text == '{"value":18446744073709551616}'
 
 
 def test_cookies(server):
