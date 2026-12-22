@@ -2,8 +2,11 @@
 
 import asyncio
 import base64
+import gc
 import hashlib
+import io
 import sys
+import tempfile
 import threading
 import time
 from contextvars import ContextVar
@@ -326,6 +329,41 @@ def build_router() -> Router:
     @api.get("/download")
     def download():
         return FileResponse(HERE, filename="apps.py")
+
+    @api.get("/file")
+    def file():
+        response = FileResponse(HERE, headers={"x-file": "yes"})
+        response.set_cookie("seen", "1")
+        return response
+
+    async def rewrap(request, call_next):
+        response = await call_next(request)
+        return StreamingResponse(response.body_iterator(), response.status, response.headers.multi_items())
+
+    api.get("/file-rewrapped", middleware=[rewrap])(file)
+
+    class SmallChunks(FileResponse):
+        chunk_size = 4096
+
+    @api.get("/file-chunked")
+    def file_chunked():
+        response = SmallChunks(HERE, headers={"x-file": "yes"})
+        response.set_cookie("seen", "1")
+        return response
+
+    # sparse where the file system allows, and larger than the socket buffers, so a client that stops reading stops the send;
+    # shared by every server and never deleted, because servers stopped with SIGTERM skip atexit
+    big = Path(tempfile.gettempdir()) / "baseroute-tests-big.bin"
+    with open(big, "ab") as f:
+        f.truncate(64 * 1024 * 1024)
+
+    @api.get("/big")
+    def big_file():
+        return FileResponse(big)
+
+    @api.get("/big/open")
+    def big_open():
+        return {"open": any(isinstance(o, io.BufferedReader) and o.name == str(big) and not o.closed for o in gc.get_objects())}
 
     @api.post("/upload")
     async def upload(form: FormData):

@@ -5,7 +5,7 @@ import quart
 from werkzeug.datastructures import Headers
 
 from ..requests import Request
-from ..responses import StreamingResponse
+from ..responses import FileResponse, StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 
@@ -49,6 +49,8 @@ def _http(route: CompiledRoute):
             native=native,
         )
         response = await route.dispatch(request)
+        if isinstance(response, FileResponse):
+            response = await response._in_memory()
         body = response.body_iterator() if isinstance(response, StreamingResponse) else response.body
         return quart.Response(body, response.status, Headers(response.headers.multi_items()))
 

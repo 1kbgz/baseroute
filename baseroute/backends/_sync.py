@@ -6,7 +6,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator
 from typing import IO, Any, TypeVar
 
 from .._threads import sync_inline
-from ..responses import Response, StreamingResponse
+from ..responses import FileResponse, Response, StreamingResponse
 
 T = TypeVar("T")
 
@@ -44,7 +44,7 @@ def run(coro: Coroutine[Any, Any, T]) -> T:
 
 
 def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Generator[bytes, None, None] | None]:
-    """Run `dispatch` and, for a streaming response, return a sync iterator over its body.
+    """Run `dispatch` and, for a streaming response other than a file, return a sync iterator over its body.
 
     The body runs on the same loop and context as `dispatch`, so async generators keep working.
     """
@@ -56,7 +56,7 @@ def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Gen
     except BaseException:
         _release(runner)
         raise
-    if not isinstance(response, StreamingResponse):
+    if not isinstance(response, StreamingResponse) or isinstance(response, FileResponse):
         _release(runner)
         return response, None
     return response, _drain(runner, context, response.body_iterator())

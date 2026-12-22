@@ -3,9 +3,11 @@ import itertools
 from socket import SHUT_WR
 
 import flask
+from werkzeug.wsgi import wrap_file
 
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
+from ..responses import FileResponse
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 from ._sync import read_chunks, run, run_response
@@ -62,6 +64,10 @@ def _http(route: CompiledRoute):
             native=native,
         )
         response, chunks = run_response(route.dispatch(request))
+        if isinstance(response, FileResponse):
+            # the server's wsgi.file_wrapper, when it has one, can send the file with sendfile
+            body = wrap_file(native.environ, open(response.path, "rb"), response.chunk_size)  # noqa: SIM115 closed by the server
+            return flask.Response(body, response.status, response.headers.multi_items(), direct_passthrough=True)
         return flask.Response(response.body if chunks is None else chunks, response.status, response.headers.multi_items())
 
     return view

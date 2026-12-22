@@ -1,15 +1,17 @@
+import asyncio
 import json
 import mimetypes
 import os
+import threading
 from collections.abc import AsyncGenerator, AsyncIterable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from email.utils import format_datetime
 from http.cookies import SimpleCookie
-from typing import Any, ClassVar, Literal
+from typing import IO, Any, ClassVar, Literal
 from urllib.parse import quote
 
-from ._threads import iterate_sync
+from ._threads import call_sync, iterate_sync
 from .datastructures import Headers
 
 __all__ = (
@@ -138,10 +140,13 @@ class StreamingResponse(Response):
 
 
 class FileResponse(StreamingResponse):
-    """Stream a file from disk. With `filename`, browsers download it under that name."""
+    """Stream a file from disk. With `filename`, browsers download it under that name.
+
+    Adapters send `path` with the framework's own file sending where one exists; elsewhere the body is `body_iterator()`.
+    """
 
     # each chunk is read in a worker thread on async frameworks, so larger chunks mean fewer thread hops
-    chunk_size = 256 * 1024
+    chunk_size = 1024 * 1024
 
     def __init__(
         self,
@@ -153,15 +158,75 @@ class FileResponse(StreamingResponse):
     ):
         self.path = os.fspath(path)
         media_type = media_type or mimetypes.guess_type(filename or self.path)[0] or "application/octet-stream"
-        super().__init__(self._read(), status, headers, media_type)
-        self.headers["content-length"] = str(os.stat(self.path).st_size)
+        # the body comes from body_iterator() or the framework, not from content
+        super().__init__((), status, headers, media_type)
+        self._size = os.stat(self.path).st_size
+        self.headers["content-length"] = str(self._size)
         if filename is not None:
             self.headers["content-disposition"] = f"attachment; filename*=utf-8''{quote(filename)}"
 
-    def _read(self) -> Iterable[bytes]:
-        with open(self.path, "rb") as f:
-            while chunk := f.read(self.chunk_size):
+    async def _in_memory(self) -> Response:
+        """A plain response holding the file, read in one step, if it fits in one chunk; otherwise this response.
+
+        Frameworks send a plain response with less work than a stream. It has no `content-length`: the framework sets it from the body.
+        """
+        if self._size > self.chunk_size:
+            return self
+        out = Response(await call_sync(_read_file, self.path, self.chunk_size), self.status)
+        out.headers = Headers(self.headers.multi_items())
+        del out.headers["content-length"]
+        return out
+
+    async def body_iterator(self) -> AsyncGenerator[bytes, None]:
+        chunks = _FileChunks(self.path, self.chunk_size)
+        try:
+            while chunk := await call_sync(chunks.read):
                 yield chunk
+                if chunks.done:
+                    return
+        finally:
+            if not chunks.done:
+                # not awaited, like iterate_sync: the caller may be cancelled while a read is still running in its thread
+                asyncio.get_running_loop().run_in_executor(None, chunks.close)
+
+
+def _read_file(path: str, size: int) -> bytes:
+    with open(path, "rb") as f:
+        return f.read(size)
+
+
+class _FileChunks:
+    """Read a file in chunks: the first read opens it, and the read that reaches its end closes it.
+
+    A read shorter than the chunk size means the end, so a file that fits in one chunk takes one read.
+    """
+
+    def __init__(self, path: str, size: int):
+        self.path = path
+        self.size = size
+        self.file: IO[bytes] | None = None
+        self.done = False
+        self.lock = threading.Lock()
+
+    def read(self) -> bytes:
+        with self.lock:
+            if self.done:
+                return b""
+            if self.file is None:
+                self.file = open(self.path, "rb")  # noqa: SIM115 closed by _close()
+            chunk = self.file.read(self.size)
+            if len(chunk) < self.size:
+                self._close()
+            return chunk
+
+    def close(self) -> None:
+        with self.lock:
+            self._close()
+
+    def _close(self) -> None:
+        self.done = True
+        if self.file is not None:
+            self.file.close()
 
 
 @dataclass

@@ -7,9 +7,10 @@ from litestar.types import ASGIApp
 
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import StreamingResponse
+from ..responses import FileResponse, StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
+from ._asgi import PATHSEND, pathsend
 
 
 class LitestarWebSocket(WebSocket):
@@ -51,6 +52,10 @@ def _http(route: CompiledRoute):
                 native=request,
             )
         )
+        if isinstance(response, FileResponse):
+            if PATHSEND in (request.scope.get("extensions") or {}):
+                return pathsend(response)
+            response = await response._in_memory()
         headers = response.headers.multi_items()
         if isinstance(response, StreamingResponse):
             # typed as a dict, but takes header pairs like ASGIResponse

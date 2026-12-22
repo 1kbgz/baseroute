@@ -1,13 +1,15 @@
 from starlette.requests import Request as NativeRequest
 from starlette.responses import Response as NativeResponse, StreamingResponse as NativeStreamingResponse
 from starlette.routing import Route, WebSocketRoute
+from starlette.types import ASGIApp
 from starlette.websockets import WebSocket as NativeWebSocket
 
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import StreamingResponse
+from ..responses import FileResponse, StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
+from ._asgi import PATHSEND, pathsend
 
 
 class StarletteWebSocket(WebSocket):
@@ -31,7 +33,7 @@ class StarletteWebSocket(WebSocket):
 
 
 def _http(route: CompiledRoute):
-    async def endpoint(native: NativeRequest) -> NativeResponse:
+    async def endpoint(native: NativeRequest) -> ASGIApp:
         request = Request(
             native.method,
             str(native.url),
@@ -42,6 +44,10 @@ def _http(route: CompiledRoute):
             native=native,
         )
         response = await route.dispatch(request)
+        if isinstance(response, FileResponse):
+            if PATHSEND in native.scope.get("extensions", {}):
+                return pathsend(response)
+            response = await response._in_memory()
         if isinstance(response, StreamingResponse):
             out = NativeStreamingResponse(response.body_iterator(), response.status)
         else:

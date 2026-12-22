@@ -1,9 +1,10 @@
 import falcon
 import falcon.asgi
+from falcon.app_helpers import CloseableStreamIterator
 
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import Response, StreamingResponse
+from ..responses import FileResponse, Response, StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 from ._sync import read_chunks, run_response
@@ -63,7 +64,13 @@ def _wsgi_responder(route: CompiledRoute):
     def responder(self, req, resp, **path_params):
         response, chunks = run_response(route.dispatch(_request(req, path_params, _wsgi_body(req))))
         _write(resp, response)
-        if chunks is None:
+        if isinstance(response, FileResponse):
+            # falcon drops the body of a HEAD response without closing it, so the file is only opened for a body;
+            # the server's wsgi.file_wrapper, when it has one, can send it with sendfile
+            if req.method != "HEAD":
+                wrap = req.env.get("wsgi.file_wrapper", CloseableStreamIterator)
+                resp.stream = wrap(open(response.path, "rb"), response.chunk_size)  # noqa: SIM115 closed by the server
+        elif chunks is None:
             resp.data = response.body
         else:
             resp.stream = chunks
@@ -74,6 +81,8 @@ def _wsgi_responder(route: CompiledRoute):
 def _asgi_responder(route: CompiledRoute):
     async def responder(self, req, resp, **path_params):
         response = await route.dispatch(_request(req, path_params, req.stream))
+        if isinstance(response, FileResponse):
+            response = await response._in_memory()
         _write(resp, response)
         if isinstance(response, StreamingResponse):
             resp.stream = response.body_iterator()
