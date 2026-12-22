@@ -194,7 +194,7 @@ def latest_export():
     return FileResponse("/var/exports/latest.csv", filename="export.csv")
 ```
 
-The file is read in 64 KiB chunks. `filename` makes browsers download it under that name; leave it out to display the file inline. The content type is guessed from the file extension unless you pass `media_type`.
+The file is read in 256 KiB chunks. `filename` makes browsers download it under that name; leave it out to display the file inline. The content type is guessed from the file extension unless you pass `media_type`.
 
 ### How to stream a response
 

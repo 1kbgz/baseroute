@@ -438,7 +438,7 @@
     <span class="k">return</span> <span class="n">FileResponse</span><span class="p">(</span><span class="s2">"/var/exports/latest.csv"</span><span class="p">,</span> <span class="n">filename</span><span class="o">=</span><span class="s2">"export.csv"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>The file is read in 64 KiB chunks. <code class="docutils literal notranslate"><span class="pre">filename</span></code> makes browsers download it under that name; leave it out to display the file inline. The content type is guessed from the file extension unless you pass <code class="docutils literal notranslate"><span class="pre">media_type</span></code>.</p>
+<p>The file is read in 256 KiB chunks. <code class="docutils literal notranslate"><span class="pre">filename</span></code> makes browsers download it under that name; leave it out to display the file inline. The content type is guessed from the file extension unless you pass <code class="docutils literal notranslate"><span class="pre">media_type</span></code>.</p>
 </section>
 <section id="how-to-stream-a-response">
 <h3>How to stream a response<a class="headerlink" href="#how-to-stream-a-response" title="Link to this heading">¶</a></h3>
