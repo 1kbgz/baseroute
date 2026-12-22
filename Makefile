@@ -119,13 +119,16 @@ tests: test
 ##############
 # BENCHMARKS #
 ##############
-.PHONY: benchmark benchmark-http
+.PHONY: benchmark benchmark-http benchmark-check
 
 benchmark:  ## time baseroute's per-request work in process
-	python -m pytest -p no:cacheprovider benchmarks
+	python -m pytest -p no:cacheprovider benchmarks/test_hot_paths.py
 
 benchmark-http:  ## compare native and baseroute handlers over HTTP on each framework
 	python -m benchmarks.http
+
+benchmark-check:  ## check that baseroute is at most 10% slower than native on each framework over HTTP
+	python -m pytest -p no:cacheprovider -s benchmarks/test_http_overhead.py
 
 ###########
 # VERSION #

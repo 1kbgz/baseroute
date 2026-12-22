@@ -749,7 +749,7 @@ To time the work baseroute does for each request inside one process, with no ser
 make benchmark
 ```
 
-This runs `benchmarks/test_hot_paths.py` with pytest-benchmark in a few seconds. Pass pytest-benchmark options to compare runs, for example `python -m pytest benchmarks --benchmark-autosave` on one branch and `python -m pytest benchmarks --benchmark-compare` on another.
+This runs `benchmarks/test_hot_paths.py` with pytest-benchmark in a few seconds. Pass pytest-benchmark options to compare runs, for example `python -m pytest benchmarks/test_hot_paths.py --benchmark-autosave` on one branch and `python -m pytest benchmarks/test_hot_paths.py --benchmark-compare` on another.
 
 To compare handlers written natively with the same handlers written with baseroute, over HTTP, on every framework:
 
@@ -766,5 +766,17 @@ python -m benchmarks.http --frameworks fastapi flask --duration 10 --concurrency
 ```
 
 `--frameworks` takes any of `fastapi`, `starlette`, `flask`, `quart`, `tornado`, `robyn`, `falcon`, `falcon-asgi`, `aiohttp`, and `litestar` (default: all). `--duration` is seconds of load per endpoint (default 5), after a one-second warm-up, and `--concurrency` is the number of open connections (default 64). The script prints a Markdown table of requests per second and p50 and p99 latency for each endpoint. Before measuring, it checks that the native and baseroute apps return the same status and body for every endpoint, and it stops if any request under load gets an error or a status other than 200.
+
+To check that baseroute stays within 10% of native on every framework, as CI does on each pull request:
+
+```bash
+make benchmark-check
+```
+
+This needs oha on `PATH` and skips every framework without it. For each framework it starts the native and baseroute servers side by side, alternates half-second loads between them for seven rounds per endpoint, and fails if the median overhead of any endpoint is over its limit. When an endpoint is over, the framework is measured again with new server processes, and it fails only if the same endpoint is over both times. On Linux, the servers run on one half of the CPUs and oha on the other, so that they do not compete for cores. Flask and Falcon WSGI have a limit of 25%, for the reason given in the [explanation](explanation.md#where-the-time-goes). Limits other than 10% are listed with their reason in `KNOWN` in `benchmarks/test_http_overhead.py`. A full run takes about six minutes. To change the 10% limit or the length of the run, set `BASEROUTE_OVERHEAD_LIMIT` (default 0.10), `BASEROUTE_OVERHEAD_ROUNDS` (default 7), or `BASEROUTE_OVERHEAD_DURATION` (seconds per load, default 0.5). To check some frameworks only, select them with `-k`:
+
+```bash
+python -m pytest -s benchmarks/test_http_overhead.py -k "fastapi or flask"
+```
 
 To add a framework, write a function in `benchmarks/http.py` that returns the native app when called with `native=True` and the framework's empty app with the baseroute router applied otherwise, then add a line for it to `FRAMEWORKS` with the function that serves it.

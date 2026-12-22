@@ -169,3 +169,36 @@ jobs:
         with:
           name: dist-${{ matrix.platform.name }}-${{ matrix.python.version }}
           path: ${{ matrix.dist_path }}
+
+  benchmark:
+    name: benchmark (overhead over HTTP)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions-ext/python/setup@fb98dab1f2c7df3a66fa52c2bdf5525ec28b2c4e
+        with:
+          version: "3.11"
+
+      - name: Setup Rust
+        uses: actions-ext/rust/setup@af6343171cd1a86c4183da96de7eb96e15599662
+
+      - name: Install dependencies
+        run: make develop-py
+
+      - name: Install oha
+        run: |
+          mkdir -p "$RUNNER_TEMP/oha"
+          curl -fsSL -o "$RUNNER_TEMP/oha/oha" https://github.com/hatoo/oha/releases/download/v1.17.0/oha-linux-amd64
+          echo "85c6eb98066b8c8bd513b2dd96fafd8f9863249ea653606bae1ca2e3a75c43d2  $RUNNER_TEMP/oha/oha" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/oha/oha"
+          echo "$RUNNER_TEMP/oha" >> "$GITHUB_PATH"
+
+      - name: Check overhead against native handlers
+        run: make benchmark-check
