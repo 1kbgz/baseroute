@@ -943,6 +943,7 @@
 </tr>
 </tbody>
 </table>
+<p><code class="docutils literal notranslate"><span class="pre">form()</span></code> parses a multipart body as it streams in and writes each file to its <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code> as it arrives. Text before the first boundary and after the last one is ignored, and a body that ends before its closing boundary keeps the parts completed before the end. Besides syntax errors, <code class="docutils literal notranslate"><span class="pre">form()</span></code> raises <code class="docutils literal notranslate"><span class="pre">BadRequest</span></code> when the boundary is longer than 256 bytes, a part has more than 8 headers or a header line longer than 4224 bytes, or a field name, filename, or field value is not UTF-8.</p>
 </section>
 <section id="responses">
 <h2>Responses<a class="headerlink" href="#responses" title="Link to this heading">¶</a></h2>

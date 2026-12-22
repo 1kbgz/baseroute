@@ -342,6 +342,8 @@ Backends construct requests; handlers receive them.
 | `json()`      | coroutine → `Any`         | The body decoded as JSON; an empty body gives `None`.                                                                           |
 | `form()`      | coroutine → `FormData`    | The parsed form, cached. Raises `UnsupportedMediaType` for other content types and `BadRequest` for malformed multipart bodies. |
 
+`form()` parses a multipart body as it streams in and writes each file to its `UploadFile` as it arrives. Text before the first boundary and after the last one is ignored, and a body that ends before its closing boundary keeps the parts completed before the end. Besides syntax errors, `form()` raises `BadRequest` when the boundary is longer than 256 bytes, a part has more than 8 headers or a header line longer than 4224 bytes, or a field name, filename, or field value is not UTF-8.
+
 ## Responses
 
 | Class                                                                          | Description                                                                                                                                                  |
