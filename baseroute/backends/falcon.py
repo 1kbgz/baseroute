@@ -69,6 +69,10 @@ class FalconRequest(Request):
         client = _client(self.native)
         return Address(*client) if client else None
 
+    def _read_root_path(self) -> str:
+        # SCRIPT_NAME on falcon.App, the scope's root_path on falcon.asgi.App
+        return self.native.root_path
+
 
 def _write(resp, response: Response) -> None:
     resp.status = response.status
@@ -150,7 +154,10 @@ def _asgi_responder(route: CompiledRoute):
 
 def _websocket_responder(route: CompiledWebSocket):
     async def on_websocket(self, req, native, **path_params):
-        await route.dispatch(FalconWebSocket(req.url, path_params=path_params, headers=req.headers.items(), client=_client(req), native=native))
+        ws = FalconWebSocket(
+            req.url, path_params=path_params, headers=req.headers.items(), client=_client(req), root_path=req.root_path, native=native
+        )
+        await route.dispatch(ws)
 
     return on_websocket
 

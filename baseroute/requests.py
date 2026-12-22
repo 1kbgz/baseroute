@@ -31,9 +31,10 @@ class Request(Connection):
         body: bytes = b"",
         stream: AsyncIterable[bytes] | None = None,
         form: FormData | None = None,
+        root_path: str = "",
         native: Any = None,
     ):
-        super().__init__(url, path_params=path_params, headers=headers, client=client, native=native)
+        super().__init__(url, path_params=path_params, headers=headers, client=client, root_path=root_path, native=native)
         self.method = method.upper()
         self._body: bytes | None = None if stream is not None else body
         self._stream = stream

@@ -60,6 +60,9 @@ class QuartRequest(Request):
         client = self.native.scope.get("client")
         return Address(*client) if client else None
 
+    def _read_root_path(self) -> str:
+        return self.native.root_path
+
 
 async def _respond(response: Response, native) -> quart.Response:
     if isinstance(response, FileResponse):
@@ -85,7 +88,14 @@ def _http(route: CompiledRoute):
 def _websocket(route: CompiledWebSocket):
     async def view(**path_params):
         native = quart.websocket._get_current_object()  # ty: ignore[missing-attribute]
-        ws = QuartWebSocket(native.url, path_params=path_params, headers=_headers(native), client=native.scope.get("client"), native=native)
+        ws = QuartWebSocket(
+            native.url,
+            path_params=path_params,
+            headers=_headers(native),
+            client=native.scope.get("client"),
+            root_path=native.root_path,
+            native=native,
+        )
         await route.dispatch(ws)
 
     return view

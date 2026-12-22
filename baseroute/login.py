@@ -24,9 +24,9 @@ __all__ = ("OAuthLogin",)
 _REFRESH_MARGIN_SECONDS = 30
 
 
-def _safe_next(target: str) -> str:
-    """Allow only paths on this site, so the login page cannot redirect to another one."""
-    return target if target.startswith("/") and not target.startswith("//") and "\\" not in target else "/"
+def _safe_next(target: str, root_path: str = "") -> str:
+    """Allow only paths on this site, so the login page cannot redirect to another one. Anything else is the app's root."""
+    return target if target.startswith("/") and not target.startswith("//") and "\\" not in target else f"{root_path}/"
 
 
 class _LoginRequired(Middleware):
@@ -44,7 +44,7 @@ class _LoginRequired(Middleware):
         if not self._identify(request):
             if request.method in ("GET", "HEAD") and "text/html" in (request.headers.get("accept") or ""):
                 target = request.path + (f"?{request.url.query}" if request.url.query else "")
-                return RedirectResponse(f"{self.login.login_path}?{urlencode({'next': target})}", 303)
+                return RedirectResponse(f"{request.root_path}{self.login.login_path}?{urlencode({'next': target})}", 303)
             raise Unauthorized()
         return await call_next(request)
 
@@ -139,7 +139,7 @@ class OAuthLogin:
         return self._endpoints_cache
 
     def _callback_uri(self, request: Request) -> str:
-        return self.redirect_uri or f"{request.url.scheme}://{request.url.netloc}{self.prefix}/callback"
+        return self.redirect_uri or f"{request.url.scheme}://{request.url.netloc}{request.root_path}{self.prefix}/callback"
 
     async def _token_request(self, data: dict[str, str]) -> Mapping[str, Any]:
         import httpx2
@@ -194,10 +194,15 @@ class OAuthLogin:
         router = Router(prefix=self.prefix)
 
         @router.get("/login", include_in_schema=False)
-        async def login(request: Request, next_url: Annotated[str, Query(alias="next")] = "/"):
+        async def login(request: Request, next_url: Annotated[str, Query(alias="next")] = ""):
             endpoints = await self._endpoints()
             verifier = secrets.token_urlsafe(48)
-            pending = {"state": secrets.token_urlsafe(24), "nonce": secrets.token_urlsafe(24), "verifier": verifier, "next": _safe_next(next_url)}
+            pending = {
+                "state": secrets.token_urlsafe(24),
+                "nonce": secrets.token_urlsafe(24),
+                "verifier": verifier,
+                "next": _safe_next(next_url, request.root_path),
+            }
             request.session["login"] = pending
             challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
             params = {
@@ -236,6 +241,8 @@ class OAuthLogin:
         @router.get("/logout", include_in_schema=False)
         def logout(request: Request):
             request.session.clear()
-            return RedirectResponse(self.after_logout, 303)
+            after = self.after_logout
+            # a path is on this app, so behind a proxy it gets the proxy's prefix
+            return RedirectResponse(f"{request.root_path}{after}" if after.startswith("/") and not after.startswith("//") else after, 303)
 
         return router

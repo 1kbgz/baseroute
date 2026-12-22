@@ -271,7 +271,13 @@ def build_router() -> Router:
     @api.get("/whoami")
     def whoami(request: Request):
         url = request.url
-        return {"path": request.path, "query": url.query, "host": url.hostname, "client": request.client.host if request.client else None}
+        return {
+            "path": request.path,
+            "root_path": request.root_path,
+            "query": url.query,
+            "host": url.hostname,
+            "client": request.client.host if request.client else None,
+        }
 
     @api.route("/inspect", methods=["GET", "POST"])
     async def inspect_request(request: Request):
@@ -507,6 +513,14 @@ def build_router() -> Router:
 
     api.include(admin, prefix="/admin")
 
+    slashed = Router(trailing_slash=True)
+
+    @slashed.get("/")
+    def slashed_index():
+        return "slashed"
+
+    api.include(slashed, prefix="/slashed")
+
     cors = Router(prefix="/cors", middleware=[CORS(["https://app.example"], allow_methods=["GET", "PUT"], allow_headers=["x-token"])])
 
     @cors.get("/data")
@@ -572,6 +586,10 @@ def build_router() -> Router:
         await ws.send_text(str(request_tag.get()))
         request_tag.set("set")
 
+    @router.websocket("/ws/where")
+    async def ws_where(ws: WebSocket):
+        await ws.send_json({"path": ws.path, "root_path": ws.root_path})
+
     @router.websocket("/ws/reject")
     async def ws_reject(ws: WebSocket):
         raise WebSocketException(4001, "go away")
@@ -636,12 +654,34 @@ def _without_websockets(router: Router) -> Router:
     return router
 
 
-def serve(backend: str, port: int) -> None:
+def _strip_root_path(app):
+    """Remove the root path from the ASGI `path`, which uvicorn includes and falcon.asgi.App does not expect."""
+
+    async def stripped(scope, receive, send):
+        if scope["type"] != "lifespan":
+            scope = {**scope, "path": scope["path"].removeprefix(scope["root_path"]) or "/"}
+        await app(scope, receive, send)
+
+    return stripped
+
+
+def _script_name(app, root_path: str):
+    def with_script_name(environ, start_response):
+        environ["SCRIPT_NAME"] = root_path
+        return app(environ, start_response)
+
+    return with_script_name
+
+
+def serve(backend: str, port: int, root_path: str = "") -> None:
+    """Serve on `port`. With `root_path`, serve as if behind a proxy that strips that prefix, on backends that have one."""
     app = make_app(backend, port)
     if backend in ("fastapi", "starlette", "quart", "falcon-asgi", "litestar"):
         import uvicorn
 
-        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+        if root_path and backend == "falcon-asgi":
+            app = _strip_root_path(app)
+        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", root_path=root_path)
     elif backend in ("flask", "falcon"):
         import socket
 
@@ -652,7 +692,7 @@ def serve(backend: str, port: int) -> None:
             return name or "localhost"
 
         setattr(socket, "getfqdn", getfqdn)  # noqa: B010
-        run_simple("127.0.0.1", port, app, threaded=True)
+        run_simple("127.0.0.1", port, _script_name(app, root_path) if root_path else app, threaded=True)
     elif backend == "tornado":
 
         async def main():
@@ -669,4 +709,4 @@ def serve(backend: str, port: int) -> None:
 
 
 if __name__ == "__main__":
-    serve(sys.argv[1], int(sys.argv[2]))
+    serve(sys.argv[1], int(sys.argv[2]), *sys.argv[3:])

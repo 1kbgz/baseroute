@@ -92,6 +92,7 @@ def test_session_on_websockets_and_missing_middleware():
 )
 def test_safe_next(target, expected):
     assert _safe_next(target) == expected
+    assert _safe_next(target, "/proxy") == (expected if target == expected else "/proxy/")
 
 
 def test_login_needs_endpoints():

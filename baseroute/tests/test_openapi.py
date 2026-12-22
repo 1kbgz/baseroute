@@ -484,6 +484,17 @@ def test_served_pages():
     assert [r.pattern.template for r in served.compile()[0]] == ["/openapi.json", "/docs"]
 
 
+def test_served_pages_behind_a_proxy():
+    served = OpenAPI(servers=[{"url": "https://api.example"}]).router([])
+    assert json.loads(call(served, "GET", "/openapi.json").body)["servers"] == [{"url": "https://api.example"}]
+    document = json.loads(call(served, "GET", "/openapi.json", root_path="/proxy/").body)
+    assert document["servers"] == [{"url": "/proxy"}, {"url": "https://api.example"}]
+    assert b'url: "/proxy/openapi.json"' in call(served, "GET", "/docs", root_path="/proxy").body
+    assert b'spec-url="/proxy/openapi.json"' in call(served, "GET", "/redoc", root_path="/proxy").body
+    listed = OpenAPI(servers=[{"url": "/proxy"}]).router([])
+    assert json.loads(call(listed, "GET", "/openapi.json", root_path="/proxy").body)["servers"] == [{"url": "/proxy"}]
+
+
 def test_litestar_document():
     litestar = pytest.importorskip("litestar")
     from litestar.testing import TestClient

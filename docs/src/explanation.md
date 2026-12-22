@@ -79,6 +79,8 @@ baseroute hides most differences, but it cannot add capabilities a framework doe
 - Falcon ASGI notices a client disconnect only on its own server-sent events, so a streaming response keeps running after the client leaves until its iterable ends.
 - Robyn sends every `StreamingResponse` chunked, without its `content-length`, and adds its own `cache-control`, `pragma`, `expires`, and `x-accel-buffering` headers.
 - Flask has no built-in websockets; baseroute uses `flask-sock`, which works with the development server and some production servers but not every WSGI server.
+- Tornado, aiohttp, and Robyn have no root path setting, so `request.root_path` is always empty there and an app behind a path prefix has to carry the prefix in its routes.
+- Path matching, trailing slashes included, stays with the framework. A path that differs from a route only by its trailing slash is redirected by some frameworks, matched by others, and refused by the rest. baseroute does not add redirects of its own, so a router behaves on each framework as that framework's own routes do.
 
 The [reference](reference.md#framework-support) lists these per framework. When a difference matters for one route, `request.native` and `ws.native` give access to the framework's own objects.
 

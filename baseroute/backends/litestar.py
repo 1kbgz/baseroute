@@ -62,6 +62,9 @@ class LitestarRequest(Request):
         client = self.native.client
         return Address(*client) if client else None
 
+    def _read_root_path(self) -> str:
+        return self.native.scope.get("root_path", "")
+
 
 class _Sent:
     """The ASGI app litestar's ASGIResponse amounts to for a complete body that its status allows, without its per-call setup."""
@@ -119,7 +122,12 @@ def _websocket(route: CompiledWebSocket):
     # likewise `socket` is the raw websocket
     async def endpoint(socket: NativeWebSocket) -> None:
         ws = LitestarWebSocket(
-            str(socket.url), path_params=_path_params(socket), headers=socket.headers.multi_items(), client=socket.client, native=socket
+            str(socket.url),
+            path_params=_path_params(socket),
+            headers=socket.headers.multi_items(),
+            client=socket.client,
+            root_path=socket.scope.get("root_path", ""),
+            native=socket,
         )
         await route.dispatch(ws)
 

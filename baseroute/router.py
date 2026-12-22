@@ -321,11 +321,15 @@ class Router:
 
     Nothing is bound to a framework until `apply(app)`, so a router can be built in any order
     and applied to any number of apps, of any supported framework.
+
+    A route path of `/` under a prefix is the prefix itself (`/items`), or with `trailing_slash=True` the prefix
+    and a slash (`/items/`), as in FastAPI. `trailing_slash` covers this router's own routes, not those of routers included in it.
     """
 
-    def __init__(self, prefix: str = "", *, middleware: Sequence[Any] = (), tags: Sequence[str] = ()):
+    def __init__(self, prefix: str = "", *, middleware: Sequence[Any] = (), tags: Sequence[str] = (), trailing_slash: bool = False):
         self.prefix = prefix
         self.tags = tuple(tags)
+        self.trailing_slash = trailing_slash
         self._entries: list[_Route | _WebSocketRoute | _Include] = []
         self._middleware: list[Middleware] = [as_middleware(m) for m in middleware]
 
@@ -415,7 +419,8 @@ class Router:
             else:
                 if tags and isinstance(entry, _Route):
                     entry = replace(entry, info=replace(entry.info, tags=tuple(dict.fromkeys((*tags, *entry.info.tags)))))
-                yield join(prefix, entry.path), entry, (*middleware, *entry.middleware)
+                path = f"{prefix.rstrip('/')}/" if self.trailing_slash and entry.path == "/" else join(prefix, entry.path)
+                yield path, entry, (*middleware, *entry.middleware)
 
     def compile(self) -> tuple[list[CompiledRoute], list[CompiledWebSocket]]:
         """Resolve prefixes, middleware and handler signatures into framework-neutral endpoints."""
