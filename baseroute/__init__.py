@@ -27,6 +27,6 @@ from .status import HTTPStatus, Method, WebSocketClose
 from .websocket import WebSocket
 
 
-def apply(router: Router, app, *, openapi: OpenAPI | None = None):
+def apply(router: Router, app, *, openapi: OpenAPI | None = None, native_json: bool = False):
     """Register every route in `router` on `app` and return the app."""
-    return router.apply(app, openapi=openapi)
+    return router.apply(app, openapi=openapi, native_json=native_json)

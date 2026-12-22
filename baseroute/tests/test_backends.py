@@ -23,6 +23,7 @@ REQUIRES = {
     "quart": "quart",
     "tornado": "tornado",
     "robyn": "robyn",
+    "robyn-native-json": "robyn",
     "falcon": "falcon",
 }
 REQUIRES["falcon-asgi"] = "falcon"
@@ -171,6 +172,14 @@ def test_request_details(server):
     assert client.post("/api/inspect", content=b"abc").json()["body"] == ["abc", "abc", "abc"]
 
 
+def test_native_json(server):
+    backend, _, client = server
+    r = client.get("/nan")
+    assert r.headers["content-type"].startswith("application/json")
+    # with native_json, Robyn encodes the dict itself, and writes NaN as null
+    assert r.text == ('{"value":null}' if backend == "robyn-native-json" else '{"value":NaN}')
+
+
 def test_cookies(server):
     _, _, client = server
     r = client.get("/api/cookies", headers={"cookie": "session=xyz; other=1"})
@@ -241,7 +250,7 @@ def test_file_response_headers(server, path):
     assert r.content == APPS_PY
     assert r.headers["content-type"] == "text/x-python"
     # a file larger than one chunk is streamed, and Robyn sends a stream chunked, without its content-length
-    assert r.headers.get("content-length") == (None if backend == "robyn" and path != "/api/file" else str(len(APPS_PY)))
+    assert r.headers.get("content-length") == (None if backend.startswith("robyn") and path != "/api/file" else str(len(APPS_PY)))
     assert (r.headers["x-file"], r.headers["x-baseroute"]) == ("yes", "GET")
     assert r.headers.get_list("set-cookie") == ["seen=1; Path=/; SameSite=lax"]
     assert not {"etag", "last-modified", "accept-ranges", "content-range", "content-disposition"} & set(r.headers)
@@ -261,7 +270,7 @@ def test_file_response_head(server, path):
     backend, port, _ = server
     head, _, body = _raw(port, f"HEAD {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".encode()).partition(b"\r\n\r\n")
     assert head.startswith(b"HTTP/1.1 200 ")
-    if not (backend == "robyn" and path != "/api/file"):
+    if not (backend.startswith("robyn") and path != "/api/file"):
         assert f"content-length: {len(APPS_PY)}".encode() in head.lower()
     assert body == b""
 
@@ -278,7 +287,7 @@ def test_file_handle_closed_on_disconnect(server):
 def test_multipart_upload(server):
     backend, _, client = server
     r = client.post("/api/upload", data={"name": "report"}, files={"file": ("data.csv", b"a,b\n1,2\n", "text/csv")})
-    if backend == "robyn":
+    if backend.startswith("robyn"):
         # robyn parses multipart itself: files are keyed by filename, without a content type
         assert r.json() == {"name": "report", "data.csv": ["data.csv", "application/octet-stream", 8]}
     else:
@@ -346,7 +355,7 @@ def test_request_body_reaches_handler_while_client_sends(server):
         yield b"y" * 10
 
     chunks = client.post("/api/progress", content=body()).json()["chunks"]
-    if backend == "robyn":
+    if backend.startswith("robyn"):
         # Robyn reads the whole body before calling Python
         assert not seen_early and chunks == 1
     else:
@@ -359,7 +368,7 @@ def _until(check) -> None:
 
 def test_client_leaving_mid_upload_ends_handler(server):
     backend, port, client = server
-    if backend == "robyn":
+    if backend.startswith("robyn"):
         pytest.skip("Robyn calls the handler only after the whole body has arrived")
     with socket.create_connection(("127.0.0.1", port)) as sock:
         sock.sendall(b"POST /api/progress HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100000\r\n\r\n" + b"x" * 65536)
@@ -419,7 +428,7 @@ def test_websocket_json_and_query(server):
 def test_websocket_exception_closes_with_code(server):
     backend, port, _ = server
     _skip_without_websockets(backend)
-    if backend == "robyn":
+    if backend.startswith("robyn"):
         pytest.skip("robyn cannot send a close code")
     with ws_client.connect(f"ws://127.0.0.1:{port}/ws/reject") as ws, pytest.raises(ws_exceptions.ConnectionClosed) as info:
         ws.recv(timeout=5)

@@ -8,19 +8,19 @@ Everything listed here is importable from the top-level `baseroute` package.
 
 Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method.
 
-| Method                                                                           | Description                                                                                                                        |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `get(path, **options)`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method. `options` are the [route options](#route-options).                                |
-| `route(path, methods=("GET",), **options)`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                |
-| `websocket(path, *, middleware=())`                                              | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`.                             |
-| `middleware(mw)`                                                                 | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it. |
-| `websocket_middleware(fn)`                                                       | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                               |
-| `add_route(path, handler, methods=("GET",), **options)`                          | Non-decorator form of `route`.                                                                                                     |
-| `add_websocket_route(path, handler, *, middleware=())`                           | Non-decorator form of `websocket`.                                                                                                 |
-| `add_middleware(mw, *, websocket=False)`                                         | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                          |
-| `include(router, prefix="")`                                                     | Include another router's entries under `prefix`.                                                                                   |
-| `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                    |
-| `apply(app, *, openapi=None)`                                                    | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi`.                                             |
+| Method                                                                           | Description                                                                                                                                                 |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(path, **options)`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method. `options` are the [route options](#route-options).                                                         |
+| `route(path, methods=("GET",), **options)`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                                         |
+| `websocket(path, *, middleware=())`                                              | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`.                                                      |
+| `middleware(mw)`                                                                 | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it.                          |
+| `websocket_middleware(fn)`                                                       | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                                                        |
+| `add_route(path, handler, methods=("GET",), **options)`                          | Non-decorator form of `route`.                                                                                                                              |
+| `add_websocket_route(path, handler, *, middleware=())`                           | Non-decorator form of `websocket`.                                                                                                                          |
+| `add_middleware(mw, *, websocket=False)`                                         | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                                                   |
+| `include(router, prefix="")`                                                     | Include another router's entries under `prefix`.                                                                                                            |
+| `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                                             |
+| `apply(app, *, openapi=None, native_json=False)`                                 | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi` and [Robyn's JSON encoding](#robyns-json-encoding) for `native_json`. |
 
 Decorators return the decorated function unchanged.
 
@@ -33,7 +33,7 @@ Errors:
 - The same method registered twice on one path, or the same websocket path registered twice, raises `ValueError` from `compile` and `apply`.
 - `apply` raises `TypeError` for an app of an unsupported framework.
 
-`baseroute.apply(router, app, *, openapi=None)` is equivalent to `router.apply(app, openapi=openapi)`.
+`baseroute.apply(router, app, *, openapi=None, native_json=False)` is equivalent to `router.apply(app, openapi=openapi, native_json=native_json)`.
 
 ### Route options
 
@@ -494,6 +494,20 @@ The document contains:
 Tornado passes the body on as it arrives, up to its `max_body_size` (100 MB by default). Robyn's Rust server reads the whole body before it calls Python, and Robyn's `Request` (as of 0.88) exposes only the complete `body`, so `request.stream()` yields it as one chunk.
 
 Robyn parses multipart bodies itself: `FormData` keys uploaded files by filename instead of field name, with content type `application/octet-stream`.
+
+#### Robyn's JSON encoding
+
+With `apply(app, native_json=True)` on a Robyn app, a route without middleware hands its result to Robyn when the result is a `dict` or `list`, or a value its response model dumps to one, and the route sets no `status` and the handler returns no status or headers. Robyn encodes it in Rust and sends it with `content-type: application/json`. Other results and routes with middleware use baseroute's encoding. Other frameworks ignore the option.
+
+Robyn's encoding (as of 0.88) differs from baseroute's for these values:
+
+| Value                                           | baseroute                             | Robyn with `native_json=True` |
+| ----------------------------------------------- | ------------------------------------- | ----------------------------- |
+| `float("nan")`, `float("inf")`, `float("-inf")` | `NaN`, `Infinity`, `-Infinity`        | `null`                        |
+| Some floats below 0.0001, such as `0.00001`     | `1e-05`, as Python's `repr` writes it | `0.00001`                     |
+| Integers below -2\*\*63 or above 2\*\*64 - 1    | encoded                               | 500 Internal Server Error     |
+| Dict keys that are not strings                  | converted to strings, as `json` does  | 500 Internal Server Error     |
+| Instances of `float` subclasses                 | encoded as the float                  | 500 Internal Server Error     |
 
 Quart cancels a websocket handler when the client disconnects, so `receive` does not raise `WebSocketDisconnect` and code after `async for message in ws` does not run. Cleanup in a `finally` block still runs.
 

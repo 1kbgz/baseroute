@@ -29,12 +29,15 @@ def backend_for(app: Any) -> str:
     raise TypeError(f"baseroute does not know how to apply routes to {type(app).__name__}; expected one of {sorted(_BACKENDS)}")
 
 
-def apply(router: "Router", app: Any, openapi: "OpenAPI | None" = None) -> Any:
+def apply(router: "Router", app: Any, openapi: "OpenAPI | None" = None, *, native_json: bool = False) -> Any:
     module = importlib.import_module(f"{__name__}.{backend_for(app)}")
     routes, sockets = router.compile()
     # frameworks with their own OpenAPI document get the routes merged into it
     merge = getattr(module, "merge_openapi", None)
     if not (merge is not None and merge(app, routes)) and openapi is not None:
         routes = routes + openapi.router(routes).compile()[0]
-    module.apply(app, routes, sockets)
+    if native_json and module.__name__.endswith(".robyn"):
+        module.apply(app, routes, sockets, native_json=True)
+    else:
+        module.apply(app, routes, sockets)
     return app

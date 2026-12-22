@@ -9,8 +9,8 @@ from ..baseroute import unquote_pairs
 from ..datastructures import Address, FormData, QueryParams, UploadFile
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import FileResponse, StreamingResponse
-from ..router import CompiledRoute, CompiledWebSocket, HTTPEndpoint
+from ..responses import FileResponse, Response, StreamingResponse
+from ..router import CompiledRoute, CompiledWebSocket, HTTPEndpoint, RawEndpoint
 from ..websocket import WebSocket
 
 
@@ -122,26 +122,40 @@ def _headers(pairs: list[tuple[str, str]]) -> Headers:
     return out
 
 
+def _native(response: Response) -> NativeResponse | NativeStreamingResponse:
+    if isinstance(response, StreamingResponse):
+        media_type = response.headers.get("content-type", "application/octet-stream")
+        return NativeStreamingResponse(response.body_iterator(), response.status, _headers(response.headers.multi_items()), media_type=media_type)
+    pairs = response.headers._items
+    if len(pairs) == 1:
+        # the common case, a content type alone
+        ((name, value),) = pairs
+        return NativeResponse(response.status, {name: value}, description=response.body)
+    # a dict is quicker to hand to Robyn's Response, but holds one value per name
+    headers = dict(pairs)
+    return NativeResponse(response.status, headers if len(headers) == len(pairs) else _headers(pairs), description=response.body)
+
+
 def _http(endpoint: HTTPEndpoint):
     # annotated, so Robyn passes the request without inspecting the parameter on every call
     async def handler(request: NativeRequest):
         response = await endpoint(RobynRequest(request))
-        if isinstance(response, StreamingResponse):
-            if isinstance(response, FileResponse):
-                response = await response._in_memory()
-            if isinstance(response, StreamingResponse):
-                media_type = response.headers.get("content-type", "application/octet-stream")
-                return NativeStreamingResponse(
-                    response.body_iterator(), response.status, _headers(response.headers.multi_items()), media_type=media_type
-                )
-        pairs = response.headers._items
-        if len(pairs) == 1:
-            # the common case, a content type alone
-            ((name, value),) = pairs
-            return NativeResponse(response.status, {name: value}, description=response.body)
-        # a dict is quicker to hand to Robyn's Response, but holds one value per name
-        headers = dict(pairs)
-        return NativeResponse(response.status, headers if len(headers) == len(pairs) else _headers(pairs), description=response.body)
+        if isinstance(response, FileResponse):
+            response = await response._in_memory()
+        return _native(response)
+
+    return handler
+
+
+def _native_json(endpoint: RawEndpoint):
+    async def handler(request: NativeRequest):
+        result = await endpoint(RobynRequest(request))
+        # Robyn encodes a dict or list itself, in Rust, as it does for its own handlers
+        if isinstance(result, (dict, list)):
+            return result
+        if isinstance(result, FileResponse):
+            result = await result._in_memory()
+        return _native(result)
 
     return handler
 
@@ -164,11 +178,12 @@ def merge_openapi(app: Robyn, routes: list[CompiledRoute]) -> bool:
     return True
 
 
-def apply(app: Robyn, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:
+def apply(app: Robyn, routes: list[CompiledRoute], sockets: list[CompiledWebSocket], native_json: bool = False) -> None:
     for route in routes:
         methods = route.methods + (("HEAD",) if "GET" in route.methods and "HEAD" not in route.methods else ())
         for method in methods:
-            app.add_route(method, route.pattern.render("robyn"), _http(route.endpoint(method)), include_in_schema=False)
+            handler = _native_json(route.raw_endpoint(method)) if native_json else _http(route.endpoint(method))
+            app.add_route(method, route.pattern.render("robyn"), handler, include_in_schema=False)
     for socket in sockets:
         if socket.pattern.params:
             raise ValueError(f"Robyn websocket routes cannot have path parameters: {socket.pattern.template}")
