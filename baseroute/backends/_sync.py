@@ -44,6 +44,9 @@ def _complete(runner: asyncio.Runner, coro: Coroutine[Any, Any, T], context: con
     if asyncio.events._get_running_loop() is not None:
         raise RuntimeError("a WSGI app cannot be called from a running event loop")
     loop: Any = runner.get_loop()
+    if not isinstance(loop, asyncio.BaseEventLoop):
+        # the step below uses asyncio's own loop internals; other loops, like uvloop's, run the whole task
+        return runner.run(coro, context=context)
     task = loop.create_task(coro, context=context)
     # take the step create_task scheduled, as the loop's own iteration would, with the loop marked as running
     loop._thread_id = threading.get_ident()

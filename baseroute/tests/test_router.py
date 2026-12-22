@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import json
 import threading
 import uuid
@@ -24,7 +25,7 @@ from baseroute import (
     apply,
 )
 from baseroute.backends import backend_for
-from baseroute.backends._sync import run, run_response
+from baseroute.backends._sync import _complete, run, run_response
 from baseroute.responses import to_response
 
 
@@ -630,3 +631,19 @@ def test_raw_endpoints_leave_plain_json_to_the_framework():
     assert raw("/tuple").status == 202
     # middleware works on responses, so its routes always get one
     assert routes["/tagged"].raw_endpoint("GET") is routes["/tagged"].endpoint("GET")
+
+
+def test_wsgi_run_on_other_event_loops():
+    # loops that are not asyncio's own, like uvloop's, have none of the internals the first step uses
+    class Runner:
+        def get_loop(self):
+            return object()
+
+        def run(self, coro, context):
+            return context.run(asyncio.run, coro)
+
+    async def handler():
+        await asyncio.sleep(0)
+        return "done"
+
+    assert _complete(Runner(), handler(), contextvars.copy_context()) == "done"  # ty: ignore[invalid-argument-type]
