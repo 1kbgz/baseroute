@@ -6,7 +6,7 @@ from werkzeug.datastructures import Headers
 
 from ..datastructures import Address
 from ..requests import Request
-from ..responses import FileResponse, StreamingResponse
+from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 
@@ -40,10 +40,10 @@ class QuartWebSocket(WebSocket):
 class QuartRequest(Request):
     """Reads the url, headers and client from quart's request when first used."""
 
-    def __init__(self, native, path_params: dict):
+    def __init__(self, native):
         self.native = native
         self.method = native.method
-        self.path_params = path_params
+        self.path_params = native.view_args
         self.state = {}
         self._stream = native.body
 
@@ -58,14 +58,23 @@ class QuartRequest(Request):
         return Address(*client) if client else None
 
 
+async def _respond(response: Response, native) -> quart.Response:
+    if isinstance(response, FileResponse):
+        response = await response._in_memory()
+    body = response.body_iterator() if isinstance(response, StreamingResponse) else response.body
+    return quart.Response(body, response.status, Headers(response.headers.multi_items()))
+
+
+def _json(data: dict | list, native) -> quart.Response:
+    return quart.Response(dumps(data), 200, Headers([("content-type", "application/json")]))
+
+
 def _http(route: CompiledRoute):
+    endpoints = route.direct(QuartRequest, _respond, _json)
+
     async def view(**path_params):
         native = quart.request._get_current_object()  # ty: ignore[missing-attribute]
-        response = await route.dispatch(QuartRequest(native, path_params))
-        if isinstance(response, FileResponse):
-            response = await response._in_memory()
-        body = response.body_iterator() if isinstance(response, StreamingResponse) else response.body
-        return quart.Response(body, response.status, Headers(response.headers.multi_items()))
+        return await endpoints[native.method](native)
 
     return view
 

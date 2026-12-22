@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
 
 from tornado.web import Application, RequestHandler, stream_request_body
@@ -8,7 +8,7 @@ from tornado.websocket import WebSocketClosedError, WebSocketHandler
 from ..datastructures import Address
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import FileResponse, Response, StreamingResponse
+from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 
@@ -70,6 +70,8 @@ class _Handler(RequestHandler):
     """Starts the dispatch once the headers arrive and feeds it the body as tornado reads it, unless the body is small."""
 
     route: CompiledRoute
+    # one call per method, for a body read whole
+    calls: dict[str, Callable[[RequestHandler], Awaitable[None]]]
     response: "asyncio.Future[Response]"
     # the body read so far, when it is read whole before the dispatch
     parts: list[bytes] | None = None
@@ -112,32 +114,42 @@ class _Handler(RequestHandler):
 
     async def handle(self, **path_params: str) -> None:
         if self.parts is not None:
-            request = TornadoRequest(self, b"".join(self.parts), None)
-            response = await self.route.endpoint(request.method)(request)
+            await self.calls[self.request.method](self)
         else:
             await self._feed(None)
-            response = await self.response
-        if isinstance(response, FileResponse):
-            response = await response._in_memory()
-        self.set_status(response.status)
-        self.clear_header("Content-Type")
-        for k, v in response.headers.multi_items():
-            self.add_header(k, v)
-        if isinstance(response, StreamingResponse):
-            async with aclosing(response.body_iterator()) as chunks:
-                async for chunk in chunks:
-                    self.write(chunk)
-                    await self.flush()
-            self.finish()
-        else:
-            self.finish(response.body or None)
+            await _respond(await self.response, self)
+
+
+def _buffered(handler: _Handler) -> TornadoRequest:
+    return TornadoRequest(handler, b"".join(handler.parts or ()), None)
+
+
+async def _respond(response: Response, handler: _Handler) -> None:
+    if isinstance(response, FileResponse):
+        response = await response._in_memory()
+    handler.set_status(response.status)
+    handler.clear_header("Content-Type")
+    for k, v in response.headers.multi_items():
+        handler.add_header(k, v)
+    if isinstance(response, StreamingResponse):
+        async with aclosing(response.body_iterator()) as chunks:
+            async for chunk in chunks:
+                handler.write(chunk)
+                await handler.flush()
+        handler.finish()
+    else:
+        handler.finish(response.body or None)
+
+
+def _json(data: dict | list, handler: _Handler) -> None:
+    handler.set_header("Content-Type", "application/json")
+    handler.finish(dumps(data))
 
 
 def _http(route: CompiledRoute) -> type[RequestHandler]:
-    methods = {m.lower(): _Handler.handle for m in route.methods}
-    if "get" in methods:
-        methods.setdefault("head", _Handler.handle)
-    return type("BaserouteHandler", (_Handler,), {"route": route, "SUPPORTED_METHODS": tuple(m.upper() for m in methods), **methods})
+    calls = route.direct(_buffered, _respond, _json)
+    methods = {m.lower(): _Handler.handle for m in calls}
+    return type("BaserouteHandler", (_Handler,), {"route": route, "calls": calls, "SUPPORTED_METHODS": tuple(calls), **methods})
 
 
 def _websocket(route: CompiledWebSocket) -> type[WebSocketHandler]:

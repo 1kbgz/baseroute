@@ -537,6 +537,12 @@ def build_router() -> Router:
     def get_widget(widget_id: int, size: Annotated[int, Query(description="widget size")] = 3):
         return {"id": widget_id, "name": "w", "size": size, "internal": "hidden"}
 
+    @typed.delete("/widgets/{widget_id:int}", tags=["widgets"])
+    async def delete_widget(widget_id: int):
+        if widget_id == 0:
+            raise HTTPException(404, "no such widget")
+        return {"deleted": widget_id}
+
     router = Router()
     router.include(api)
     router.include(cors)

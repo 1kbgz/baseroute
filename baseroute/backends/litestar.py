@@ -8,7 +8,7 @@ from litestar.types import ASGIApp, Receive, Scope, Send
 from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import FileResponse, Response, StreamingResponse
+from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 from ._asgi import PATHSEND, pathsend
@@ -68,38 +68,49 @@ class _Sent:
 
     __slots__ = ("body", "headers", "status")
 
-    def __init__(self, response: Response):
-        self.status = response.status
-        self.body = response.body
-        self.headers = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in response.headers.multi_items()]
-        if "content-length" not in response.headers:
-            self.headers.append((b"content-length", str(len(self.body)).encode("latin-1")))
+    def __init__(self, status: int, body: bytes, headers: list[tuple[bytes, bytes]]):
+        self.status = status
+        self.body = body
+        self.headers = headers
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         await send({"type": "http.response.start", "status": self.status, "headers": self.headers})
         await send({"type": "http.response.body", "body": self.body, "more_body": False})
 
 
+async def _respond(response: Response, native: NativeRequest) -> ASGIApp:
+    if isinstance(response, FileResponse):
+        if PATHSEND in (native.scope.get("extensions") or {}):
+            return pathsend(response)
+        response = await response._in_memory()
+    if not isinstance(response, StreamingResponse) and response.status >= 200 and response.status not in (204, 304):
+        raw = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in response.headers.multi_items()]
+        if "content-length" not in response.headers:
+            raw.append((b"content-length", str(len(response.body)).encode("latin-1")))
+        return _Sent(response.status, response.body, raw)
+    headers = response.headers.multi_items()
+    if isinstance(response, StreamingResponse):
+        # typed as a dict, but takes header pairs like ASGIResponse
+        out = ASGIStreamingResponse(iterator=response.body_iterator(), status_code=response.status, headers=headers)  # ty: ignore[invalid-argument-type]
+    else:
+        out = ASGIResponse(body=response.body, status_code=response.status, headers=headers)
+    # litestar defaults the content type to JSON; send only the headers the response set
+    if "content-type" not in response.headers:
+        del out.headers["content-type"]
+    return out
+
+
+def _json(data: dict | list, native: NativeRequest) -> ASGIApp:
+    body = dumps(data)
+    return _Sent(200, body, [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode("latin-1"))])
+
+
 def _http(route: CompiledRoute):
+    endpoints = route.direct(LitestarRequest, _respond, _json)
+
     # litestar injects arguments by name: `request` is the raw request
     async def endpoint(request: NativeRequest) -> ASGIApp:
-        response = await route.dispatch(LitestarRequest(request))
-        if isinstance(response, FileResponse):
-            if PATHSEND in (request.scope.get("extensions") or {}):
-                return pathsend(response)
-            response = await response._in_memory()
-        if not isinstance(response, StreamingResponse) and response.status >= 200 and response.status not in (204, 304):
-            return _Sent(response)
-        headers = response.headers.multi_items()
-        if isinstance(response, StreamingResponse):
-            # typed as a dict, but takes header pairs like ASGIResponse
-            out = ASGIStreamingResponse(iterator=response.body_iterator(), status_code=response.status, headers=headers)  # ty: ignore[invalid-argument-type]
-        else:
-            out = ASGIResponse(body=response.body, status_code=response.status, headers=headers)
-        # litestar defaults the content type to JSON; send only the headers the response set
-        if "content-type" not in response.headers:
-            del out.headers["content-type"]
-        return out
+        return await endpoints[request.method](request)
 
     return endpoint
 

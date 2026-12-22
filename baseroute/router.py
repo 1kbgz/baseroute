@@ -22,7 +22,6 @@ __all__ = ("CompiledRoute", "CompiledWebSocket", "Operation", "RouteInfo", "Rout
 
 CallNext = Callable[[Request], Awaitable[Response]]
 HTTPEndpoint = Callable[[Request], Coroutine[Any, Any, Response]]
-RawEndpoint = Callable[[Request], Coroutine[Any, Any, "Response | dict | list"]]
 WebSocketEndpoint = Callable[[WebSocket], Coroutine[Any, Any, None]]
 
 
@@ -84,16 +83,39 @@ class CompiledRoute:
     dispatch: HTTPEndpoint
     operations: Mapping[str, Operation] = field(default_factory=dict)
     endpoints: Mapping[str, HTTPEndpoint] = field(default_factory=dict)
-    raw_endpoints: Mapping[str, RawEndpoint] = field(default_factory=dict)
 
     def endpoint(self, method: str) -> HTTPEndpoint:
         """The endpoint for one of `methods`, or GET's for HEAD, for frameworks that route by method themselves."""
         return self.endpoints.get(method) or self.endpoints[Method.GET]
 
-    def raw_endpoint(self, method: str) -> RawEndpoint:
-        """`endpoint`, except that on a route without middleware a plain dict or list result is returned as it is, for the framework to encode."""
-        method = method if method in self.endpoints else Method.GET
-        return self.raw_endpoints.get(method) or self.endpoints[method]
+    def direct(
+        self,
+        wrap: Callable[[Any], Request],
+        respond: Callable[[Response, Any], Awaitable[Any]],
+        json: Callable[[Any, Any], Any],
+    ) -> dict[str, Callable[[Any], Coroutine[Any, Any, Any]]]:
+        """Per method, and for HEAD when only GET is registered, a coroutine from the framework's own request to what it sends.
+
+        `wrap(native)` makes the Request, `respond(response, native)` converts a Response, and on a route without
+        middleware `json(data, native)` converts a plain dict or list result, which then needs no Response at all.
+        """
+        out = {}
+        for method in self.methods:
+            operation = self.operations.get(method)
+            if operation is None or operation.middleware:
+                out[method] = _respond_to(self.endpoints[method], wrap, respond)
+            else:
+                out[method] = _call_handler(self.pattern.convert if self.pattern.params else None, operation, wrap, respond, json)
+        if Method.GET in out:
+            out.setdefault(Method.HEAD, out[Method.GET])
+        return out
+
+
+def _respond_to(endpoint: HTTPEndpoint, wrap: Callable[[Any], Request], respond: Callable[[Response, Any], Awaitable[Any]]) -> Any:
+    async def call(request: Any) -> Any:
+        return await respond(await endpoint(wrap(request)), request)
+
+    return call
 
 
 @dataclass(frozen=True)
@@ -108,9 +130,6 @@ def _response_adapter(handler: Callable[..., Any], info: RouteInfo, signature: S
 
 
 def _finish(result: Any, adapter: Adapter | None, info: RouteInfo) -> Response:
-    if adapter is None and info.status is None and (type(result) is dict or type(result) is list):
-        # the common case, a plain dict or list, without the checks below
-        return JSONResponse(result)
     if isinstance(result, Response):
         return result
     status, headers = None, None
@@ -131,16 +150,6 @@ def _finish(result: Any, adapter: Adapter | None, info: RouteInfo) -> Response:
     return response
 
 
-def _finish_raw(result: Any, adapter: Adapter | None, info: RouteInfo) -> Response | dict | list:
-    """`_finish`, leaving a plain dict or list for the framework to encode."""
-    if info.status is None and not isinstance(result, (Response, tuple)):
-        data = result if adapter is None else adapter.dump(adapter.validate(result))
-        if type(data) is dict or type(data) is list:
-            return data
-        result = data if adapter is None else JSONResponse(data)
-    return _finish(result, adapter, info)
-
-
 def _convert(convert: Callable[[Any], dict[str, Any] | None], request: Request) -> bool:
     params = convert(request.path_params)
     if params is None:
@@ -149,43 +158,67 @@ def _convert(convert: Callable[[Any], dict[str, Any] | None], request: Request) 
     return True
 
 
-def _operation(
-    pattern: PathPattern, method: str, entry: _Route, middleware: tuple[Middleware, ...]
-) -> tuple[Operation, HTTPEndpoint, RawEndpoint | None]:
-    signature = Signature(entry.handler, {n for n, _ in pattern.params}, Request)
-    adapter = _response_adapter(entry.handler, entry.info, signature)
-    handler, info = entry.handler, entry.info
+def _json_response(data: Any, request: Request) -> Response:
+    return JSONResponse(data)
+
+
+def _call_handler(
+    convert: Callable[[Any], dict[str, Any] | None] | None,
+    operation: Operation,
+    wrap: Callable[[Any], Request] | None,
+    respond: Callable[[Response, Any], Awaitable[Any]] | None,
+    json: Callable[[Any, Any], Any],
+) -> Callable[[Any], Coroutine[Any, Any, Any]]:
+    """Convert the path, bind the arguments, call the handler and build the response, in one coroutine.
+
+    Without `wrap` the argument is the Request, and without `respond` the Response is returned as it is.
+    """
+    handler, info, signature, adapter = operation.handler, operation.info, operation.signature, operation.response_adapter
     is_async = inspect.iscoroutinefunction(handler)
     bind = signature.bind if signature.parameters and signature.reads_body else None
     bind_now = signature.bind_now if signature.parameters and not signature.reads_body else None
+    status = info.status
+
+    async def call_handler(request: Any) -> Any:
+        conn = request if wrap is None else wrap(request)
+        if convert is not None:
+            params = convert(conn.path_params)
+            if params is None:
+                response = NotFound().to_response()
+                return response if respond is None else await respond(response, request)
+            conn.path_params = params
+        try:
+            kwargs = bind_now(conn) if bind_now is not None else await bind(conn) if bind is not None else {}
+            if is_async:
+                result = await handler(**kwargs)
+            else:
+                result = await call_sync(handler, **kwargs)
+                if inspect.isawaitable(result):
+                    result = await result
+            if status is None:
+                if adapter is not None and not isinstance(result, (Response, tuple)):
+                    result = adapter.dump(adapter.validate(result))
+                    if type(result) is not dict and type(result) is not list:
+                        result = JSONResponse(result)
+                # the common case, a plain dict or list, goes to `json` without a Response
+                if type(result) is dict or type(result) is list:
+                    return json(result, request)
+            response = _finish(result, adapter, info)
+        except HTTPException as e:
+            response = e.to_response()
+        return response if respond is None else await respond(response, request)
+
+    return call_handler
+
+
+def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tuple[Middleware, ...]) -> tuple[Operation, HTTPEndpoint]:
+    signature = Signature(entry.handler, {n for n, _ in pattern.params}, Request)
+    operation = Operation(method, entry.handler, entry.info, signature, _response_adapter(entry.handler, entry.info, signature), middleware)
     convert = pattern.convert if pattern.params else None
-    # without middleware the handler is the whole endpoint, so it converts the path itself
-    own_convert = None if middleware else convert
-
-    def handler_endpoint(finish: Callable[[Any, Adapter | None, RouteInfo], Any]) -> Any:
-        async def call_handler(request: Request) -> Any:
-            if own_convert is not None:
-                # `_convert`, inlined: this is the whole endpoint on routes without middleware
-                params = own_convert(request.path_params)
-                if params is None:
-                    return NotFound().to_response()
-                request.path_params = params
-            try:
-                kwargs = bind_now(request) if bind_now is not None else await bind(request) if bind is not None else {}
-                if is_async:
-                    result = await handler(**kwargs)
-                else:
-                    result = await call_sync(handler, **kwargs)
-                    if inspect.isawaitable(result):
-                        result = await result
-                return finish(result, adapter, info)
-            except HTTPException as e:
-                return e.to_response()
-
-        return call_handler
-
-    call_handler = handler_endpoint(_finish)
-    chain: CallNext = call_handler
+    if not middleware:
+        # without middleware the handler is the whole endpoint, so it converts the path itself
+        return operation, _call_handler(convert, operation, None, None, _json_response)
+    chain: CallNext = _call_handler(None, operation, None, None, _json_response)
     for mw in reversed(middleware):
         chain = _wrap(mw.http, chain)
 
@@ -197,11 +230,7 @@ def _operation(
         except HTTPException as e:
             return e.to_response()
 
-    operation = Operation(method, handler, info, signature, adapter, middleware)
-    if middleware:
-        # middleware works on responses, so these routes always build one
-        return operation, endpoint, None
-    return operation, call_handler, handler_endpoint(_finish_raw)
+    return operation, endpoint
 
 
 def _wrap(mw: Callable[[Request, CallNext], Awaitable[Any]], call_next: CallNext) -> CallNext:
@@ -214,9 +243,7 @@ def _wrap(mw: Callable[[Request, CallNext], Awaitable[Any]], call_next: CallNext
     return wrapped
 
 
-def _group(
-    pattern: PathPattern, endpoints: dict[str, HTTPEndpoint], operations: dict[str, Operation], raw_endpoints: dict[str, RawEndpoint]
-) -> CompiledRoute:
+def _group(pattern: PathPattern, endpoints: dict[str, HTTPEndpoint], operations: dict[str, Operation]) -> CompiledRoute:
     allow = ", ".join(endpoints)
 
     async def dispatch(request: Request) -> Response:
@@ -227,7 +254,7 @@ def _group(
             return MethodNotAllowed(headers={"allow": allow}).to_response()
         return await endpoint(request)
 
-    return CompiledRoute(pattern, tuple(endpoints), dispatch, operations, endpoints, raw_endpoints)
+    return CompiledRoute(pattern, tuple(endpoints), dispatch, operations, endpoints)
 
 
 def _websocket_endpoint(pattern: PathPattern, handler: Callable[..., Awaitable[None]], middleware: Sequence[Middleware]) -> CompiledWebSocket:
@@ -374,7 +401,7 @@ class Router:
 
     def compile(self) -> tuple[list[CompiledRoute], list[CompiledWebSocket]]:
         """Resolve prefixes, middleware and handler signatures into framework-neutral endpoints."""
-        groups: dict[str, tuple[PathPattern, dict[str, HTTPEndpoint], dict[str, Operation], dict[str, RawEndpoint]]] = {}
+        groups: dict[str, tuple[PathPattern, dict[str, HTTPEndpoint], dict[str, Operation]]] = {}
         preflight: dict[str, tuple[Middleware, ...]] = {}
         sockets: dict[str, CompiledWebSocket] = {}
         for path, entry, middleware in self._flatten("", ()):
@@ -384,22 +411,20 @@ class Router:
                     raise ValueError(f"duplicate websocket route {path}")
                 sockets[path] = _websocket_endpoint(pattern, entry.handler, middleware)
                 continue
-            _, endpoints, operations, raw_endpoints = groups.setdefault(path, (pattern, {}, {}, {}))
+            _, endpoints, operations = groups.setdefault(path, (pattern, {}, {}))
             for method in entry.methods:
                 if method in endpoints:
                     raise ValueError(f"duplicate route {method} {path}")
-                operations[method], endpoints[method], raw = _operation(pattern, method, entry, middleware)
-                if raw is not None:
-                    raw_endpoints[method] = raw
+                operations[method], endpoints[method] = _operation(pattern, method, entry, middleware)
             if any(m.preflight for m in middleware):
                 preflight.setdefault(path, middleware)
         # middleware that answers preflight requests needs OPTIONS routed through it on every path
         for path, middleware in preflight.items():
-            pattern, endpoints, _, _ = groups[path]
+            pattern, endpoints, _ = groups[path]
             if Method.OPTIONS not in endpoints:
                 allow = ", ".join([*endpoints, Method.OPTIONS])
                 entry = _Route(path, (Method.OPTIONS,), _default_options(allow), info=RouteInfo(include_in_schema=False))
-                _, endpoints[Method.OPTIONS], _ = _operation(pattern, Method.OPTIONS, entry, middleware)
+                _, endpoints[Method.OPTIONS] = _operation(pattern, Method.OPTIONS, entry, middleware)
         return [_group(*group) for group in groups.values()], list(sockets.values())
 
     def apply(self, app: Any, *, openapi: "OpenAPI | None" = None, native_json: bool = False) -> Any:

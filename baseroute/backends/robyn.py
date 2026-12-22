@@ -9,8 +9,8 @@ from ..baseroute import unquote_pairs
 from ..datastructures import Address, FormData, QueryParams, UploadFile
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import FileResponse, Response, StreamingResponse
-from ..router import CompiledRoute, CompiledWebSocket, HTTPEndpoint, RawEndpoint
+from ..responses import FileResponse, Response, StreamingResponse, dumps
+from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 
 
@@ -139,28 +139,22 @@ def _native(response: Response) -> NativeResponse | NativeStreamingResponse:
     return NativeResponse(response.status, headers if len(headers) == len(pairs) else _headers(pairs), description=response.body)
 
 
-def _http(endpoint: HTTPEndpoint):
-    # annotated, so Robyn passes the request without inspecting the parameter on every call
-    async def handler(request: NativeRequest):
-        response = await endpoint(RobynRequest(request))
-        if isinstance(response, FileResponse):
-            response = await response._in_memory()
-        return _native(response)
-
-    return handler
+async def _respond(response: Response, native: NativeRequest) -> NativeResponse | NativeStreamingResponse:
+    if isinstance(response, FileResponse):
+        response = await response._in_memory()
+    return _native(response)
 
 
-def _native_json(endpoint: RawEndpoint):
-    async def handler(request: NativeRequest):
-        result = await endpoint(RobynRequest(request))
-        # Robyn encodes a dict or list itself, in Rust, as it does for its own handlers
-        if isinstance(result, (dict, list)):
-            return result
-        if isinstance(result, FileResponse):
-            result = await result._in_memory()
-        return _native(result)
+_JSON = {"content-type": "application/json"}
 
-    return handler
+
+def _json(data: dict | list, native: NativeRequest) -> NativeResponse:
+    return NativeResponse(200, _JSON, description=dumps(data))
+
+
+def _native_json(data: dict | list, native: NativeRequest) -> dict | list:
+    # Robyn encodes a dict or list itself, in Rust, as it does for its own handlers
+    return data
 
 
 def _websocket(route: CompiledWebSocket):
@@ -183,9 +177,9 @@ def merge_openapi(app: Robyn, routes: list[CompiledRoute]) -> bool:
 
 def apply(app: Robyn, routes: list[CompiledRoute], sockets: list[CompiledWebSocket], native_json: bool = False) -> None:
     for route in routes:
-        methods = route.methods + (("HEAD",) if "GET" in route.methods and "HEAD" not in route.methods else ())
-        for method in methods:
-            handler = _native_json(route.raw_endpoint(method)) if native_json else _http(route.endpoint(method))
+        for method, handler in route.direct(RobynRequest, _respond, _native_json if native_json else _json).items():
+            # annotated, so Robyn passes the request without inspecting the parameter on every call
+            handler.__annotations__ = {"request": NativeRequest}
             app.add_route(method, route.pattern.render("robyn"), handler, include_in_schema=False)
     for socket in sockets:
         if socket.pattern.params:

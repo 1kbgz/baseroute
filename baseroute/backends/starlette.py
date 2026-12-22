@@ -7,7 +7,7 @@ from starlette.websockets import WebSocket as NativeWebSocket
 from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
-from ..responses import FileResponse, StreamingResponse
+from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 from ._asgi import PATHSEND, pathsend
@@ -57,20 +57,33 @@ class StarletteRequest(Request):
         return Address(*client) if client else None
 
 
+async def _respond(response: Response, native: NativeRequest) -> ASGIApp:
+    if isinstance(response, FileResponse):
+        if PATHSEND in native.scope.get("extensions", {}):
+            return pathsend(response)
+        response = await response._in_memory()
+    if isinstance(response, StreamingResponse):
+        out = NativeStreamingResponse(response.body_iterator(), response.status)
+    else:
+        out = NativeResponse(response.body, response.status)
+    # what out.headers.append does, without building starlette's header view
+    out.raw_headers += [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in response.headers.multi_items()]
+    return out
+
+
+def _json(data: dict | list, native: NativeRequest) -> NativeResponse:
+    return NativeResponse(dumps(data), media_type="application/json")
+
+
 def _http(route: CompiledRoute):
+    endpoints = route.direct(StarletteRequest, _respond, _json)
+    if len(route.methods) == 1:
+        # starlette sends HEAD to a GET route's endpoint, which serves both
+        return endpoints[route.methods[0]]
+
     async def endpoint(native: NativeRequest) -> ASGIApp:
-        response = await route.dispatch(StarletteRequest(native))
-        if isinstance(response, FileResponse):
-            if PATHSEND in native.scope.get("extensions", {}):
-                return pathsend(response)
-            response = await response._in_memory()
-        if isinstance(response, StreamingResponse):
-            out = NativeStreamingResponse(response.body_iterator(), response.status)
-        else:
-            out = NativeResponse(response.body, response.status)
-        # what out.headers.append does, without building starlette's header view
-        out.raw_headers += [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in response.headers.multi_items()]
-        return out
+        # starlette answers methods the route does not have itself
+        return await endpoints[native.method](native)
 
     return endpoint
 
