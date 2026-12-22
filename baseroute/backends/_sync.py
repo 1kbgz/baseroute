@@ -2,6 +2,7 @@
 
 import asyncio
 import contextvars
+import threading
 from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator
 from typing import IO, Any, TypeVar
 
@@ -34,11 +35,37 @@ async def read_chunks(stream: IO[bytes], size: int = 64 * 1024) -> AsyncIterator
         yield chunk
 
 
+def _complete(runner: asyncio.Runner, coro: Coroutine[Any, Any, T], context: contextvars.Context) -> T:
+    """Run `coro` as a task on the runner's loop, taking its first step on this thread without running the loop.
+
+    Most requests never wait on anything, so they finish in that step. The loop runs only when the task is not done,
+    or when the step left work for the loop, like a task it started or a timer it cancelled.
+    """
+    if asyncio.events._get_running_loop() is not None:
+        raise RuntimeError("a WSGI app cannot be called from a running event loop")
+    loop: Any = runner.get_loop()
+    if not isinstance(loop, asyncio.BaseEventLoop):
+        # the step below uses asyncio's own loop internals; other loops, like uvloop's, run the whole task
+        return runner.run(coro, context=context)
+    task = loop.create_task(coro, context=context)
+    # take the step create_task scheduled, as the loop's own iteration would, with the loop marked as running
+    loop._thread_id = threading.get_ident()
+    asyncio.events._set_running_loop(loop)
+    try:
+        loop._ready.pop()._run()
+    finally:
+        asyncio.events._set_running_loop(None)
+        loop._thread_id = None
+    if task.done() and not loop._ready and not loop._scheduled:
+        return task.result()
+    return loop.run_until_complete(task)
+
+
 def run(coro: Coroutine[Any, Any, T]) -> T:
     """Run `coro` on an idle event loop in a copy of the current context, like `asyncio.run` without a new loop."""
     runner = _acquire()
     try:
-        return runner.run(coro)
+        return _complete(runner, coro, contextvars.copy_context())
     finally:
         _release(runner)
 
@@ -52,7 +79,7 @@ def run_response(dispatch: Coroutine[Any, Any, Response]) -> tuple[Response, Gen
     context = contextvars.copy_context()
     context.run(sync_inline.set, True)
     try:
-        response = runner.run(dispatch, context=context)
+        response = _complete(runner, dispatch, context)
     except BaseException:
         _release(runner)
         raise
@@ -68,11 +95,11 @@ def _drain(runner: asyncio.Runner, context: contextvars.Context, chunks: AsyncGe
         return await anext(chunks, None)
 
     try:
-        while (chunk := runner.run(step(), context=context)) is not None:
+        while (chunk := _complete(runner, step(), context)) is not None:
             yield chunk
     except GeneratorExit:
         # the server stopped early (usually the client left): let the handler's generator clean up now
-        runner.run(chunks.aclose(), context=context)
+        _complete(runner, chunks.aclose(), context)
         raise
     finally:
         _release(runner)

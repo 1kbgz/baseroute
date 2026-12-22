@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import json
 import threading
 import uuid
@@ -24,7 +25,7 @@ from baseroute import (
     apply,
 )
 from baseroute.backends import backend_for
-from baseroute.backends._sync import run_response
+from baseroute.backends._sync import _complete, run, run_response
 from baseroute.responses import to_response
 
 
@@ -278,7 +279,8 @@ def test_wsgi_requests_reuse_idle_loops():
         assert len({future.result()[0] for future in concurrent}) == 2
 
 
-def test_wsgi_stream_closed_early_runs_cleanup():
+@pytest.mark.parametrize("wait", [False, True])
+def test_wsgi_stream_closed_early_runs_cleanup(wait):
     router = Router()
     tag: ContextVar[str] = ContextVar("tag", default="")
     closed = []
@@ -290,9 +292,12 @@ def test_wsgi_stream_closed_early_runs_cleanup():
         async def chunks():
             try:
                 while True:
-                    await asyncio.sleep(0)
+                    if wait:
+                        await asyncio.sleep(0)
                     yield tag.get()
             finally:
+                if wait:
+                    await asyncio.sleep(0)
                 closed.append(True)
 
         return StreamingResponse(chunks())
@@ -303,6 +308,156 @@ def test_wsgi_stream_closed_early_runs_cleanup():
         assert chunks is not None and next(chunks) == b"request"
         chunks.close()
         assert closed == [True] * n
+
+
+@pytest.mark.parametrize("wait", [False, True])
+def test_wsgi_handlers_run_as_tasks_on_a_running_loop(wait):
+    router = Router()
+    loops = []
+
+    @router.get("/")
+    async def index():
+        loop = asyncio.get_running_loop()
+        loops.append(loop)
+        # a timeout and a task group need a current task, whether or not the handler waits
+        async with asyncio.timeout(5), asyncio.TaskGroup():
+            if wait:
+                await asyncio.sleep(0)
+        return [asyncio.current_task() is not None, loop.is_running()]
+
+    (route,), _ = router.compile()
+    for _ in range(3):
+        response, _ = run_response(route.dispatch(Request("GET", "/")))
+        assert json.loads(response.body) == [True, True]
+    # the timers the timeouts cancelled do not pile up on loops that never had to run
+    assert not any(loop.is_running() or loop._scheduled for loop in loops)
+
+
+def test_wsgi_handlers_that_wait():
+    router = Router()
+
+    @router.get("/future")
+    async def future():
+        loop = asyncio.get_running_loop()
+        result = loop.create_future()
+        loop.call_soon(result.set_result, "resolved")
+        return await result
+
+    @router.get("/thread")
+    async def thread():
+        # resolved from another thread, which has to wake the loop
+        loop = asyncio.get_running_loop()
+        result = loop.create_future()
+        threading.Timer(0.01, loop.call_soon_threadsafe, [result.set_result, "woken"]).start()
+        return await result
+
+    @router.get("/timeout")
+    async def timeout():
+        try:
+            async with asyncio.timeout(0.01):
+                await asyncio.Event().wait()
+        except TimeoutError:
+            return "timed out"
+
+    @router.get("/error")
+    async def error(wait: bool = False):
+        if wait:
+            await asyncio.sleep(0)
+        raise ValueError("boom")
+
+    @router.get("/cancel")
+    async def cancel():
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel()
+        await asyncio.sleep(0)
+
+    routes = {route.pattern.template: route for route in router.compile()[0]}
+
+    def call_wsgi(path, query=""):
+        response, _ = run_response(routes[path].dispatch(Request("GET", path + query)))
+        return response.body
+
+    assert call_wsgi("/future") == b"resolved"
+    assert call_wsgi("/thread") == b"woken"
+    assert call_wsgi("/timeout") == b"timed out"
+    for query in ("", "?wait=true"):
+        with pytest.raises(ValueError, match="boom"):
+            call_wsgi("/error", query)
+    with pytest.raises(asyncio.CancelledError):
+        call_wsgi("/cancel")
+
+
+def test_wsgi_callbacks_and_background_tasks_run_before_tasks_are_cancelled():
+    router = Router()
+    steps = []
+
+    async def background():
+        steps.append("started")
+        await asyncio.sleep(10)
+        steps.append("finished")
+
+    @router.get("/")
+    async def index(task: bool = False):
+        if task:
+            asyncio.create_task(background())
+        else:
+            asyncio.get_running_loop().call_soon(steps.append, "called")
+
+    (route,), _ = router.compile()
+    run_response(route.dispatch(Request("GET", "/")))
+    assert steps == ["called"]
+    run_response(route.dispatch(Request("GET", "/?task=true")))
+    assert steps == ["called", "started"]
+
+
+def test_wsgi_app_called_from_a_running_loop():
+    router = Router()
+    router.get("/")(lambda: "ok")
+    (route,), _ = router.compile()
+
+    async def outer():
+        dispatch = route.dispatch(Request("GET", "/"))
+        try:
+            run_response(dispatch)
+        finally:
+            dispatch.close()
+
+    with pytest.raises(RuntimeError, match="running event loop"):
+        asyncio.run(outer())
+
+
+def test_wsgi_requests_from_many_threads():
+    router = Router()
+    tag: ContextVar[int | None] = ContextVar("tag", default=None)
+
+    @router.get("/")
+    async def index(n: int):
+        previous = tag.get()
+        tag.set(n)
+        if n % 2:
+            await asyncio.sleep(0)
+        return [previous, tag.get()]
+
+    (route,), _ = router.compile()
+
+    def call_wsgi(n):
+        response, _ = run_response(route.dispatch(Request("GET", f"/?n={n}")))
+        return json.loads(response.body)
+
+    with ThreadPoolExecutor(8) as pool:
+        assert list(pool.map(call_wsgi, range(400))) == [[None, n] for n in range(400)]
+
+
+def test_websocket_context_isolated_on_wsgi():
+    tag: ContextVar[str | None] = ContextVar("tag", default=None)
+
+    async def handler():
+        previous = tag.get()
+        tag.set("set")
+        return previous
+
+    assert [run(handler()) for _ in range(3)] == [None] * 3
 
 
 def test_unknown_app_type():
@@ -476,3 +631,19 @@ def test_raw_endpoints_leave_plain_json_to_the_framework():
     assert raw("/tuple").status == 202
     # middleware works on responses, so its routes always get one
     assert routes["/tagged"].raw_endpoint("GET") is routes["/tagged"].endpoint("GET")
+
+
+def test_wsgi_run_on_other_event_loops():
+    # loops that are not asyncio's own, like uvloop's, have none of the internals the first step uses
+    class Runner:
+        def get_loop(self):
+            return object()
+
+        def run(self, coro, context):
+            return context.run(asyncio.run, coro)
+
+    async def handler():
+        await asyncio.sleep(0)
+        return "done"
+
+    assert _complete(Runner(), handler(), contextvars.copy_context()) == "done"  # ty: ignore[invalid-argument-type]
