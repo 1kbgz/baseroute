@@ -269,6 +269,20 @@ def build_router() -> Router:
         url = request.url
         return {"path": request.path, "query": url.query, "host": url.hostname, "client": request.client.host if request.client else None}
 
+    @api.route("/inspect", methods=["GET", "POST"])
+    async def inspect_request(request: Request):
+        body = await request.body()
+        # once read, the body can be read and streamed again
+        again = [chunk async for chunk in request.stream()] + [await request.body()]
+        return {
+            "body": [body.decode()] + [b.decode() for b in again],
+            "url": request.url,
+            "query": request.query.multi_items(),
+            "headers": request.headers.multi_items(),
+            "cookies": request.cookies,
+            "client": request.client and request.client.host,
+        }
+
     @api.get("/cookies")
     def cookies(request: Request):
         response = Response(request.cookies.get("session", "none"))

@@ -1,8 +1,10 @@
 import asyncio
+from collections.abc import AsyncIterator
 
 from aiohttp import WSMsgType, web
 from aiohttp.helpers import must_be_empty_body
 
+from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, StreamingResponse
@@ -13,6 +15,43 @@ from ..websocket import WebSocket
 def _client(native: web.BaseRequest) -> tuple[str, int | None] | None:
     peer = native.get_extra_info("peername")
     return (peer[0], peer[1]) if isinstance(peer, tuple) else None
+
+
+class AiohttpRequest(Request):
+    """Reads the url, headers, query, client and body from aiohttp's request when first used."""
+
+    _opened = False
+
+    def __init__(self, native: web.Request):
+        self.native = native
+        self.method = native.method
+        self.path_params = dict(native.match_info)
+        self.state = {}
+
+    def _read_url(self) -> str:
+        return str(self.native.url)
+
+    def _read_headers(self):
+        return self.native.headers.items()
+
+    def _read_query(self) -> QueryParams:
+        return QueryParams(self.native.rel_url.raw_query_string)
+
+    def _read_client(self) -> Address | None:
+        client = _client(self.native)
+        return Address(*client) if client else None
+
+    def stream(self) -> AsyncIterator[bytes]:
+        if not self._opened:
+            self._opened = True
+            self._stream = self.native.content.iter_any()
+        return super().stream()
+
+    async def body(self) -> bytes:
+        if not self._opened:
+            self._opened = True
+            self._body = await self.native.content.read()
+        return await super().body()
 
 
 class AiohttpWebSocket(WebSocket):
@@ -51,16 +90,7 @@ class AiohttpWebSocket(WebSocket):
 
 def _http(route: CompiledRoute):
     async def handler(native: web.Request) -> web.StreamResponse:
-        request = Request(
-            native.method,
-            str(native.url),
-            path_params=native.match_info,
-            headers=native.headers.items(),
-            client=_client(native),
-            stream=native.content.iter_any(),
-            native=native,
-        )
-        response = await route.dispatch(request)
+        response = await route.dispatch(AiohttpRequest(native))
         if not isinstance(response, StreamingResponse):
             return web.Response(body=response.body, status=response.status, headers=response.headers.multi_items())
         out = web.StreamResponse(status=response.status, headers=response.headers.multi_items())

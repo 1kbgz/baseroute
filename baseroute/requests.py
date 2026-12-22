@@ -16,6 +16,10 @@ class Request(Connection):
     Backends that parse forms themselves pass the result as `form`.
     """
 
+    _body: bytes | None = None
+    _stream: AsyncIterable[bytes] | None = None
+    _form: FormData | None = None
+
     def __init__(
         self,
         method: str,

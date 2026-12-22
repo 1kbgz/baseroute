@@ -4,6 +4,7 @@ import itertools
 import quart
 from werkzeug.datastructures import Headers
 
+from ..datastructures import Address
 from ..requests import Request
 from ..responses import FileResponse, StreamingResponse
 from ..router import CompiledRoute, CompiledWebSocket
@@ -36,19 +37,31 @@ class QuartWebSocket(WebSocket):
             await self.native.close(code, reason)
 
 
+class QuartRequest(Request):
+    """Reads the url, headers and client from quart's request when first used."""
+
+    def __init__(self, native, path_params: dict):
+        self.native = native
+        self.method = native.method
+        self.path_params = path_params
+        self.state = {}
+        self._stream = native.body
+
+    def _read_url(self) -> str:
+        return self.native.url
+
+    def _read_headers(self):
+        return _headers(self.native)
+
+    def _read_client(self) -> Address | None:
+        client = self.native.scope.get("client")
+        return Address(*client) if client else None
+
+
 def _http(route: CompiledRoute):
     async def view(**path_params):
         native = quart.request._get_current_object()  # ty: ignore[missing-attribute]
-        request = Request(
-            native.method,
-            native.url,
-            path_params=path_params,
-            headers=_headers(native),
-            client=native.scope.get("client"),
-            stream=native.body,
-            native=native,
-        )
-        response = await route.dispatch(request)
+        response = await route.dispatch(QuartRequest(native, path_params))
         if isinstance(response, FileResponse):
             response = await response._in_memory()
         body = response.body_iterator() if isinstance(response, StreamingResponse) else response.body

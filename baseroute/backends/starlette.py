@@ -4,6 +4,7 @@ from starlette.routing import Route, WebSocketRoute
 from starlette.types import ASGIApp
 from starlette.websockets import WebSocket as NativeWebSocket
 
+from ..datastructures import Address, QueryParams
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, StreamingResponse
@@ -32,18 +33,33 @@ class StarletteWebSocket(WebSocket):
         await self.native.close(code, reason or None)
 
 
+class StarletteRequest(Request):
+    """Reads the url, headers, query and client from starlette's request when first used."""
+
+    def __init__(self, native: NativeRequest):
+        self.native = native
+        self.method = native.method
+        self.path_params = dict(native.path_params)
+        self.state = {}
+        self._stream = native.stream()
+
+    def _read_url(self) -> str:
+        return str(self.native.url)
+
+    def _read_headers(self):
+        return self.native.headers.items()
+
+    def _read_query(self) -> QueryParams:
+        return QueryParams(self.native.scope.get("query_string", b"").decode())
+
+    def _read_client(self) -> Address | None:
+        client = self.native.client
+        return Address(*client) if client else None
+
+
 def _http(route: CompiledRoute):
     async def endpoint(native: NativeRequest) -> ASGIApp:
-        request = Request(
-            native.method,
-            str(native.url),
-            path_params=native.path_params,
-            headers=native.headers.items(),
-            client=native.client,
-            stream=native.stream(),
-            native=native,
-        )
-        response = await route.dispatch(request)
+        response = await route.dispatch(StarletteRequest(native))
         if isinstance(response, FileResponse):
             if PATHSEND in native.scope.get("extensions", {}):
                 return pathsend(response)

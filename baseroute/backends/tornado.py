@@ -5,6 +5,7 @@ from contextlib import aclosing
 from tornado.web import Application, RequestHandler, stream_request_body
 from tornado.websocket import WebSocketClosedError, WebSocketHandler
 
+from ..datastructures import Address
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import StreamingResponse
@@ -38,6 +39,27 @@ class TornadoWebSocket(WebSocket):
         self.native.close(code, reason or None)
 
 
+class TornadoRequest(Request):
+    """Reads the url, headers and client from tornado's request when first used."""
+
+    def __init__(self, handler: RequestHandler, stream: AsyncIterator[bytes]):
+        native = handler.request
+        self.native = native
+        self.method = native.method or "GET"
+        self.path_params = dict(handler.path_kwargs)
+        self.state = {}
+        self._stream = stream
+
+    def _read_url(self) -> str:
+        return self.native.full_url()
+
+    def _read_headers(self):
+        return list(self.native.headers.get_all())
+
+    def _read_client(self) -> Address | None:
+        return Address(self.native.remote_ip) if self.native.remote_ip else None
+
+
 @stream_request_body
 class _Handler(RequestHandler):
     """Starts the dispatch once the headers arrive and feeds it the body as tornado reads it."""
@@ -45,18 +67,8 @@ class _Handler(RequestHandler):
     route: CompiledRoute
 
     def prepare(self) -> None:
-        native = self.request
         self.chunks: asyncio.Queue[bytes | None] = asyncio.Queue(1)
-        request = Request(
-            native.method or "GET",
-            native.full_url(),
-            path_params=self.path_kwargs,
-            headers=list(native.headers.get_all()),
-            client=(native.remote_ip, None) if native.remote_ip else None,
-            stream=self._stream(),
-            native=native,
-        )
-        self.response = asyncio.ensure_future(self.route.dispatch(request))
+        self.response = asyncio.ensure_future(self.route.dispatch(TornadoRequest(self, self._stream())))
 
     async def _stream(self) -> AsyncIterator[bytes]:
         while (chunk := await self.chunks.get()) is not None:
