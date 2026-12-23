@@ -309,3 +309,61 @@ def test_userinfo_failures(monkeypatch):
     params, cookie = start(router)
     response = dispatch(router, f"/auth/callback?code=abc&state={params['state']}", {"session": cookie})
     assert (response.status, response.body) == (401, b"the provider returned no ID token and has no userinfo endpoint")
+
+
+def test_login_paths(monkeypatch):
+    _, router = login_app(
+        monkeypatch,
+        Provider(userinfo={"sub": "ada"}),
+        userinfo_url="https://idp/userinfo",
+        prefix="",
+        login_path="/login/oidc",
+        callback_path="/login/oidc/callback",
+        logout_path="/signout",
+    )
+    templates = {r.pattern.template for r in router.compile()[0]}
+    assert {"/login/oidc", "/login/oidc/callback", "/signout"} <= templates
+    response = dispatch(router, "/login/oidc?next=/members/token")
+    params = {k: v[0] for k, v in parse_qs(urlparse(response.headers["location"]).query).items()}
+    assert params["redirect_uri"] == "http://testserver/login/oidc/callback"
+    done = dispatch(router, f"/login/oidc/callback?code=abc&state={params['state']}", {"session": set_cookie(response)})
+    assert done.headers["location"] == "/members/token"
+    # required() sends browsers to the configured login path
+    redirect = dispatch(router, "/members/token", headers=[("accept", "text/html")])
+    assert redirect.headers["location"] == "/login/oidc?next=%2Fmembers%2Ftoken"
+    with pytest.raises(ValueError):
+        OAuthLogin(client_id="c", issuer="https://idp", login_path="login")
+
+
+def on_login_result(monkeypatch, on_login):
+    _, router = login_app(monkeypatch, Provider(userinfo={"sub": "ada", "groups": ["ops"]}), userinfo_url="https://idp/userinfo", on_login=on_login)
+    params, cookie = start(router)
+    return dispatch(router, f"/auth/callback?code=abc&state={params['state']}", {"session": cookie})
+
+
+def test_on_login_maps_or_refuses_users(monkeypatch):
+    seen = []
+
+    def accept(request, claims, tokens):
+        seen.append((request.url.path, claims["sub"], tokens["access_token"]))
+        return True
+
+    done = on_login_result(monkeypatch, accept)
+    assert Sessions("secret").loads(set_cookie(done))["user"] == {
+        "sub": "ada",
+        "scopes": ["openid", "read"],
+        "claims": {"sub": "ada", "groups": ["ops"]},
+    }
+    assert seen == [("/auth/callback", "ada", "access-1")]
+
+    async def map_user(request, claims, tokens):
+        return Identity(f"user-{claims['sub']}", frozenset({"admin", "ops"}))
+
+    user = Sessions("secret").loads(set_cookie(on_login_result(monkeypatch, map_user)))["user"]
+    # an identity without claims keeps the provider's
+    assert user == {"sub": "user-ada", "scopes": ["admin", "ops"], "claims": {"sub": "ada", "groups": ["ops"]}}
+
+    for refuse in (lambda request, claims, tokens: None, lambda request, claims, tokens: False):
+        refused = on_login_result(monkeypatch, refuse)
+        assert (refused.status, refused.body) == (403, b"login refused")
+        assert "user" not in Sessions("secret").loads(set_cookie(refused))
