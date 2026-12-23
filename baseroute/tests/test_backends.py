@@ -894,7 +894,7 @@ def test_websocket_closed_natively(backend, path, leaves, expected, caplog):
     sent = []
 
     async def main():
-        closed = asyncio.Event()
+        accepted, closed = asyncio.Event(), asyncio.Event()
         messages = iter([{"type": "websocket.connect"}] + [{"type": "websocket.disconnect", "code": 1000}] * leaves)
 
         async def receive():
@@ -903,6 +903,8 @@ def test_websocket_closed_natively(backend, path, leaves, expected, caplog):
                 await closed.wait()
                 message = {"type": "websocket.disconnect", "code": 1000}
             elif message["type"] == "websocket.disconnect":
+                # the client leaves after the handshake; quart 0.22 reads ahead of the handler
+                await accepted.wait()
                 closed.set()
             return message
 
@@ -910,6 +912,8 @@ def test_websocket_closed_natively(backend, path, leaves, expected, caplog):
             if closed.is_set():
                 raise RuntimeError(f"{message['type']} sent after websocket.close")
             sent.append(message["type"])
+            if message["type"] == "websocket.accept":
+                accepted.set()
             if message["type"] == "websocket.close":
                 closed.set()
 
