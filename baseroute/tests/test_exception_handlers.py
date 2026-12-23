@@ -30,8 +30,9 @@ def build(*, middleware=()):
     def to_login(request, exc):
         return RedirectResponse(f"/login?next={request.url.path}", status=303)
 
+    # async, because on Python 3.11 coverage stops recording the caller's lines after a sync handler raises in its thread
     @router.get("/conflict")
-    def raises_conflict():
+    async def raises_conflict():
         raise Conflict()
 
     @router.get("/locked")
@@ -43,7 +44,7 @@ def build(*, middleware=()):
         raise Unauthorized()
 
     @router.get("/forbidden")
-    def raises_forbidden():
+    async def raises_forbidden():
         raise HTTPException(403, "no")
 
     @router.get("/other")
