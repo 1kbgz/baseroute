@@ -35,6 +35,7 @@ from baseroute import (
     HTMLResponse,
     HTTPException,
     Identity,
+    MaxBodySize,
     MemorySessionStore,
     Middleware,
     NotFound,
@@ -758,6 +759,18 @@ def build_router() -> Router:
         request.session.clear()
 
     router.include(stored)
+
+    limited = Router(prefix="/limited", middleware=[MaxBodySize(1000)])
+
+    @limited.post("/body")
+    async def limited_body(request: Request):
+        return {"size": len(await request.body())}
+
+    @limited.post("/form")
+    async def limited_form(request: Request):
+        return sorted((await request.form()).keys())
+
+    router.include(limited)
 
     class Teapot(Exception):
         pass

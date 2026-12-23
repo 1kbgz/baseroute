@@ -7,7 +7,7 @@ from .requests import Request
 from .responses import PlainTextResponse, Response
 from .websocket import WebSocket
 
-__all__ = ("CORS", "Middleware")
+__all__ = ("CORS", "MaxBodySize", "Middleware")
 
 CallNext = Callable[[Request], Awaitable[Response]]
 CallNextWebSocket = Callable[[WebSocket], Awaitable[None]]
@@ -62,6 +62,24 @@ def as_middleware(middleware: Any, websocket: bool = False) -> Middleware:
     if not inspect.iscoroutinefunction(middleware):
         raise TypeError(f"middleware {middleware!r} must be a Middleware instance or an async function")
     return _WebSocketFunction(middleware) if websocket else _HTTPFunction(middleware)
+
+
+class MaxBodySize(Middleware):
+    """Answer 413 when a request's body is larger than `max_size` bytes.
+
+    The limit applies when the body is read: a content-length over it is refused before reading, and a body without one
+    is refused as soon as more bytes than that have arrived. On a route under several `MaxBodySize`, the innermost wins,
+    so a router can set a small default and one route a larger limit.
+    """
+
+    def __init__(self, max_size: int):
+        if max_size < 0:
+            raise ValueError("max_size must be 0 or more")
+        self.max_size = max_size
+
+    async def http(self, request: Request, call_next: CallNext) -> Any:
+        request.max_body_size = self.max_size
+        return await call_next(request)
 
 
 class CORS(Middleware):

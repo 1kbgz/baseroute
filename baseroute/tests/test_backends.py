@@ -779,6 +779,17 @@ def test_background_tasks(server, caplog):
     _until(lambda: client.get("/background/c").json() == ["response"])
 
 
+def test_max_body_size(server):
+    _, _, client = server
+    assert client.post("/limited/body", content=b"x" * 1000).json() == {"size": 1000}
+    too_large = client.post("/limited/body", content=b"x" * 1001)
+    assert (too_large.status_code, too_large.text) == (413, "request body is larger than 1000 bytes")
+    # without a content-length, the body is counted as it arrives
+    assert client.post("/limited/body", content=iter([b"x" * 600, b"x" * 600])).status_code == 413
+    assert client.post("/limited/form", files={"upload": ("a.txt", b"x" * 100)}).status_code == 200
+    assert client.post("/limited/form", files={"upload": ("a.txt", b"x" * 2000)}).status_code == 413
+
+
 def test_session_store(server):
     _, _, client = server
     client.cookies.delete("sid")
