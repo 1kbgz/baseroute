@@ -372,6 +372,46 @@ def expensive():
 
 For a status without a named class, raise `HTTPException(status, detail)`. Middleware outside the raising point still sees the error response, so headers added by middleware are still sent.
 
+### How to turn your own exceptions into responses
+
+Register a handler for the exception class on the router. It receives the request and the exception and returns a response, or anything a route handler may return:
+
+```python
+from baseroute import JSONResponse, Request
+
+
+class OutOfStock(Exception):
+    def __init__(self, item: str):
+        self.item = item
+
+
+@router.exception_handler(OutOfStock)
+def out_of_stock(request: Request, exc: OutOfStock):
+    return JSONResponse({"error": f"{exc.item} is out of stock"}, status=409)
+
+
+@router.post("/orders")
+def place_order(item: str):
+    raise OutOfStock(item)
+```
+
+The handler also answers subclasses of `OutOfStock`, and covers the routers included in `router` too. A router's own handler for the same class takes precedence.
+
+### How to send browsers to a login page on 401
+
+Register a handler for the status code. It answers every `HTTPException` with that status, including those raised by authentication middleware such as `APIKey` or by a required `Identity` parameter:
+
+```python
+from baseroute import RedirectResponse
+
+
+@router.exception_handler(401)
+def to_login(request: Request, exc):
+    if "text/html" in request.headers.get("accept", ""):
+        return RedirectResponse(f"/login?next={request.url.path}", status=303)
+    return exc.to_response()
+```
+
 ## Authentication
 
 ### How to require an API key

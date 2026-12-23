@@ -792,6 +792,19 @@ def test_session_store(server):
     client.cookies.delete("sid")
 
 
+def test_exception_handlers(server):
+    _, _, client = server
+    teapot = client.get("/handled/teapot")
+    assert (teapot.status_code, teapot.json()) == (418, {"teapot": "/handled/teapot"})
+    # an Unauthorized raised for a missing identity goes to the 401 handler
+    login = client.get("/handled/login-required", follow_redirects=False)
+    assert (login.status_code, login.headers["location"]) == (303, "/login?next=/handled/login-required")
+    assert client.get("/handled/login-required", headers={"x-api-key": "key-1"}).json() == {"subject": "service"}
+    # a route without middleware takes each framework's direct path
+    direct = client.get("/handled-direct/teapot")
+    assert (direct.status_code, direct.text) == (418, "short and stout")
+
+
 def test_auth_websockets(server):
     backend, port, client = server
     if backend == "falcon":

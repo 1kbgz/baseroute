@@ -8,21 +8,23 @@ Everything listed here is importable from the top-level `baseroute` package.
 
 Records routes, websocket routes, mounted ASGI apps, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method. `tags` are added before each route's own tags, on this router's routes and those of every router included in it. `trailing_slash` sets how this router's routes with the path `/` are joined to a prefix; see [Path templates](#path-templates).
 
-| Method                                                                           | Description                                                                                                                                                                     |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get(path, **options)`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method. `options` are the [route options](#route-options).                                                                             |
-| `route(path, methods=("GET",), **options)`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                                                             |
-| `websocket(path, *, middleware=(), accept=True)`                                 | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`. For `accept`, see [WebSocket](#websocket).                               |
-| `middleware(mw)`                                                                 | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it.                                              |
-| `websocket_middleware(fn)`                                                       | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                                                                            |
-| `add_route(path, handler, methods=("GET",), **options)`                          | Non-decorator form of `route`.                                                                                                                                                  |
-| `add_websocket_route(path, handler, *, middleware=(), accept=True)`              | Non-decorator form of `websocket`.                                                                                                                                              |
-| `mount(path, app, *, middleware=())`                                             | Serve the paths under `path` with the ASGI app `app`. See [Mounted ASGI apps](#mounted-asgi-apps).                                                                              |
-| `add_middleware(mw, *, websocket=False)`                                         | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                                                                       |
-| `include(router, prefix="", *, tags=(), middleware=())`                          | Include another router's entries under `prefix`. `tags` are added to its routes after this router's tags; `middleware` runs around its routes, inside this router's middleware. |
-| `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                                                                 |
-| `compile_mounts()`                                                               | Resolve prefixes and middleware for the mounted apps. Returns `list[CompiledMount]`.                                                                                            |
-| `apply(app, *, openapi=None, native_json=False)`                                 | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi` and [Robyn's JSON encoding](#robyns-json-encoding) for `native_json`.                     |
+| Method                                                                           | Description                                                                                                                                                                              |
+| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get(path, **options)`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method. `options` are the [route options](#route-options).                                                                                      |
+| `route(path, methods=("GET",), **options)`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                                                                      |
+| `websocket(path, *, middleware=(), accept=True)`                                 | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`. For `accept`, see [WebSocket](#websocket).                                        |
+| `middleware(mw)`                                                                 | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it.                                                       |
+| `websocket_middleware(fn)`                                                       | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                                                                                     |
+| `add_route(path, handler, methods=("GET",), **options)`                          | Non-decorator form of `route`.                                                                                                                                                           |
+| `add_websocket_route(path, handler, *, middleware=(), accept=True)`              | Non-decorator form of `websocket`.                                                                                                                                                       |
+| `mount(path, app, *, middleware=())`                                             | Serve the paths under `path` with the ASGI app `app`. See [Mounted ASGI apps](#mounted-asgi-apps).                                                                                       |
+| `add_middleware(mw, *, websocket=False)`                                         | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                                                                                |
+| `include(router, prefix="", *, tags=(), middleware=())`                          | Include another router's entries under `prefix`. `tags` are added to its routes after this router's tags; `middleware` runs around its routes, inside this router's middleware.          |
+| `exception_handler(key)`                                                         | Decorate `handler(request, exc)`, sync or async, to answer exceptions from this router's HTTP routes and those of routers included in it. See [Exception handlers](#exception-handlers). |
+| `add_exception_handler(key, handler)`                                            | Non-decorator form of `exception_handler`.                                                                                                                                               |
+| `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                                                                          |
+| `compile_mounts()`                                                               | Resolve prefixes and middleware for the mounted apps. Returns `list[CompiledMount]`.                                                                                                     |
+| `apply(app, *, openapi=None, native_json=False)`                                 | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi` and [Robyn's JSON encoding](#robyns-json-encoding) for `native_json`.                              |
 
 Decorators return the decorated function unchanged.
 
@@ -35,6 +37,7 @@ Errors:
 - A `response_model` that pydantic cannot validate raises pydantic's `PydanticSchemaGenerationError` from `compile` and `apply`.
 - The same method registered twice on one path, or the same websocket path registered twice, raises `ValueError` from `compile` and `apply`.
 - A mount path with parameters raises `ValueError` when registered. A mount at `/`, or two mounts at the same path, raise `ValueError` from `compile_mounts` and `apply`.
+- An exception handler key that is neither an `int` nor an `Exception` subclass raises `TypeError` when registered.
 - `apply` raises `TypeError` for an app of an unsupported framework, and for a router with mounts applied to an app that is not FastAPI, Starlette, Quart, Litestar, or `falcon.asgi.App`.
 
 `baseroute.apply(router, app, *, openapi=None, native_json=False)` is equivalent to `router.apply(app, openapi=openapi, native_json=native_json)`.
@@ -591,6 +594,17 @@ Subclasses take `(detail=None, headers=None)`:
 `WebSocketDisconnect(code=1000, reason="")`: raised by websocket receives and sends after the client disconnects.
 
 Exceptions of other types propagate to the framework, which handles them as unhandled errors.
+
+### Exception handlers
+
+A key registered with `exception_handler` or `add_exception_handler` is an exception class or a status code. For an exception raised by a handler, by middleware, or by a failed path conversion (`NotFound`), the handler used is:
+
+1. for an `HTTPException`, the one registered for its `status`;
+1. otherwise the one registered for the nearest class in the exception's method resolution order, so a handler for a class also answers its subclasses.
+
+The handler is called with the request and the exception. It is sync or async (a sync one runs where a sync route handler would; see [Handlers](#handlers)), and its return value is converted like a route handler's. An `HTTPException` it raises becomes the response. An `HTTPException` with no matching handler becomes its usual response, and any other exception with no matching handler propagates to the framework as it would without handlers.
+
+A router's handlers apply to its own routes and those of routers included in it, and a handler registered on an included router takes precedence over one for the same key on a router that includes it. An exception from a route handler is answered before the route's middleware sees the response, as in Starlette, and middleware can still change that response. Exception handlers cover HTTP routes only: websocket routes, mounted apps, and requests that match no route are not affected.
 
 ## Status enums
 
