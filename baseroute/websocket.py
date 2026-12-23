@@ -12,9 +12,11 @@ __all__ = ("WebSocket",)
 class WebSocket(Connection):
     """A framework-neutral websocket. Backends subclass this and implement the four `_` hooks.
 
-    baseroute accepts the connection before calling your handler and closes it after the handler returns.
+    baseroute accepts the connection before calling your handler, unless the route was registered with `accept=False`,
+    and closes it after the handler returns.
     """
 
+    accepted = False
     closed = False
 
     async def _accept(self) -> None:
@@ -29,6 +31,12 @@ class WebSocket(Connection):
 
     async def _close(self, code: int, reason: str) -> None:
         raise NotImplementedError
+
+    async def accept(self) -> None:
+        """Accept the connection, on a route registered with `accept=False`. Does nothing once accepted."""
+        if not self.accepted:
+            self.accepted = True
+            await self._accept()
 
     async def receive(self) -> str | bytes:
         try:
@@ -49,16 +57,23 @@ class WebSocket(Connection):
         return json.loads(await self.receive())
 
     async def send(self, data: str | bytes) -> None:
-        await self._send(data)
+        """Send a message. Raises WebSocketDisconnect once the connection is closed, or the client has gone."""
+        if self.closed:
+            raise WebSocketDisconnect()
+        try:
+            await self._send(data)
+        except WebSocketDisconnect:
+            self.closed = True
+            raise
 
     async def send_text(self, data: str) -> None:
-        await self._send(data)
+        await self.send(data)
 
     async def send_bytes(self, data: bytes) -> None:
-        await self._send(bytes(data))
+        await self.send(bytes(data))
 
     async def send_json(self, data: Any) -> None:
-        await self._send(json.dumps(data, separators=(",", ":"), ensure_ascii=False))
+        await self.send(json.dumps(data, separators=(",", ":"), ensure_ascii=False))
 
     async def close(self, code: int = WebSocketClose.NORMAL, reason: str = "") -> None:
         if not self.closed:

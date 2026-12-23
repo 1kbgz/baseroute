@@ -640,6 +640,41 @@ async def private(ws: WebSocket, token: str = ""):
 
 Robyn closes the connection without sending a code or reason.
 
+### How to accept a websocket in the handler
+
+Register the route with `accept=False` when the handler should decide whether to accept, or when it hands the connection to code that accepts it itself. Middleware still runs first:
+
+```python
+from baseroute import WebSocket, WebSocketClose, WebSocketException
+
+
+@router.websocket("/ws/feed", accept=False)
+async def feed(ws: WebSocket):
+    if too_many_clients():
+        raise WebSocketException(WebSocketClose.TRY_AGAIN_LATER, "busy")
+    await ws.accept()
+    await ws.send_text("subscribed")
+```
+
+To pass the connection to a library written for one framework, give it `ws.native`. On FastAPI and Starlette that is Starlette's `WebSocket`, not yet accepted:
+
+```python
+from starlette.websockets import WebSocket as StarletteWebSocket
+
+
+async def serve_updates(websocket: StarletteWebSocket):
+    # written for Starlette: accepts the connection and talks to it directly
+    await websocket.accept()
+    await websocket.send_json({"status": "ready"})
+
+
+@router.websocket("/updates", accept=False)
+async def updates(ws: WebSocket):
+    await serve_updates(ws.native)
+```
+
+baseroute closes the connection when the handler returns, unless the library already closed it or saw the client leave. Tornado and Robyn accept every websocket before the handler runs, so there `accept=False` only changes when your code runs.
+
 ## API docs
 
 ### How to serve interactive API docs
@@ -805,6 +840,26 @@ def old(request: Request):
 baseroute adds the prefix itself to the `OAuthLogin` redirects and callback URL, to the redirect from `login.required()`, and to the Swagger UI and ReDoc pages served for `OpenAPI`, whose document then lists `/inventory` under `servers`. FastAPI's own docs pages do the same.
 
 Tornado, aiohttp, and Robyn have no root path setting. For those, have the proxy pass the full path and give the router the prefix, `Router(prefix="/inventory")`. Falcon's ASGI app does not remove the root path before matching routes; see [Framework support](reference.md#framework-support).
+
+### How to serve another ASGI app behind your middleware
+
+Mount the app on a router. The router's middleware, such as authentication, runs for every request and websocket under the mount path before the app sees it:
+
+```python
+from fastapi import FastAPI
+from starlette.staticfiles import StaticFiles
+
+from baseroute import APIKey, Router
+
+private = Router(prefix="/private", middleware=[APIKey({"key-1": "service"})])
+private.mount("/files", StaticFiles(directory="files"))
+
+app = private.apply(FastAPI())
+```
+
+A request for `/private/files/report.pdf` without a valid key gets 401; with one, `StaticFiles` serves `report.pdf`. Pass `middleware=[...]` to `mount` to add middleware for that app only.
+
+Middleware can change the status and headers of the app's response, so `CORS` and `Sessions` work as they do for routes, but it cannot read or rewrite the body, which goes to the client as the app sends it. Mounts work on FastAPI, Starlette, Quart, Litestar, and `falcon.asgi.App`; applying a router with mounts to another framework raises `TypeError`.
 
 ## Benchmarks
 

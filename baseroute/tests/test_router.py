@@ -647,6 +647,49 @@ def test_websocket_closed_after_handler_returns():
     assert ws.sent == ["raw"] and ws.events == ["accept", "close:1000"]
 
 
+def test_websocket_accepted_by_handler():
+    router = Router()
+
+    @router.websocket("/ws", accept=False)
+    async def handler(ws, refuse: bool = False):
+        ws.events.append("handler")
+        if refuse:
+            raise WebSocketException(1013, "busy")
+        await ws.accept()
+        await ws.accept()
+        await ws.send_text("hi")
+
+    ws = FakeWebSocket("/ws")
+    run_ws(router, ws)
+    assert ws.events == ["handler", "accept", "close:1000"] and ws.sent == ["hi"]
+    refused = FakeWebSocket("/ws?refuse=true")
+    run_ws(router, refused)
+    assert refused.events == ["handler", "close:1013:busy"]
+
+
+def test_websocket_send_after_client_left():
+    class Gone(FakeWebSocket):
+        async def _send(self, data):
+            self.sent.append(data)
+            raise WebSocketDisconnect(1006)
+
+    router = Router()
+
+    @router.websocket("/ws")
+    async def handler(ws):
+        with pytest.raises(WebSocketDisconnect):
+            await ws.send_text("lost")
+        # known to be closed, so the backend is not asked again
+        with pytest.raises(WebSocketDisconnect):
+            await ws.send_json({"also": "lost"})
+        with pytest.raises(WebSocketDisconnect):
+            await ws.send_bytes(b"lost")
+
+    ws = Gone("/ws")
+    run_ws(router, ws)
+    assert ws.sent == ["lost"] and ws.events == ["accept"]
+
+
 def test_falcon_wsgi_rejects_websockets():
     falcon = pytest.importorskip("falcon")
     router = Router()

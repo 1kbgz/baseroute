@@ -1,3 +1,5 @@
+import functools
+
 import falcon
 import falcon.asgi
 from falcon.app_helpers import CloseableStreamIterator
@@ -6,8 +8,9 @@ from ..datastructures import Address, QueryParams, from_latin1
 from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
-from ..router import CompiledRoute, CompiledWebSocket
+from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
+from ._asgi import dispatch_mounts
 from ._sync import read_chunks, run_response
 
 
@@ -160,6 +163,20 @@ def _websocket_responder(route: CompiledWebSocket):
         await route.dispatch(ws)
 
     return on_websocket
+
+
+def mount(app: falcon.App, mounts: list[CompiledMount]) -> None:
+    if not isinstance(app, falcon.asgi.App):
+        raise TypeError("mounted ASGI apps need falcon.asgi.App; falcon.App (WSGI) cannot serve them")
+    base = type(app)
+    dispatch = dispatch_mounts(mounts, functools.partial(base.__call__, app))
+
+    # falcon has no hook for ASGI middleware, and servers look up __call__ on the class, so the app becomes an instance
+    # of a subclass that matches the mounts before falcon's own routing
+    async def __call__(self, scope, receive, send) -> None:
+        await dispatch(scope, receive, send)
+
+    app.__class__ = type(base.__name__, (base,), {"__slots__": (), "__call__": __call__})
 
 
 def apply(app: falcon.App, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:

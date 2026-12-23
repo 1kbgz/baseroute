@@ -5,10 +5,12 @@ import quart
 from werkzeug.datastructures import Headers
 
 from ..datastructures import Address, QueryParams
+from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
-from ..router import CompiledRoute, CompiledWebSocket
+from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
+from ._asgi import dispatch_mounts
 
 _ids = itertools.count()
 
@@ -21,6 +23,17 @@ def _headers(native) -> list[tuple[str, str]]:
 class QuartWebSocket(WebSocket):
     """Wraps quart's websocket. Quart cancels the handler when the client disconnects, so `_receive` never raises."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        close = self.native._close
+
+        # quart refuses a second close, and a handler given `native` may have closed it already
+        async def noting_close(code: int, reason: str) -> None:
+            self.closed = True
+            await close(code, reason)
+
+        self.native._close = noting_close
+
     async def _accept(self) -> None:
         await self.native.accept()
 
@@ -28,7 +41,11 @@ class QuartWebSocket(WebSocket):
         return await self.native.receive()
 
     async def _send(self, data: str | bytes) -> None:
-        await self.native.send(data)
+        try:
+            await self.native.send(data)
+        except OSError:
+            # the server's error for a client that has gone, which quart before 0.23 lets through
+            raise WebSocketDisconnect(1006) from None
 
     async def _close(self, code: int, reason: str) -> None:
         # a cancelled handler means the client is gone, and there is nothing left to close
@@ -99,6 +116,11 @@ def _websocket(route: CompiledWebSocket):
         await route.dispatch(ws)
 
     return view
+
+
+def mount(app: quart.Quart, mounts: list[CompiledMount]) -> None:
+    # quart's way to add ASGI middleware; the mounts are matched before quart's own routing
+    app.asgi_app = dispatch_mounts(mounts, app.asgi_app)  # ty: ignore[invalid-assignment]
 
 
 def apply(app: quart.Quart, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) -> None:

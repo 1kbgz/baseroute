@@ -6,20 +6,22 @@ Everything listed here is importable from the top-level `baseroute` package.
 
 `Router(prefix: str = "", *, middleware=(), tags=(), trailing_slash=False)`
 
-Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method. `tags` are added before each route's own tags, on this router's routes and those of every router included in it. `trailing_slash` sets how this router's routes with the path `/` are joined to a prefix; see [Path templates](#path-templates).
+Records routes, websocket routes, mounted ASGI apps, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method. `tags` are added before each route's own tags, on this router's routes and those of every router included in it. `trailing_slash` sets how this router's routes with the path `/` are joined to a prefix; see [Path templates](#path-templates).
 
 | Method                                                                           | Description                                                                                                                                                                     |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `get(path, **options)`, and likewise `post`, `put`, `patch`, `delete`, `options` | Decorators registering a handler for one method. `options` are the [route options](#route-options).                                                                             |
 | `route(path, methods=("GET",), **options)`                                       | Decorator registering a handler for several methods. Methods are `str` or `Method`.                                                                                             |
-| `websocket(path, *, middleware=())`                                              | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`.                                                                          |
+| `websocket(path, *, middleware=(), accept=True)`                                 | Decorator registering an async websocket handler. Function middleware here receives `(ws, call_next)`. For `accept`, see [WebSocket](#websocket).                               |
 | `middleware(mw)`                                                                 | Register a `Middleware` instance, or decorate `async def mw(request, call_next)`, for this router and every router included in it.                                              |
 | `websocket_middleware(fn)`                                                       | Decorate `async def mw(ws, call_next)` as websocket-only middleware.                                                                                                            |
 | `add_route(path, handler, methods=("GET",), **options)`                          | Non-decorator form of `route`.                                                                                                                                                  |
-| `add_websocket_route(path, handler, *, middleware=())`                           | Non-decorator form of `websocket`.                                                                                                                                              |
+| `add_websocket_route(path, handler, *, middleware=(), accept=True)`              | Non-decorator form of `websocket`.                                                                                                                                              |
+| `mount(path, app, *, middleware=())`                                             | Serve the paths under `path` with the ASGI app `app`. See [Mounted ASGI apps](#mounted-asgi-apps).                                                                              |
 | `add_middleware(mw, *, websocket=False)`                                         | Non-decorator form of `middleware`; with `websocket=True`, a function is treated as websocket middleware.                                                                       |
 | `include(router, prefix="", *, tags=(), middleware=())`                          | Include another router's entries under `prefix`. `tags` are added to its routes after this router's tags; `middleware` runs around its routes, inside this router's middleware. |
 | `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                                                                 |
+| `compile_mounts()`                                                               | Resolve prefixes and middleware for the mounted apps. Returns `list[CompiledMount]`.                                                                                            |
 | `apply(app, *, openapi=None, native_json=False)`                                 | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi` and [Robyn's JSON encoding](#robyns-json-encoding) for `native_json`.                     |
 
 Decorators return the decorated function unchanged.
@@ -32,7 +34,8 @@ Errors:
 - A parameter annotated with a type that needs a validation library that is not installed raises `TypeError` from `compile` and `apply`.
 - A `response_model` that pydantic cannot validate raises pydantic's `PydanticSchemaGenerationError` from `compile` and `apply`.
 - The same method registered twice on one path, or the same websocket path registered twice, raises `ValueError` from `compile` and `apply`.
-- `apply` raises `TypeError` for an app of an unsupported framework.
+- A mount path with parameters raises `ValueError` when registered. A mount at `/`, or two mounts at the same path, raise `ValueError` from `compile_mounts` and `apply`.
+- `apply` raises `TypeError` for an app of an unsupported framework, and for a router with mounts applied to an app that is not FastAPI, Starlette, Quart, Litestar, or `falcon.asgi.App`.
 
 `baseroute.apply(router, app, *, openapi=None, native_json=False)` is equivalent to `router.apply(app, openapi=openapi, native_json=native_json)`.
 
@@ -64,7 +67,7 @@ Model types are pydantic models, dataclasses, `TypedDict`s (from `typing_extensi
 | Method                                          | Description                                                                                                                                                                            |
 | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `async http(request, call_next) -> Any`         | `await call_next(request)` runs the rest of the chain and returns a `Response`. The return value is converted like a handler's. The default passes through.                            |
-| `async websocket(ws, call_next) -> None`        | Runs before the connection is accepted. `await call_next(ws)` accepts the connection and runs the handler. The default passes through.                                                 |
+| `async websocket(ws, call_next) -> None`        | Runs before the connection is accepted. `await call_next(ws)` accepts the connection, unless the route has `accept=False`, and runs the handler. The default passes through.           |
 | `preflight` (class attribute, default `False`)  | When `True`, every path whose middleware includes this one gets an `OPTIONS` route if it has none. That route responds 204 with an `allow` header unless the middleware answers first. |
 | `openapi_security() -> (schemes, requirements)` | OpenAPI security schemes by name, and a list of alternative security requirements for routes behind this middleware. The default, `({}, [])`, adds nothing.                            |
 
@@ -73,6 +76,25 @@ An async function registered with `middleware` becomes HTTP-only middleware; one
 Order: middleware of an outer router runs before middleware of routers included in it, and router middleware runs before route middleware. Within one list, the first runs outermost. Middleware does not run when a path parameter fails conversion.
 
 Raising `HTTPException` in HTTP middleware produces its error response. In websocket middleware, `WebSocketException` closes the connection with its code and reason, and `HTTPException` closes it with 1008 and the exception's detail.
+
+### Mounted ASGI apps
+
+`mount(path, app, *, middleware=())` serves every request and websocket whose path starts with `path` followed by `/` with `app`, an ASGI 3 application such as a Starlette `StaticFiles`, a Starlette `Router`, or another framework's app. The middleware that runs for a mount is the middleware a route registered in the same place would get, followed by `middleware`.
+
+For an HTTP request, the middleware's `http` method receives a `Request` read from the ASGI scope. `call_next(request)` starts `app` with the original scope, `receive`, and `send`, and returns once `app` sends `http.response.start`:
+
+- The returned response has the app's `status` and `headers`. Middleware can change both, and add cookies, before returning it. The app's body is then sent to the client as the app produces it, without buffering.
+- Reading the returned response's `body` raises `RuntimeError`. Middleware cannot read or replace the body of a mounted app's response.
+- Middleware that returns a different response, or raises `HTTPException`, sends that response instead. `app` is cancelled.
+- A body read by middleware with `await request.body()` is passed to `app` again. A body read with `request.stream()` or `request.form()` is not, and `app` receives an empty body.
+
+For a websocket, the middleware's `websocket` method receives a `WebSocket` read from the scope, before the connection is accepted. `call_next(ws)` runs `app` with the original scope, `receive`, and `send`, so `app` accepts the connection. The middleware can read the connection's URL, headers, query, cookies, and client, and refuse it by raising `WebSocketException` or `HTTPException` (closed as on routes) or by returning without calling `call_next` (closed with 1000). It cannot send or receive messages.
+
+`app` gets a copy of the scope with `path` appended to `root_path`, as Starlette's `Mount` gives it: `path` keeps the full request path, and `app_root_path` is set to the original `root_path` if not already present. Lifespan events are not sent to mounted apps. A mount without middleware passes requests to `app` directly.
+
+On FastAPI and Starlette, each mount is a Starlette `Mount` added to `app.router.routes` before the router's routes, so the app's own Starlette middleware also runs for it. On Quart, Litestar, and `falcon.asgi.App`, mounts are matched before the framework's routing: through `app.asgi_app` on Quart and `app.asgi_handler` on Litestar, and by changing the Falcon app's class to a subclass with its own `__call__`. The framework's own middleware does not run for mounted apps there.
+
+Mounted apps are not part of the [OpenAPI](#openapi) document.
 
 ### CORS
 
@@ -412,15 +434,17 @@ Chunks are `FileResponse.chunk_size` bytes (1 MiB), each read in a worker thread
 | Member                                                                                                            | Description                                                   |
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `url`, `path`, `root_path`, `query`, `path_params`, `headers`, `cookies`, `client`, `state`, `identity`, `native` | As on `Request`.                                              |
+| `accept()`                                                                                                        | Accept the connection. Does nothing once accepted.            |
 | `receive()`                                                                                                       | Next message as `str` (text frame) or `bytes` (binary frame). |
 | `receive_text()`, `receive_bytes()`, `receive_json()`                                                             | Next message converted.                                       |
 | `send(data)`                                                                                                      | Send `str` as a text frame or `bytes` as a binary frame.      |
 | `send_text(data)`, `send_bytes(data)`, `send_json(data)`                                                          | Send a typed frame. `send_json` sends text.                   |
 | `close(code=1000, reason="")`                                                                                     | Close the connection. Further calls do nothing.               |
-| `closed`                                                                                                          | `True` after `close` or a disconnect.                         |
+| `accepted`                                                                                                        | `True` after `accept`.                                        |
+| `closed`                                                                                                          | `True` after `close`, or once the client is gone.             |
 | `async for message in ws`                                                                                         | Iterate over incoming messages until the client disconnects.  |
 
-The connection is accepted before the handler is called and closed with 1000 after it returns. Receives and sends after the client has disconnected raise `WebSocketDisconnect`. If the handler raises `WebSocketException`, the connection is closed with its code and reason. A missing required query parameter closes the connection with 1008 before it is accepted.
+The connection is accepted before the handler is called and closed with 1000 after it returns. On a route registered with `accept=False`, middleware and the handler run before the connection is accepted, and the handler accepts it with `accept()` or through `native` (for example a Starlette `WebSocket`'s `accept()`); raising `WebSocketException` before then refuses the handshake. baseroute does not close a connection again that the handler already closed through `native`, or whose client disconnect it already received there. Receives and sends after the client has disconnected, and sends once `closed` is `True`, raise `WebSocketDisconnect`, never the framework's or server's own exception. If the handler raises `WebSocketException`, the connection is closed with its code and reason. A missing required query parameter closes the connection with 1008 before it is accepted.
 
 `Request` and `WebSocket` both subclass `Connection`, which holds the members they share: `url`, `path`, `root_path`, `query`, `path_params`, `headers`, `cookies`, `client`, `state`, `identity`, and `native`.
 
@@ -507,21 +531,23 @@ The document contains:
 - `openapi_extra` of each route, merged into its operation.
 - Security requirements and schemes from each middleware's `openapi_security`.
 
+Mounted ASGI apps are not in the document.
+
 ## Framework support
 
 `apply` chooses a backend from the app's class or its base classes.
 
-| App class                                             | HTTP | Websockets                                       | Request body        | Client port |
-| ----------------------------------------------------- | ---- | ------------------------------------------------ | ------------------- | ----------- |
-| `fastapi.FastAPI`, `starlette.applications.Starlette` | yes  | yes                                              | streamed            | yes         |
-| `flask.Flask`                                         | yes  | with `flask-sock`                                | streamed            | yes         |
-| `quart.Quart`                                         | yes  | yes                                              | streamed            | yes         |
-| `tornado.web.Application`                             | yes  | yes                                              | streamed            | no          |
-| `robyn.Robyn`                                         | yes  | without path parameters, close codes, or headers | buffered, see below | no          |
-| `falcon.App`                                          | yes  | no                                               | streamed            | yes         |
-| `falcon.asgi.App`                                     | yes  | yes                                              | streamed            | yes         |
-| `aiohttp.web.Application`                             | yes  | yes                                              | streamed            | yes         |
-| `litestar.Litestar`                                   | yes  | yes                                              | streamed            | yes         |
+| App class                                             | HTTP | Websockets                                       | Request body        | Client port | Mounted ASGI apps |
+| ----------------------------------------------------- | ---- | ------------------------------------------------ | ------------------- | ----------- | ----------------- |
+| `fastapi.FastAPI`, `starlette.applications.Starlette` | yes  | yes                                              | streamed            | yes         | yes               |
+| `flask.Flask`                                         | yes  | with `flask-sock`                                | streamed            | yes         | no                |
+| `quart.Quart`                                         | yes  | yes                                              | streamed            | yes         | yes               |
+| `tornado.web.Application`                             | yes  | yes                                              | streamed            | no          | no                |
+| `robyn.Robyn`                                         | yes  | without path parameters, close codes, or headers | buffered, see below | no          | no                |
+| `falcon.App`                                          | yes  | no                                               | streamed            | yes         | no                |
+| `falcon.asgi.App`                                     | yes  | yes                                              | streamed            | yes         | yes               |
+| `aiohttp.web.Application`                             | yes  | yes                                              | streamed            | yes         | no                |
+| `litestar.Litestar`                                   | yes  | yes                                              | streamed            | yes         | yes               |
 
 Tornado passes the body on as it arrives, up to its `max_body_size` (100 MB by default). Robyn's Rust server reads the whole body before it calls Python, and Robyn's `Request` (as of 0.88) exposes only the complete `body`, so `request.stream()` yields it as one chunk.
 
@@ -556,6 +582,10 @@ Robyn's encoding (as of 0.88) writes NaN, infinity, and small floats as xorjson 
 [Robyn issue #1458](https://github.com/sparckles/Robyn/issues/1458) reports publicly disclosed vulnerabilities in orjson without a fixed release (December 2026). Robyn installs it either way and uses it for its own handlers and `request.json()`; with `native_json=True`, baseroute's results also pass through it.
 
 Quart cancels a websocket handler when the client disconnects, so `receive` does not raise `WebSocketDisconnect` and code after `async for message in ws` does not run. Cleanup in a `finally` block still runs.
+
+Tornado and Robyn accept a websocket before baseroute runs any middleware or handler, so on a route with `accept=False` the handshake has already completed and `accept()` does nothing; a refusal closes the open connection. aiohttp accepts a refused connection before closing it, so the client receives the close code and reason. On the ASGI frameworks a connection refused before `accept()` fails the handshake, and servers such as uvicorn answer it with 403.
+
+Robyn (as of 0.88) does not report a failed send: sends to a client that has left do nothing, and Robyn cancels the handler five seconds after the client disconnects.
 
 Falcon ASGI checks for client disconnects only while sending its own `resp.sse` events, so on `falcon.asgi.App` a streaming response keeps pulling from its iterable after the client leaves, until the iterable ends.
 
