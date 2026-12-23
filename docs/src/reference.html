@@ -128,6 +128,9 @@
     <a href="#middleware">Middleware</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#mounted-asgi-apps">Mounted ASGI apps</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#cors">CORS</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -137,10 +140,16 @@
     <a href="#apikey">APIKey</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#basicauth">BasicAuth</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#oauthbearer">OAuthBearer</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#sessions">Sessions</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#session-stores">Session stores</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#oauthlogin">OAuthLogin</a>
@@ -168,6 +177,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#responses">Responses</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#background-tasks">Background tasks</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#json-encoding">JSON encoding</a>
@@ -212,7 +224,7 @@
 <section id="router">
 <h2>Router<a class="headerlink" href="#router" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">Router(prefix:</span> <span class="pre">str</span> <span class="pre">=</span> <span class="pre">&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">middleware=(),</span> <span class="pre">tags=(),</span> <span class="pre">trailing_slash=False)</span></code></p>
-<p>Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until <code class="docutils literal notranslate"><span class="pre">apply</span></code>. <code class="docutils literal notranslate"><span class="pre">middleware</span></code> takes the same values as the <code class="docutils literal notranslate"><span class="pre">middleware</span></code> method. <code class="docutils literal notranslate"><span class="pre">tags</span></code> are added before each route’s own tags, on this router’s routes and those of every router included in it. <code class="docutils literal notranslate"><span class="pre">trailing_slash</span></code> sets how this router’s routes with the path <code class="docutils literal notranslate"><span class="pre">/</span></code> are joined to a prefix; see <a class="reference internal" href="#path-templates"><span class="xref myst">Path templates</span></a>.</p>
+<p>Records routes, websocket routes, mounted ASGI apps, middleware, and included routers. Nothing is registered with a framework until <code class="docutils literal notranslate"><span class="pre">apply</span></code>. <code class="docutils literal notranslate"><span class="pre">middleware</span></code> takes the same values as the <code class="docutils literal notranslate"><span class="pre">middleware</span></code> method. <code class="docutils literal notranslate"><span class="pre">tags</span></code> are added before each route’s own tags, on this router’s routes and those of every router included in it. <code class="docutils literal notranslate"><span class="pre">trailing_slash</span></code> sets how this router’s routes with the path <code class="docutils literal notranslate"><span class="pre">/</span></code> are joined to a prefix; see <a class="reference internal" href="#path-templates"><span class="xref myst">Path templates</span></a>.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Method</p></th>
@@ -226,8 +238,8 @@
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">route(path,</span> <span class="pre">methods=(&quot;GET&quot;,),</span> <span class="pre">**options)</span></code></p></td>
 <td><p>Decorator registering a handler for several methods. Methods are <code class="docutils literal notranslate"><span class="pre">str</span></code> or <code class="docutils literal notranslate"><span class="pre">Method</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">websocket(path,</span> <span class="pre">*,</span> <span class="pre">middleware=())</span></code></p></td>
-<td><p>Decorator registering an async websocket handler. Function middleware here receives <code class="docutils literal notranslate"><span class="pre">(ws,</span> <span class="pre">call_next)</span></code>.</p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">websocket(path,</span> <span class="pre">*,</span> <span class="pre">middleware=(),</span> <span class="pre">accept=True)</span></code></p></td>
+<td><p>Decorator registering an async websocket handler. Function middleware here receives <code class="docutils literal notranslate"><span class="pre">(ws,</span> <span class="pre">call_next)</span></code>. For <code class="docutils literal notranslate"><span class="pre">accept</span></code>, see <a class="reference internal" href="#websocket"><span class="xref myst">WebSocket</span></a>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">middleware(mw)</span></code></p></td>
 <td><p>Register a <code class="docutils literal notranslate"><span class="pre">Middleware</span></code> instance, or decorate <code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">def</span> <span class="pre">mw(request,</span> <span class="pre">call_next)</span></code>, for this router and every router included in it.</p></td>
@@ -238,17 +250,23 @@
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">add_route(path,</span> <span class="pre">handler,</span> <span class="pre">methods=(&quot;GET&quot;,),</span> <span class="pre">**options)</span></code></p></td>
 <td><p>Non-decorator form of <code class="docutils literal notranslate"><span class="pre">route</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">add_websocket_route(path,</span> <span class="pre">handler,</span> <span class="pre">*,</span> <span class="pre">middleware=())</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">add_websocket_route(path,</span> <span class="pre">handler,</span> <span class="pre">*,</span> <span class="pre">middleware=(),</span> <span class="pre">accept=True)</span></code></p></td>
 <td><p>Non-decorator form of <code class="docutils literal notranslate"><span class="pre">websocket</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">add_middleware(mw,</span> <span class="pre">*,</span> <span class="pre">websocket=False)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mount(path,</span> <span class="pre">app,</span> <span class="pre">*,</span> <span class="pre">middleware=())</span></code></p></td>
+<td><p>Serve the paths under <code class="docutils literal notranslate"><span class="pre">path</span></code> with the ASGI app <code class="docutils literal notranslate"><span class="pre">app</span></code>. See <a class="reference internal" href="#mounted-asgi-apps"><span class="xref myst">Mounted ASGI apps</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">add_middleware(mw,</span> <span class="pre">*,</span> <span class="pre">websocket=False)</span></code></p></td>
 <td><p>Non-decorator form of <code class="docutils literal notranslate"><span class="pre">middleware</span></code>; with <code class="docutils literal notranslate"><span class="pre">websocket=True</span></code>, a function is treated as websocket middleware.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">include(router,</span> <span class="pre">prefix=&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">tags=(),</span> <span class="pre">middleware=())</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">include(router,</span> <span class="pre">prefix=&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">tags=(),</span> <span class="pre">middleware=())</span></code></p></td>
 <td><p>Include another router’s entries under <code class="docutils literal notranslate"><span class="pre">prefix</span></code>. <code class="docutils literal notranslate"><span class="pre">tags</span></code> are added to its routes after this router’s tags; <code class="docutils literal notranslate"><span class="pre">middleware</span></code> runs around its routes, inside this router’s middleware.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">compile()</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">compile()</span></code></p></td>
 <td><p>Resolve prefixes, middleware, and handler signatures. Returns <code class="docutils literal notranslate"><span class="pre">(list[CompiledRoute],</span> <span class="pre">list[CompiledWebSocket])</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">compile_mounts()</span></code></p></td>
+<td><p>Resolve prefixes and middleware for the mounted apps. Returns <code class="docutils literal notranslate"><span class="pre">list[CompiledMount]</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">*,</span> <span class="pre">openapi=None,</span> <span class="pre">native_json=False)</span></code></p></td>
 <td><p>Register every route on <code class="docutils literal notranslate"><span class="pre">app</span></code> and return <code class="docutils literal notranslate"><span class="pre">app</span></code>. See <a class="reference internal" href="#openapi"><span class="xref myst">OpenAPI</span></a> for <code class="docutils literal notranslate"><span class="pre">openapi</span></code> and <a class="reference internal" href="#robyns-json-encoding"><span class="xref myst">Robyn’s JSON encoding</span></a> for <code class="docutils literal notranslate"><span class="pre">native_json</span></code>.</p></td>
@@ -264,7 +282,8 @@
 <li><p>A parameter annotated with a type that needs a validation library that is not installed raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> from <code class="docutils literal notranslate"><span class="pre">compile</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code>.</p></li>
 <li><p>A <code class="docutils literal notranslate"><span class="pre">response_model</span></code> that pydantic cannot validate raises pydantic’s <code class="docutils literal notranslate"><span class="pre">PydanticSchemaGenerationError</span></code> from <code class="docutils literal notranslate"><span class="pre">compile</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code>.</p></li>
 <li><p>The same method registered twice on one path, or the same websocket path registered twice, raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from <code class="docutils literal notranslate"><span class="pre">compile</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">apply</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for an app of an unsupported framework.</p></li>
+<li><p>A mount path with parameters raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when registered. A mount at <code class="docutils literal notranslate"><span class="pre">/</span></code>, or two mounts at the same path, raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from <code class="docutils literal notranslate"><span class="pre">compile_mounts</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">apply</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for an app of an unsupported framework, and for a router with mounts applied to an app that is not FastAPI, Starlette, Quart, Litestar, or <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>.</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">baseroute.apply(router,</span> <span class="pre">app,</span> <span class="pre">*,</span> <span class="pre">openapi=None,</span> <span class="pre">native_json=False)</span></code> is equivalent to <code class="docutils literal notranslate"><span class="pre">router.apply(app,</span> <span class="pre">openapi=openapi,</span> <span class="pre">native_json=native_json)</span></code>.</p>
 <section id="route-options">
@@ -344,7 +363,7 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">call_next(request)</span></code> runs the rest of the chain and returns a <code class="docutils literal notranslate"><span class="pre">Response</span></code>. The return value is converted like a handler’s. The default passes through.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">websocket(ws,</span> <span class="pre">call_next)</span> <span class="pre">-&gt;</span> <span class="pre">None</span></code></p></td>
-<td><p>Runs before the connection is accepted. <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">call_next(ws)</span></code> accepts the connection and runs the handler. The default passes through.</p></td>
+<td><p>Runs before the connection is accepted. <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">call_next(ws)</span></code> accepts the connection, unless the route has <code class="docutils literal notranslate"><span class="pre">accept=False</span></code>, and runs the handler. The default passes through.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">preflight</span></code> (class attribute, default <code class="docutils literal notranslate"><span class="pre">False</span></code>)</p></td>
 <td><p>When <code class="docutils literal notranslate"><span class="pre">True</span></code>, every path whose middleware includes this one gets an <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> route if it has none. That route responds 204 with an <code class="docutils literal notranslate"><span class="pre">allow</span></code> header unless the middleware answers first.</p></td>
@@ -357,6 +376,21 @@
 <p>An async function registered with <code class="docutils literal notranslate"><span class="pre">middleware</span></code> becomes HTTP-only middleware; one registered with <code class="docutils literal notranslate"><span class="pre">websocket_middleware</span></code> becomes websocket-only middleware.</p>
 <p>Order: middleware of an outer router runs before middleware of routers included in it, and router middleware runs before route middleware. Within one list, the first runs outermost. Middleware does not run when a path parameter fails conversion.</p>
 <p>Raising <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code> in HTTP middleware produces its error response. In websocket middleware, <code class="docutils literal notranslate"><span class="pre">WebSocketException</span></code> closes the connection with its code and reason, and <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code> closes it with 1008 and the exception’s detail.</p>
+</section>
+<section id="mounted-asgi-apps">
+<h3>Mounted ASGI apps<a class="headerlink" href="#mounted-asgi-apps" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">mount(path,</span> <span class="pre">app,</span> <span class="pre">*,</span> <span class="pre">middleware=())</span></code> serves every request and websocket whose path starts with <code class="docutils literal notranslate"><span class="pre">path</span></code> followed by <code class="docutils literal notranslate"><span class="pre">/</span></code> with <code class="docutils literal notranslate"><span class="pre">app</span></code>, an ASGI 3 application such as a Starlette <code class="docutils literal notranslate"><span class="pre">StaticFiles</span></code>, a Starlette <code class="docutils literal notranslate"><span class="pre">Router</span></code>, or another framework’s app. The middleware that runs for a mount is the middleware a route registered in the same place would get, followed by <code class="docutils literal notranslate"><span class="pre">middleware</span></code>.</p>
+<p>For an HTTP request, the middleware’s <code class="docutils literal notranslate"><span class="pre">http</span></code> method receives a <code class="docutils literal notranslate"><span class="pre">Request</span></code> read from the ASGI scope. <code class="docutils literal notranslate"><span class="pre">call_next(request)</span></code> starts <code class="docutils literal notranslate"><span class="pre">app</span></code> with the original scope, <code class="docutils literal notranslate"><span class="pre">receive</span></code>, and <code class="docutils literal notranslate"><span class="pre">send</span></code>, and returns once <code class="docutils literal notranslate"><span class="pre">app</span></code> sends <code class="docutils literal notranslate"><span class="pre">http.response.start</span></code>:</p>
+<ul class="simple">
+<li><p>The returned response has the app’s <code class="docutils literal notranslate"><span class="pre">status</span></code> and <code class="docutils literal notranslate"><span class="pre">headers</span></code>. Middleware can change both, and add cookies, before returning it. The app’s body is then sent to the client as the app produces it, without buffering.</p></li>
+<li><p>Reading the returned response’s <code class="docutils literal notranslate"><span class="pre">body</span></code> raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. Middleware cannot read or replace the body of a mounted app’s response.</p></li>
+<li><p>Middleware that returns a different response, or raises <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code>, sends that response instead. <code class="docutils literal notranslate"><span class="pre">app</span></code> is cancelled.</p></li>
+<li><p>A body read by middleware with <code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.body()</span></code> is passed to <code class="docutils literal notranslate"><span class="pre">app</span></code> again. A body read with <code class="docutils literal notranslate"><span class="pre">request.stream()</span></code> or <code class="docutils literal notranslate"><span class="pre">request.form()</span></code> is not, and <code class="docutils literal notranslate"><span class="pre">app</span></code> receives an empty body.</p></li>
+</ul>
+<p>For a websocket, the middleware’s <code class="docutils literal notranslate"><span class="pre">websocket</span></code> method receives a <code class="docutils literal notranslate"><span class="pre">WebSocket</span></code> read from the scope, before the connection is accepted. <code class="docutils literal notranslate"><span class="pre">call_next(ws)</span></code> runs <code class="docutils literal notranslate"><span class="pre">app</span></code> with the original scope, <code class="docutils literal notranslate"><span class="pre">receive</span></code>, and <code class="docutils literal notranslate"><span class="pre">send</span></code>, so <code class="docutils literal notranslate"><span class="pre">app</span></code> accepts the connection. The middleware can read the connection’s URL, headers, query, cookies, and client, and refuse it by raising <code class="docutils literal notranslate"><span class="pre">WebSocketException</span></code> or <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code> (closed as on routes) or by returning without calling <code class="docutils literal notranslate"><span class="pre">call_next</span></code> (closed with 1000). It cannot send or receive messages.</p>
+<p><code class="docutils literal notranslate"><span class="pre">app</span></code> gets a copy of the scope with <code class="docutils literal notranslate"><span class="pre">path</span></code> appended to <code class="docutils literal notranslate"><span class="pre">root_path</span></code>, as Starlette’s <code class="docutils literal notranslate"><span class="pre">Mount</span></code> gives it: <code class="docutils literal notranslate"><span class="pre">path</span></code> keeps the full request path, and <code class="docutils literal notranslate"><span class="pre">app_root_path</span></code> is set to the original <code class="docutils literal notranslate"><span class="pre">root_path</span></code> if not already present. Lifespan events are not sent to mounted apps. A mount without middleware passes requests to <code class="docutils literal notranslate"><span class="pre">app</span></code> directly.</p>
+<p>On FastAPI and Starlette, each mount is a Starlette <code class="docutils literal notranslate"><span class="pre">Mount</span></code> added to <code class="docutils literal notranslate"><span class="pre">app.router.routes</span></code> before the router’s routes, so the app’s own Starlette middleware also runs for it. On Quart, Litestar, and <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>, mounts are matched before the framework’s routing: through <code class="docutils literal notranslate"><span class="pre">app.asgi_app</span></code> on Quart and <code class="docutils literal notranslate"><span class="pre">app.asgi_handler</span></code> on Litestar, and by changing the Falcon app’s class to a subclass with its own <code class="docutils literal notranslate"><span class="pre">__call__</span></code>. The framework’s own middleware does not run for mounted apps there.</p>
+<p>Mounted apps are not part of the <a class="reference internal" href="#openapi"><span class="xref myst">OpenAPI</span></a> document.</p>
 </section>
 <section id="cors">
 <h3>CORS<a class="headerlink" href="#cors" title="Link to this heading">¶</a></h3>
@@ -435,6 +469,56 @@
 </table>
 <p>401 responses carry <code class="docutils literal notranslate"><span class="pre">WWW-Authenticate:</span> <span class="pre">&lt;authorization&gt;</span></code> when <code class="docutils literal notranslate"><span class="pre">authorization</span></code> is set.</p>
 <p>OpenAPI: one <code class="docutils literal notranslate"><span class="pre">apiKey</span></code> scheme per enabled source, named <code class="docutils literal notranslate"><span class="pre">&lt;scheme_name&gt;Authorization</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;scheme_name&gt;Header</span></code>, <code class="docutils literal notranslate"><span class="pre">&lt;scheme_name&gt;Query</span></code>, and <code class="docutils literal notranslate"><span class="pre">&lt;scheme_name&gt;Cookie</span></code>. Each is an alternative requirement; with <code class="docutils literal notranslate"><span class="pre">required=False</span></code> an empty requirement is added too.</p>
+</section>
+<section id="basicauth">
+<h3>BasicAuth<a class="headerlink" href="#basicauth" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">BasicAuth(users=None,</span> <span class="pre">*,</span> <span class="pre">verify=None,</span> <span class="pre">realm=&quot;baseroute&quot;,</span> <span class="pre">required=True,</span> <span class="pre">scheme_name=&quot;BasicAuth&quot;)</span></code></p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">users</span></code></p></td>
+<td><p>Mapping of user name to password.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">verify</span></code></p></td>
+<td><p>Called with the user name and password instead of checking <code class="docutils literal notranslate"><span class="pre">users</span></code>; sync or async. A sync <code class="docutils literal notranslate"><span class="pre">verify</span></code> runs where a sync handler would (see <a class="reference internal" href="#handlers"><span class="xref myst">Handlers</span></a>). Returns an <code class="docutils literal notranslate"><span class="pre">Identity</span></code>, a subject <code class="docutils literal notranslate"><span class="pre">str</span></code>, <code class="docutils literal notranslate"><span class="pre">True</span></code> to use the user name as the subject, or a false value to refuse.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">realm</span></code></p></td>
+<td><p>Realm sent in the <code class="docutils literal notranslate"><span class="pre">WWW-Authenticate</span></code> challenge.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">required</span></code></p></td>
+<td><p>When <code class="docutils literal notranslate"><span class="pre">False</span></code>, a connection without credentials passes with <code class="docutils literal notranslate"><span class="pre">identity</span></code> unchanged. Invalid credentials are still rejected.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">scheme_name</span></code></p></td>
+<td><p>Name of the OpenAPI security scheme.</p></td>
+</tr>
+</tbody>
+</table>
+<p>Exactly one of <code class="docutils literal notranslate"><span class="pre">users</span></code> and <code class="docutils literal notranslate"><span class="pre">verify</span></code> must be given, otherwise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. Credentials are read from <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Basic</span> <span class="pre">&lt;base64</span> <span class="pre">of</span> <span class="pre">name:password&gt;</span></code>, with the scheme compared without case, and decoded as UTF-8. The password is everything after the first colon. Passwords in <code class="docutils literal notranslate"><span class="pre">users</span></code> are compared by SHA-256 digest in constant time.</p>
+<p>The identity has <code class="docutils literal notranslate"><span class="pre">scheme=&quot;basic&quot;</span></code> and the user name as subject, unless <code class="docutils literal notranslate"><span class="pre">verify</span></code> returns another subject or an <code class="docutils literal notranslate"><span class="pre">Identity</span></code>.</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Condition</p></th>
+<th class="head"><p>Response</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>No Basic credentials and <code class="docutils literal notranslate"><span class="pre">required</span></code></p></td>
+<td><p>401 <code class="docutils literal notranslate"><span class="pre">missing</span> <span class="pre">Basic</span> <span class="pre">credentials</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Not base64, not UTF-8, or no colon</p></td>
+<td><p>401 <code class="docutils literal notranslate"><span class="pre">malformed</span> <span class="pre">Basic</span> <span class="pre">credentials</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Unknown user, wrong password, or <code class="docutils literal notranslate"><span class="pre">verify</span></code> refuses them</p></td>
+<td><p>401 <code class="docutils literal notranslate"><span class="pre">invalid</span> <span class="pre">user</span> <span class="pre">name</span> <span class="pre">or</span> <span class="pre">password</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>401 responses carry <code class="docutils literal notranslate"><span class="pre">WWW-Authenticate:</span> <span class="pre">Basic</span> <span class="pre">realm=&quot;&lt;realm&gt;&quot;,</span> <span class="pre">charset=&quot;UTF-8&quot;</span></code>, which makes browsers ask for a user name and password.</p>
+<p>OpenAPI: one <code class="docutils literal notranslate"><span class="pre">http</span></code> scheme with <code class="docutils literal notranslate"><span class="pre">scheme:</span> <span class="pre">basic</span></code>, named <code class="docutils literal notranslate"><span class="pre">scheme_name</span></code>; with <code class="docutils literal notranslate"><span class="pre">required=False</span></code> an empty requirement is added too.</p>
 </section>
 <section id="oauthbearer">
 <h3>OAuthBearer<a class="headerlink" href="#oauthbearer" title="Link to this heading">¶</a></h3>
@@ -535,8 +619,8 @@
 </section>
 <section id="sessions">
 <h3>Sessions<a class="headerlink" href="#sessions" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">Sessions(secret,</span> <span class="pre">*,</span> <span class="pre">cookie=&quot;session&quot;,</span> <span class="pre">max_age=1209600,</span> <span class="pre">path=&quot;/&quot;,</span> <span class="pre">domain=None,</span> <span class="pre">secure=False,</span> <span class="pre">samesite=&quot;lax&quot;)</span></code></p>
-<p>Middleware that loads a session into <code class="docutils literal notranslate"><span class="pre">request.session</span></code> and <code class="docutils literal notranslate"><span class="pre">ws.session</span></code> from a signed cookie.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Sessions(secret,</span> <span class="pre">*,</span> <span class="pre">cookie=&quot;session&quot;,</span> <span class="pre">max_age=1209600,</span> <span class="pre">path=&quot;/&quot;,</span> <span class="pre">domain=None,</span> <span class="pre">secure=False,</span> <span class="pre">samesite=&quot;lax&quot;,</span> <span class="pre">store=None)</span></code></p>
+<p>Middleware that loads a session into <code class="docutils literal notranslate"><span class="pre">request.session</span></code> and <code class="docutils literal notranslate"><span class="pre">ws.session</span></code> from a signed cookie, or, with a <code class="docutils literal notranslate"><span class="pre">store</span></code>, from the store under the session id in a signed cookie.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Parameter</p></th>
@@ -556,6 +640,9 @@
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">domain</span></code>, <code class="docutils literal notranslate"><span class="pre">secure</span></code>, <code class="docutils literal notranslate"><span class="pre">samesite</span></code></p></td>
 <td><p>Cookie attributes. The cookie is always <code class="docutils literal notranslate"><span class="pre">HttpOnly</span></code>.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">store</span></code></p></td>
+<td><p>A <a class="reference internal" href="#session-stores"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">SessionStore</span></code></span></a> holding the session data. Without one, the data is in the cookie.</p></td>
+</tr>
 </tbody>
 </table>
 <p>The session is a <code class="docutils literal notranslate"><span class="pre">dict</span></code> whose contents must be JSON-serializable. A missing, malformed, tampered, or expired cookie gives an empty session. After an HTTP request, the cookie is set if the session changed and is not empty, deleted if it changed to empty, and left alone otherwise. Websocket middleware loads the session but never writes it.</p>
@@ -574,11 +661,36 @@
 </tr>
 </tbody>
 </table>
+<p><code class="docutils literal notranslate"><span class="pre">dumps</span></code> and <code class="docutils literal notranslate"><span class="pre">loads</span></code> read and write the cookie without a store.</p>
+<p>With a <code class="docutils literal notranslate"><span class="pre">store</span></code>, the cookie holds <code class="docutils literal notranslate"><span class="pre">&lt;session</span> <span class="pre">id&gt;.&lt;signature&gt;</span></code>, where the id is 32 random bytes in URL-safe base64. A cookie without a valid signature, or with an id the store has no session for, gives an empty session, and writing that session creates a new id. When the session changes, it is saved under its id with <code class="docutils literal notranslate"><span class="pre">max_age</span></code>; when it changes to empty, it is deleted from the store and the cookie is deleted. Deleting a session from the store ends it for the client that holds its id.</p>
 <p><code class="docutils literal notranslate"><span class="pre">Connection.session</span></code> raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> when no <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> middleware ran for the connection.</p>
+</section>
+<section id="session-stores">
+<h3>Session stores<a class="headerlink" href="#session-stores" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">SessionStore</span></code> is a protocol with three async methods:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Method</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">load(session_id)</span></code></p></td>
+<td><p>The stored session <code class="docutils literal notranslate"><span class="pre">dict</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> when there is none or it expired.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">save(session_id,</span> <span class="pre">data,</span> <span class="pre">max_age)</span></code></p></td>
+<td><p>Store <code class="docutils literal notranslate"><span class="pre">data</span></code> under <code class="docutils literal notranslate"><span class="pre">session_id</span></code>, expiring <code class="docutils literal notranslate"><span class="pre">max_age</span></code> seconds from now, or never when <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">delete(session_id)</span></code></p></td>
+<td><p>Remove the session, if any.</p></td>
+</tr>
+</tbody>
+</table>
+<p><code class="docutils literal notranslate"><span class="pre">MemorySessionStore(max_sessions=100_000)</span></code> keeps sessions in the process’s memory, as JSON, so <code class="docutils literal notranslate"><span class="pre">load</span></code> returns a copy. Each server process has its own store, and its sessions end when the process exits. Expired sessions are removed when loaded, and every expired session is removed when a new one is saved into a store holding <code class="docutils literal notranslate"><span class="pre">max_sessions</span></code> or more.</p>
 </section>
 <section id="oauthlogin">
 <h3>OAuthLogin<a class="headerlink" href="#oauthlogin" title="Link to this heading">¶</a></h3>
-<p><code class="docutils literal notranslate"><span class="pre">OAuthLogin(*,</span> <span class="pre">client_id,</span> <span class="pre">client_secret=None,</span> <span class="pre">issuer=None,</span> <span class="pre">metadata_url=None,</span> <span class="pre">authorization_url=None,</span> <span class="pre">token_url=None,</span> <span class="pre">userinfo_url=None,</span> <span class="pre">jwks_url=None,</span> <span class="pre">scopes=(&quot;openid&quot;,</span> <span class="pre">&quot;profile&quot;,</span> <span class="pre">&quot;email&quot;),</span> <span class="pre">redirect_uri=None,</span> <span class="pre">prefix=&quot;/auth&quot;,</span> <span class="pre">after_logout=&quot;/&quot;,</span> <span class="pre">token_auth=&quot;client_secret_basic&quot;,</span> <span class="pre">algorithms=(&quot;RS256&quot;,),</span> <span class="pre">timeout=5)</span></code></p>
+<p><code class="docutils literal notranslate"><span class="pre">OAuthLogin(*,</span> <span class="pre">client_id,</span> <span class="pre">client_secret=None,</span> <span class="pre">issuer=None,</span> <span class="pre">metadata_url=None,</span> <span class="pre">authorization_url=None,</span> <span class="pre">token_url=None,</span> <span class="pre">userinfo_url=None,</span> <span class="pre">jwks_url=None,</span> <span class="pre">scopes=(&quot;openid&quot;,</span> <span class="pre">&quot;profile&quot;,</span> <span class="pre">&quot;email&quot;),</span> <span class="pre">redirect_uri=None,</span> <span class="pre">prefix=&quot;/auth&quot;,</span> <span class="pre">login_path=&quot;/login&quot;,</span> <span class="pre">callback_path=&quot;/callback&quot;,</span> <span class="pre">logout_path=&quot;/logout&quot;,</span> <span class="pre">on_login=None,</span> <span class="pre">after_logout=&quot;/&quot;,</span> <span class="pre">token_auth=&quot;client_secret_basic&quot;,</span> <span class="pre">algorithms=(&quot;RS256&quot;,),</span> <span class="pre">timeout=5)</span></code></p>
 <p>Browser login with the OAuth 2.0 authorization code flow and PKCE (S256). Requires the <code class="docutils literal notranslate"><span class="pre">oauth</span></code> extra. Pass <code class="docutils literal notranslate"><span class="pre">issuer</span></code>, or both <code class="docutils literal notranslate"><span class="pre">authorization_url</span></code> and <code class="docutils literal notranslate"><span class="pre">token_url</span></code>, otherwise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>.</p>
 <table class="docutils align-default">
 <thead>
@@ -603,13 +715,19 @@
 <td><p>Scopes requested at login.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">redirect_uri</span></code></p></td>
-<td><p>Callback URL sent to the provider. Defaults to the request’s scheme, host, and <code class="docutils literal notranslate"><span class="pre">root_path</span></code> followed by <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/callback</span></code>.</p></td>
+<td><p>Callback URL sent to the provider. Defaults to the request’s scheme, host, and <code class="docutils literal notranslate"><span class="pre">root_path</span></code> followed by <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;&lt;callback_path&gt;</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prefix</span></code></p></td>
-<td><p>Path prefix of the login routes.</p></td>
+<td><p>Path prefix of the login routes. May be empty.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">login_path</span></code>, <code class="docutils literal notranslate"><span class="pre">callback_path</span></code>, <code class="docutils literal notranslate"><span class="pre">logout_path</span></code></p></td>
+<td><p>Paths of the three routes under <code class="docutils literal notranslate"><span class="pre">prefix</span></code>. Each must start with <code class="docutils literal notranslate"><span class="pre">/</span></code>, otherwise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">on_login</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">on_login(request,</span> <span class="pre">claims,</span> <span class="pre">tokens)</span></code>, sync or async, called at the callback once the provider has vouched for the user. See below.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">after_logout</span></code></p></td>
-<td><p>Where <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/logout</span></code> redirects. A path starting with a single <code class="docutils literal notranslate"><span class="pre">/</span></code> is prefixed with the request’s <code class="docutils literal notranslate"><span class="pre">root_path</span></code>.</p></td>
+<td><p>Where the logout route redirects. A path starting with a single <code class="docutils literal notranslate"><span class="pre">/</span></code> is prefixed with the request’s <code class="docutils literal notranslate"><span class="pre">root_path</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">token_auth</span></code></p></td>
 <td><p>How the client authenticates to the token endpoint: <code class="docutils literal notranslate"><span class="pre">client_secret_basic</span></code> (HTTP Basic) or <code class="docutils literal notranslate"><span class="pre">client_secret_post</span></code> (form fields).</p></td>
@@ -633,13 +751,13 @@
 <td><p>A <code class="docutils literal notranslate"><span class="pre">Router</span></code> with the routes below. Include it without a prefix in a router that has <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> middleware.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">required()</span></code></p></td>
-<td><p>Middleware setting <code class="docutils literal notranslate"><span class="pre">identity</span></code> from the session. Without a signed-in user: a <code class="docutils literal notranslate"><span class="pre">GET</span></code> or <code class="docutils literal notranslate"><span class="pre">HEAD</span></code> request whose <code class="docutils literal notranslate"><span class="pre">Accept</span></code> header contains <code class="docutils literal notranslate"><span class="pre">text/html</span></code> gets a 303 redirect to <code class="docutils literal notranslate"><span class="pre">&lt;root_path&gt;&lt;prefix&gt;/login?next=&lt;path</span> <span class="pre">and</span> <span class="pre">query&gt;</span></code>; other requests and websockets get 401.</p></td>
+<td><p>Middleware setting <code class="docutils literal notranslate"><span class="pre">identity</span></code> from the session. Without a signed-in user: a <code class="docutils literal notranslate"><span class="pre">GET</span></code> or <code class="docutils literal notranslate"><span class="pre">HEAD</span></code> request whose <code class="docutils literal notranslate"><span class="pre">Accept</span></code> header contains <code class="docutils literal notranslate"><span class="pre">text/html</span></code> gets a 303 redirect to <code class="docutils literal notranslate"><span class="pre">&lt;root_path&gt;&lt;prefix&gt;&lt;login_path&gt;?next=&lt;path</span> <span class="pre">and</span> <span class="pre">query&gt;</span></code>; other requests and websockets get 401.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">access_token(request)</span></code></p></td>
 <td><p>The user’s access token, or <code class="docutils literal notranslate"><span class="pre">None</span></code> without one. When the token expires within 30 seconds and a refresh token is stored, it is refreshed first and the session updated.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">login_path</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/login</span></code>.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;&lt;login_path&gt;</span></code>.</p></td>
 </tr>
 </tbody>
 </table>
@@ -650,13 +768,13 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;/login?next=</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;&lt;login_path&gt;?next=</span></code></p></td>
 <td><p>Stores a new state, nonce, PKCE verifier, and <code class="docutils literal notranslate"><span class="pre">next</span></code> in the session, then 303-redirects to the authorization endpoint. <code class="docutils literal notranslate"><span class="pre">next</span></code> must be a path on this site, including any <code class="docutils literal notranslate"><span class="pre">root_path</span></code>; anything else, or no <code class="docutils literal notranslate"><span class="pre">next</span></code>, becomes <code class="docutils literal notranslate"><span class="pre">&lt;root_path&gt;/</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;/callback</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;&lt;callback_path&gt;</span></code></p></td>
 <td><p>Consumes the stored login attempt, exchanges the code for tokens, and signs the user in, then 303-redirects to <code class="docutils literal notranslate"><span class="pre">next</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;/logout</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;&lt;logout_path&gt;</span></code></p></td>
 <td><p>Clears the session and 303-redirects to <code class="docutils literal notranslate"><span class="pre">after_logout</span></code>.</p></td>
 </tr>
 </tbody>
@@ -684,9 +802,19 @@
 <tr class="row-even"><td><p>Provider unreachable or answers 5xx</p></td>
 <td><p>503</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">on_login</span></code> returns a false value</p></td>
+<td><p>403 <code class="docutils literal notranslate"><span class="pre">login</span> <span class="pre">refused</span></code></p></td>
+</tr>
 </tbody>
 </table>
 <p>The stored login attempt is removed on every callback, so a callback URL works at most once.</p>
+<p><code class="docutils literal notranslate"><span class="pre">on_login</span></code> receives the request, the claims (from the ID token or the userinfo endpoint), and the token endpoint’s response. A sync <code class="docutils literal notranslate"><span class="pre">on_login</span></code> runs where a sync handler would (see <a class="reference internal" href="#handlers"><span class="xref myst">Handlers</span></a>). It returns:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">True</span></code> (or another true value that is not an <code class="docutils literal notranslate"><span class="pre">Identity</span></code>) to sign the user in with the provider’s subject, granted scopes, and claims;</p></li>
+<li><p>an <code class="docutils literal notranslate"><span class="pre">Identity</span></code> to sign the user in with its <code class="docutils literal notranslate"><span class="pre">subject</span></code>, its <code class="docutils literal notranslate"><span class="pre">scopes</span></code>, and its <code class="docutils literal notranslate"><span class="pre">claims</span></code>, or the provider’s claims when it has none. The session must be able to store them as JSON;</p></li>
+<li><p>a false value to refuse the login with 403.</p></li>
+</ul>
+<p>An <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code> it raises becomes the response.</p>
 <p>Session keys used: <code class="docutils literal notranslate"><span class="pre">login</span></code> during a login; afterwards <code class="docutils literal notranslate"><span class="pre">user</span></code> (<code class="docutils literal notranslate"><span class="pre">sub</span></code>, <code class="docutils literal notranslate"><span class="pre">scopes</span></code>, <code class="docutils literal notranslate"><span class="pre">claims</span></code>) and <code class="docutils literal notranslate"><span class="pre">tokens</span></code> (<code class="docutils literal notranslate"><span class="pre">access_token</span></code>, <code class="docutils literal notranslate"><span class="pre">refresh_token</span></code>, <code class="docutils literal notranslate"><span class="pre">expires_at</span></code>). The identity set by <code class="docutils literal notranslate"><span class="pre">required()</span></code> has <code class="docutils literal notranslate"><span class="pre">scheme=&quot;session&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">subject</span></code> from the <code class="docutils literal notranslate"><span class="pre">sub</span></code> claim or else <code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">scopes</span></code> from the token response’s <code class="docutils literal notranslate"><span class="pre">scope</span></code> or else the requested scopes, and the claims.</p>
 </section>
 <section id="requires-scopes">
@@ -807,19 +935,22 @@
 <tr class="row-odd"><td><p>annotated <code class="docutils literal notranslate"><span class="pre">Identity</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">request.identity</span></code>; 401 if it is <code class="docutils literal notranslate"><span class="pre">None</span></code> and the parameter has no default</p></td>
 </tr>
-<tr class="row-even"><td><p>annotated <code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
+<tr class="row-even"><td><p>annotated <code class="docutils literal notranslate"><span class="pre">BackgroundTasks</span></code></p></td>
+<td><p>a new <a class="reference internal" href="#background-tasks"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">BackgroundTasks</span></code></span></a> for this request</p></td>
+</tr>
+<tr class="row-odd"><td><p>annotated <code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.body()</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>annotated <code class="docutils literal notranslate"><span class="pre">FormData</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.form()</span></code></p></td>
+<tr class="row-even"><td><p>annotated <code class="docutils literal notranslate"><span class="pre">FormData</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">request.form()</span></code>, with the limits of the handler’s <code class="docutils literal notranslate"><span class="pre">Form</span></code> marker</p></td>
 </tr>
-<tr class="row-even"><td><p>annotated <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code></p></td>
+<tr class="row-odd"><td><p>annotated <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code></p></td>
 <td><p>the file in the form field of the same name</p></td>
 </tr>
-<tr class="row-odd"><td><p>annotated with a <a class="reference internal" href="#route-options"><span class="xref myst">model type</span></a></p></td>
+<tr class="row-even"><td><p>annotated with a <a class="reference internal" href="#route-options"><span class="xref myst">model type</span></a></p></td>
 <td><p>the JSON body, validated as that type</p></td>
 </tr>
-<tr class="row-even"><td><p>any other</p></td>
+<tr class="row-odd"><td><p>any other</p></td>
 <td><p>the query parameter of the same name, validated as its annotation</p></td>
 </tr>
 </tbody>
@@ -860,8 +991,17 @@
 <td><p>the JSON body, for types that are not model types, such as <code class="docutils literal notranslate"><span class="pre">int</span></code></p></td>
 <td><p>not used</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Form(**limits)</span></code></p></td>
+<td><p>the form, for a <code class="docutils literal notranslate"><span class="pre">FormData</span></code> parameter</p></td>
+<td><p>not used</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">File(**limits)</span></code></p></td>
+<td><p>the file in a form field, for an <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code> parameter</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">alias</span></code>, else the parameter name</p></td>
+</tr>
 </tbody>
 </table>
+<p><code class="docutils literal notranslate"><span class="pre">Form</span></code> and <code class="docutils literal notranslate"><span class="pre">File</span></code> take the limits of <code class="docutils literal notranslate"><span class="pre">request.form()</span></code> as keyword arguments with the same defaults: <code class="docutils literal notranslate"><span class="pre">max_files=1000</span></code>, <code class="docutils literal notranslate"><span class="pre">max_fields=1000</span></code>, <code class="docutils literal notranslate"><span class="pre">max_part_size=1048576</span></code>. A handler’s form is parsed once, so every <code class="docutils literal notranslate"><span class="pre">FormData</span></code> and <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code> parameter of the handler uses the limits of its <code class="docutils literal notranslate"><span class="pre">Form</span></code> and <code class="docutils literal notranslate"><span class="pre">File</span></code> markers, and those markers must all give the same limits. <code class="docutils literal notranslate"><span class="pre">compile</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code> raise <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> when they differ, and when a <code class="docutils literal notranslate"><span class="pre">Form</span></code> marker is on a parameter that is not <code class="docutils literal notranslate"><span class="pre">FormData</span></code> or a <code class="docutils literal notranslate"><span class="pre">File</span></code> marker on one that is not <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code>.</p>
 </section>
 <section id="return-values">
 <h3>Return values<a class="headerlink" href="#return-values" title="Link to this heading">¶</a></h3>
@@ -980,11 +1120,35 @@
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">form()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">FormData</span></code></p></td>
-<td><p>The parsed form, cached. Raises <code class="docutils literal notranslate"><span class="pre">UnsupportedMediaType</span></code> for other content types and <code class="docutils literal notranslate"><span class="pre">BadRequest</span></code> for malformed multipart bodies.</p></td>
+<td><p>The parsed form, cached. Raises <code class="docutils literal notranslate"><span class="pre">UnsupportedMediaType</span></code> for other content types and <code class="docutils literal notranslate"><span class="pre">BadRequest</span></code> (see below).</p></td>
 </tr>
 </tbody>
 </table>
 <p><code class="docutils literal notranslate"><span class="pre">form()</span></code> parses a multipart body as it streams in and writes each file to its <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code> as it arrives. Text before the first boundary and after the last one is ignored, and a body that ends before its closing boundary keeps the parts completed before the end. Besides syntax errors, <code class="docutils literal notranslate"><span class="pre">form()</span></code> raises <code class="docutils literal notranslate"><span class="pre">BadRequest</span></code> when the boundary is longer than 256 bytes, a part has more than 8 headers or a header line longer than 4224 bytes, or a field name, filename, or field value is not UTF-8.</p>
+<p><code class="docutils literal notranslate"><span class="pre">form(*,</span> <span class="pre">max_files=1000,</span> <span class="pre">max_fields=1000,</span> <span class="pre">max_part_size=1048576)</span></code> stops reading the body and raises <code class="docutils literal notranslate"><span class="pre">BadRequest</span></code> (400) as soon as the form crosses one of its limits. The detail is plain text, worded as Starlette words it:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Limit</p></th>
+<th class="head"><p>Applies to</p></th>
+<th class="head"><p>Detail</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_files</span></code></p></td>
+<td><p>multipart parts with a filename</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Too</span> <span class="pre">many</span> <span class="pre">files.</span> <span class="pre">Maximum</span> <span class="pre">number</span> <span class="pre">of</span> <span class="pre">files</span> <span class="pre">is</span> <span class="pre">{max_files}.</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">max_fields</span></code></p></td>
+<td><p>multipart parts without a filename; non-empty <code class="docutils literal notranslate"><span class="pre">&amp;</span></code>-separated fields of an urlencoded body</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Too</span> <span class="pre">many</span> <span class="pre">fields.</span> <span class="pre">Maximum</span> <span class="pre">number</span> <span class="pre">of</span> <span class="pre">fields</span> <span class="pre">is</span> <span class="pre">{max_fields}.</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">max_part_size</span></code></p></td>
+<td><p>the value of a multipart part without a filename; the encoded <code class="docutils literal notranslate"><span class="pre">name=value</span></code> of an urlencoded field, in bytes</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">Part</span> <span class="pre">exceeded</span> <span class="pre">maximum</span> <span class="pre">size</span> <span class="pre">of</span> <span class="pre">{max_part_size</span> <span class="pre">//</span> <span class="pre">1024}KB.</span></code> (multipart), <code class="docutils literal notranslate"><span class="pre">Field</span> <span class="pre">exceeded</span> <span class="pre">maximum</span> <span class="pre">size</span> <span class="pre">of</span> <span class="pre">{max_part_size</span> <span class="pre">//</span> <span class="pre">1024}KB.</span></code> (urlencoded)</p></td>
+</tr>
+</tbody>
+</table>
+<p>A form with exactly the maximum number of files or fields, or a field of exactly <code class="docutils literal notranslate"><span class="pre">max_part_size</span></code> bytes, is accepted. File contents have no size limit: they are written to each <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code>, which keeps up to 1 MiB in memory and the rest in a temporary file. A form already parsed is returned whatever limits a later call passes.</p>
 </section>
 <section id="responses">
 <h2>Responses<a class="headerlink" href="#responses" title="Link to this heading">¶</a></h2>
@@ -1021,8 +1185,61 @@
 </tr>
 </tbody>
 </table>
-<p>Every response has <code class="docutils literal notranslate"><span class="pre">status:</span> <span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">headers:</span> <span class="pre">Headers</span></code>, and <code class="docutils literal notranslate"><span class="pre">body:</span> <span class="pre">bytes</span></code> (empty for streaming responses). Streaming responses also have <code class="docutils literal notranslate"><span class="pre">body_iterator()</span></code>, an async generator of <code class="docutils literal notranslate"><span class="pre">bytes</span></code>.</p>
+<p>Every response has <code class="docutils literal notranslate"><span class="pre">status:</span> <span class="pre">int</span></code>, <code class="docutils literal notranslate"><span class="pre">headers:</span> <span class="pre">Headers</span></code>, <code class="docutils literal notranslate"><span class="pre">body:</span> <span class="pre">bytes</span></code> (empty for streaming responses), and <code class="docutils literal notranslate"><span class="pre">background</span></code>, a no-argument async callable such as a <code class="docutils literal notranslate"><span class="pre">BackgroundTasks</span></code> to run after the response is sent, or <code class="docutils literal notranslate"><span class="pre">None</span></code> (the default). Streaming responses also have <code class="docutils literal notranslate"><span class="pre">body_iterator()</span></code>, an async generator of <code class="docutils literal notranslate"><span class="pre">bytes</span></code>.</p>
 <p>A sync <code class="docutils literal notranslate"><span class="pre">content</span></code> iterable other than a list or tuple is advanced with one <code class="docutils literal notranslate"><span class="pre">next()</span></code> call per item in a worker thread (<code class="docutils literal notranslate"><span class="pre">asyncio.to_thread</span></code>), so a blocking iterator does not block the event loop. If the response stops before the iterable is exhausted, for example because the client disconnected, the iterator’s <code class="docutils literal notranslate"><span class="pre">close()</span></code> is called in a worker thread after any <code class="docutils literal notranslate"><span class="pre">next()</span></code> in progress returns. On Flask and <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code> the iterable is advanced on the server’s request thread.</p>
+<section id="background-tasks">
+<h3>Background tasks<a class="headerlink" href="#background-tasks" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">BackgroundTasks()</span></code></p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Member</p></th>
+<th class="head"><p>Description</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">add_task(func,</span> <span class="pre">/,</span> <span class="pre">*args,</span> <span class="pre">**kwargs)</span></code></p></td>
+<td><p>Queue <code class="docutils literal notranslate"><span class="pre">func(*args,</span> <span class="pre">**kwargs)</span></code>. <code class="docutils literal notranslate"><span class="pre">func</span></code> is sync or async.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tasks</span></code></p></td>
+<td><p>The queued <code class="docutils literal notranslate"><span class="pre">(func,</span> <span class="pre">args,</span> <span class="pre">kwargs)</span></code> tuples, in order.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">await</span> <span class="pre">tasks()</span></code></p></td>
+<td><p>Call each queued function in order. A sync function runs where a sync handler would (see <a class="reference internal" href="#handlers"><span class="xref myst">Handlers</span></a>).</p></td>
+</tr>
+</tbody>
+</table>
+<p>An exception from a task is logged to the <code class="docutils literal notranslate"><span class="pre">baseroute</span></code> logger with its traceback, and the next task still runs.</p>
+<p>A handler parameter annotated <code class="docutils literal notranslate"><span class="pre">BackgroundTasks</span></code> receives a new instance. When the handler returns, its tasks become the response’s <code class="docutils literal notranslate"><span class="pre">background</span></code>; if the handler returned a response whose <code class="docutils literal notranslate"><span class="pre">background</span></code> is already set to something else, that callable is added as the last task. A handler that raises <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code> has its tasks dropped. A handler with this parameter does not take the faster path for plain <code class="docutils literal notranslate"><span class="pre">dict</span></code> and <code class="docutils literal notranslate"><span class="pre">list</span></code> results.</p>
+<p>When <code class="docutils literal notranslate"><span class="pre">background</span></code> runs, by framework:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Framework</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">background</span></code> runs</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>FastAPI, Starlette, Litestar</p></td>
+<td><p>after the response is sent, in the same request, as Starlette’s background tasks do</p></td>
+</tr>
+<tr class="row-odd"><td><p>Falcon ASGI</p></td>
+<td><p>after the response is sent, with <code class="docutils literal notranslate"><span class="pre">resp.schedule</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Tornado, aiohttp</p></td>
+<td><p>after the response is sent, in the handler; on aiohttp the response is written by baseroute instead of returned</p></td>
+</tr>
+<tr class="row-odd"><td><p>Flask, Falcon WSGI</p></td>
+<td><p>when the server closes the response body, which it does once the body is sent; this holds the server’s request thread</p></td>
+</tr>
+<tr class="row-even"><td><p>Quart</p></td>
+<td><p>alongside sending the response, as a Quart background task (<code class="docutils literal notranslate"><span class="pre">app.add_background_task</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Robyn</p></td>
+<td><p>alongside sending the response, as a task on Robyn’s event loop</p></td>
+</tr>
+</tbody>
+</table>
+<p>On <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code> (WSGI), <code class="docutils literal notranslate"><span class="pre">apply</span></code> gives the app a subclass whose <code class="docutils literal notranslate"><span class="pre">__call__</span></code> wraps the body Falcon returns, because Falcon drops the body of HEAD, 204, and 304 responses without closing it. A body wrapped this way is not sent with <code class="docutils literal notranslate"><span class="pre">wsgi.file_wrapper</span></code>.</p>
+</section>
 <section id="json-encoding">
 <h3>JSON encoding<a class="headerlink" href="#json-encoding" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">JSONResponse</span></code> encodes with <a class="reference external" href="https://pypi.org/project/xorjson/">xorjson</a>, a dependency wherever it has wheels: Linux with glibc, macOS on Apple silicon, and Windows. Python’s <code class="docutils literal notranslate"><span class="pre">json</span></code> module encodes, with the same compact separators and without escaping non-ASCII characters, the values xorjson rejects (integers beyond 64 bits, dict keys that are not strings, and instances of <code class="docutils literal notranslate"><span class="pre">float</span></code> subclasses) and everything on platforms without xorjson. The two write these values differently:</p>
@@ -1091,30 +1308,36 @@
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">root_path</span></code>, <code class="docutils literal notranslate"><span class="pre">query</span></code>, <code class="docutils literal notranslate"><span class="pre">path_params</span></code>, <code class="docutils literal notranslate"><span class="pre">headers</span></code>, <code class="docutils literal notranslate"><span class="pre">cookies</span></code>, <code class="docutils literal notranslate"><span class="pre">client</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">identity</span></code>, <code class="docutils literal notranslate"><span class="pre">native</span></code></p></td>
 <td><p>As on <code class="docutils literal notranslate"><span class="pre">Request</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">receive()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">accept()</span></code></p></td>
+<td><p>Accept the connection. Does nothing once accepted.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">receive()</span></code></p></td>
 <td><p>Next message as <code class="docutils literal notranslate"><span class="pre">str</span></code> (text frame) or <code class="docutils literal notranslate"><span class="pre">bytes</span></code> (binary frame).</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">receive_text()</span></code>, <code class="docutils literal notranslate"><span class="pre">receive_bytes()</span></code>, <code class="docutils literal notranslate"><span class="pre">receive_json()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">receive_text()</span></code>, <code class="docutils literal notranslate"><span class="pre">receive_bytes()</span></code>, <code class="docutils literal notranslate"><span class="pre">receive_json()</span></code></p></td>
 <td><p>Next message converted.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">send(data)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">send(data)</span></code></p></td>
 <td><p>Send <code class="docutils literal notranslate"><span class="pre">str</span></code> as a text frame or <code class="docutils literal notranslate"><span class="pre">bytes</span></code> as a binary frame.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">send_text(data)</span></code>, <code class="docutils literal notranslate"><span class="pre">send_bytes(data)</span></code>, <code class="docutils literal notranslate"><span class="pre">send_json(data)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">send_text(data)</span></code>, <code class="docutils literal notranslate"><span class="pre">send_bytes(data)</span></code>, <code class="docutils literal notranslate"><span class="pre">send_json(data)</span></code></p></td>
 <td><p>Send a typed frame. <code class="docutils literal notranslate"><span class="pre">send_json</span></code> sends text.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">close(code=1000,</span> <span class="pre">reason=&quot;&quot;)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">close(code=1000,</span> <span class="pre">reason=&quot;&quot;)</span></code></p></td>
 <td><p>Close the connection. Further calls do nothing.</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">accepted</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code> after <code class="docutils literal notranslate"><span class="pre">accept</span></code>.</p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">closed</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code> after <code class="docutils literal notranslate"><span class="pre">close</span></code> or a disconnect.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">True</span></code> after <code class="docutils literal notranslate"><span class="pre">close</span></code>, or once the client is gone.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">for</span> <span class="pre">message</span> <span class="pre">in</span> <span class="pre">ws</span></code></p></td>
 <td><p>Iterate over incoming messages until the client disconnects.</p></td>
 </tr>
 </tbody>
 </table>
-<p>The connection is accepted before the handler is called and closed with 1000 after it returns. Receives and sends after the client has disconnected raise <code class="docutils literal notranslate"><span class="pre">WebSocketDisconnect</span></code>. If the handler raises <code class="docutils literal notranslate"><span class="pre">WebSocketException</span></code>, the connection is closed with its code and reason. A missing required query parameter closes the connection with 1008 before it is accepted.</p>
+<p>The connection is accepted before the handler is called and closed with 1000 after it returns. On a route registered with <code class="docutils literal notranslate"><span class="pre">accept=False</span></code>, middleware and the handler run before the connection is accepted, and the handler accepts it with <code class="docutils literal notranslate"><span class="pre">accept()</span></code> or through <code class="docutils literal notranslate"><span class="pre">native</span></code> (for example a Starlette <code class="docutils literal notranslate"><span class="pre">WebSocket</span></code>’s <code class="docutils literal notranslate"><span class="pre">accept()</span></code>); raising <code class="docutils literal notranslate"><span class="pre">WebSocketException</span></code> before then refuses the handshake. baseroute does not close a connection again that the handler already closed through <code class="docutils literal notranslate"><span class="pre">native</span></code>, or whose client disconnect it already received there. Receives and sends after the client has disconnected, and sends once <code class="docutils literal notranslate"><span class="pre">closed</span></code> is <code class="docutils literal notranslate"><span class="pre">True</span></code>, raise <code class="docutils literal notranslate"><span class="pre">WebSocketDisconnect</span></code>, never the framework’s or server’s own exception. If the handler raises <code class="docutils literal notranslate"><span class="pre">WebSocketException</span></code>, the connection is closed with its code and reason. A missing required query parameter closes the connection with 1008 before it is accepted.</p>
 <p><code class="docutils literal notranslate"><span class="pre">Request</span></code> and <code class="docutils literal notranslate"><span class="pre">WebSocket</span></code> both subclass <code class="docutils literal notranslate"><span class="pre">Connection</span></code>, which holds the members they share: <code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">root_path</span></code>, <code class="docutils literal notranslate"><span class="pre">query</span></code>, <code class="docutils literal notranslate"><span class="pre">path_params</span></code>, <code class="docutils literal notranslate"><span class="pre">headers</span></code>, <code class="docutils literal notranslate"><span class="pre">cookies</span></code>, <code class="docutils literal notranslate"><span class="pre">client</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">identity</span></code>, and <code class="docutils literal notranslate"><span class="pre">native</span></code>.</p>
 </section>
 <section id="identity">
@@ -1271,6 +1494,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">openapi_extra</span></code> of each route, merged into its operation.</p></li>
 <li><p>Security requirements and schemes from each middleware’s <code class="docutils literal notranslate"><span class="pre">openapi_security</span></code>.</p></li>
 </ul>
+<p>Mounted ASGI apps are not in the document.</p>
 </section>
 <section id="framework-support">
 <h2>Framework support<a class="headerlink" href="#framework-support" title="Link to this heading">¶</a></h2>
@@ -1282,6 +1506,7 @@
 <th class="head"><p>Websockets</p></th>
 <th class="head"><p>Request body</p></th>
 <th class="head"><p>Client port</p></th>
+<th class="head"><p>Mounted ASGI apps</p></th>
 </tr>
 </thead>
 <tbody>
@@ -1290,17 +1515,20 @@
 <td><p>yes</p></td>
 <td><p>streamed</p></td>
 <td><p>yes</p></td>
+<td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flask.Flask</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>with <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code></p></td>
 <td><p>streamed</p></td>
 <td><p>yes</p></td>
+<td><p>no</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">quart.Quart</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>streamed</p></td>
+<td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">tornado.web.Application</span></code></p></td>
@@ -1308,11 +1536,13 @@
 <td><p>yes</p></td>
 <td><p>streamed</p></td>
 <td><p>no</p></td>
+<td><p>no</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">robyn.Robyn</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>without path parameters, close codes, or headers</p></td>
 <td><p>buffered, see below</p></td>
+<td><p>no</p></td>
 <td><p>no</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">falcon.App</span></code></p></td>
@@ -1320,11 +1550,13 @@
 <td><p>no</p></td>
 <td><p>streamed</p></td>
 <td><p>yes</p></td>
+<td><p>no</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>streamed</p></td>
+<td><p>yes</p></td>
 <td><p>yes</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">aiohttp.web.Application</span></code></p></td>
@@ -1332,17 +1564,19 @@
 <td><p>yes</p></td>
 <td><p>streamed</p></td>
 <td><p>yes</p></td>
+<td><p>no</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">litestar.Litestar</span></code></p></td>
 <td><p>yes</p></td>
 <td><p>yes</p></td>
 <td><p>streamed</p></td>
 <td><p>yes</p></td>
+<td><p>yes</p></td>
 </tr>
 </tbody>
 </table>
 <p>Tornado passes the body on as it arrives, up to its <code class="docutils literal notranslate"><span class="pre">max_body_size</span></code> (100 MB by default). Robyn’s Rust server reads the whole body before it calls Python, and Robyn’s <code class="docutils literal notranslate"><span class="pre">Request</span></code> (as of 0.88) exposes only the complete <code class="docutils literal notranslate"><span class="pre">body</span></code>, so <code class="docutils literal notranslate"><span class="pre">request.stream()</span></code> yields it as one chunk.</p>
-<p>Robyn parses multipart bodies itself: <code class="docutils literal notranslate"><span class="pre">FormData</span></code> keys uploaded files by filename instead of field name, with content type <code class="docutils literal notranslate"><span class="pre">application/octet-stream</span></code>.</p>
+<p>Robyn parses multipart bodies itself: <code class="docutils literal notranslate"><span class="pre">FormData</span></code> keys uploaded files by filename instead of field name, with content type <code class="docutils literal notranslate"><span class="pre">application/octet-stream</span></code>. <code class="docutils literal notranslate"><span class="pre">form()</span></code> checks its limits against the form Robyn parsed, so a form over a limit gets the same 400 response as on other frameworks, but only after Robyn has read and parsed the whole body. Robyn keeps one value per field name, so repeated field names count once. Urlencoded bodies are parsed by baseroute on every framework.</p>
 <p>Robyn passes path parameters and query strings on without percent-decoding them (<a class="reference external" href="https://github.com/sparckles/Robyn/issues/1438">Robyn issue #1438</a>). baseroute decodes both, so handlers get the same values as on other frameworks.</p>
 <p><code class="docutils literal notranslate"><span class="pre">root_path</span></code> comes from:</p>
 <table class="docutils align-default">
@@ -1393,6 +1627,8 @@
 </table>
 <p><a class="reference external" href="https://github.com/sparckles/Robyn/issues/1458">Robyn issue #1458</a> reports publicly disclosed vulnerabilities in orjson without a fixed release (December 2026). Robyn installs it either way and uses it for its own handlers and <code class="docutils literal notranslate"><span class="pre">request.json()</span></code>; with <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code>, baseroute’s results also pass through it.</p>
 <p>Quart cancels a websocket handler when the client disconnects, so <code class="docutils literal notranslate"><span class="pre">receive</span></code> does not raise <code class="docutils literal notranslate"><span class="pre">WebSocketDisconnect</span></code> and code after <code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">for</span> <span class="pre">message</span> <span class="pre">in</span> <span class="pre">ws</span></code> does not run. Cleanup in a <code class="docutils literal notranslate"><span class="pre">finally</span></code> block still runs.</p>
+<p>Tornado and Robyn accept a websocket before baseroute runs any middleware or handler, so on a route with <code class="docutils literal notranslate"><span class="pre">accept=False</span></code> the handshake has already completed and <code class="docutils literal notranslate"><span class="pre">accept()</span></code> does nothing; a refusal closes the open connection. aiohttp accepts a refused connection before closing it, so the client receives the close code and reason. On the ASGI frameworks a connection refused before <code class="docutils literal notranslate"><span class="pre">accept()</span></code> fails the handshake, and servers such as uvicorn answer it with 403.</p>
+<p>Robyn (as of 0.88) does not report a failed send: sends to a client that has left do nothing, and Robyn cancels the handler five seconds after the client disconnects.</p>
 <p>Falcon ASGI checks for client disconnects only while sending its own <code class="docutils literal notranslate"><span class="pre">resp.sse</span></code> events, so on <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> a streaming response keeps pulling from its iterable after the client leaves, until the iterable ends.</p>
 <p>aiohttp freezes an app’s router when the app starts, so <code class="docutils literal notranslate"><span class="pre">apply</span></code> must be called before <code class="docutils literal notranslate"><span class="pre">web.run_app(app)</span></code> or <code class="docutils literal notranslate"><span class="pre">AppRunner.setup()</span></code>; applying to a started app raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. aiohttp adds <code class="docutils literal notranslate"><span class="pre">content-type:</span> <span class="pre">application/octet-stream</span></code> to responses that have a body but no content type.</p>
 <p>Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered. The framework rejects methods not registered on a path, usually with 405. Litestar answers <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> itself, with 204 and an <code class="docutils literal notranslate"><span class="pre">Allow</span></code> header, on paths without an <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> route.</p>
@@ -1443,6 +1679,9 @@
     <a href="#middleware">Middleware</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#mounted-asgi-apps">Mounted ASGI apps</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#cors">CORS</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -1452,10 +1691,16 @@
     <a href="#apikey">APIKey</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#basicauth">BasicAuth</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#oauthbearer">OAuthBearer</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#sessions">Sessions</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#session-stores">Session stores</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#oauthlogin">OAuthLogin</a>
@@ -1483,6 +1728,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#responses">Responses</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#background-tasks">Background tasks</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#json-encoding">JSON encoding</a>

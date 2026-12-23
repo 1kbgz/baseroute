@@ -134,6 +134,9 @@
     <a href="#how-to-accept-form-posts-and-file-uploads">How to accept form posts and file uploads</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-limit-the-size-of-forms">How to limit the size of forms</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-process-a-large-body-without-loading-it-into-memory">How to process a large body without loading it into memory</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -161,6 +164,9 @@
     <a href="#how-to-push-server-sent-events">How to push server-sent events</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-run-work-after-the-response-is-sent">How to run work after the response is sent</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-control-what-a-handler-returns">How to control what a handler returns</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -174,6 +180,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-require-an-api-key">How to require an API key</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-require-a-user-name-and-password">How to require a user name and password</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-accept-oauth-2-0-access-tokens">How to accept OAuth 2.0 access tokens</a>
@@ -191,7 +200,13 @@
     <a href="#how-to-keep-data-between-requests-in-a-session">How to keep data between requests in a session</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-keep-sessions-on-the-server">How to keep sessions on the server</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-log-users-in-with-an-openid-connect-provider">How to log users in with an OpenID Connect provider</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-decide-who-may-sign-in-and-as-whom">How to decide who may sign in, and as whom</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-log-users-in-with-an-oauth-provider-without-openid-connect">How to log users in with an OAuth provider without OpenID Connect</a>
@@ -226,6 +241,9 @@
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-reject-or-close-a-websocket-with-a-code">How to reject or close a websocket with a code</a>
   </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-accept-a-websocket-in-the-handler">How to accept a websocket in the handler</a>
+  </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#api-docs">API docs</a>
   </li>
@@ -252,6 +270,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-run-behind-a-proxy-that-serves-the-app-under-a-path">How to run behind a proxy that serves the app under a path</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-serve-another-asgi-app-behind-your-middleware">How to serve another ASGI app behind your middleware</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#benchmarks">Benchmarks</a>
@@ -364,6 +385,39 @@
 </pre></div>
 </div>
 <p>This works for both <code class="docutils literal notranslate"><span class="pre">application/x-www-form-urlencoded</span></code> and <code class="docutils literal notranslate"><span class="pre">multipart/form-data</span></code> bodies. If the <code class="docutils literal notranslate"><span class="pre">report</span></code> field is missing or is not a file, the request gets a 422 response. Give the parameter a default of <code class="docutils literal notranslate"><span class="pre">None</span></code> to make it optional. Other content types return 415.</p>
+</section>
+<section id="how-to-limit-the-size-of-forms">
+<h3>How to limit the size of forms<a class="headerlink" href="#how-to-limit-the-size-of-forms" title="Link to this heading">¶</a></h3>
+<p>By default a form may have 1000 files, 1000 other fields, and fields of up to 1 MiB each. A request over a limit gets a 400 response, and parsing stops at the limit without reading the rest of the body. To change the limits on a route, add a <code class="docutils literal notranslate"><span class="pre">Form</span></code> marker to its <code class="docutils literal notranslate"><span class="pre">FormData</span></code> parameter, or a <code class="docutils literal notranslate"><span class="pre">File</span></code> marker to an <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code> parameter:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Annotated</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">File</span><span class="p">,</span> <span class="n">Form</span><span class="p">,</span> <span class="n">FormData</span><span class="p">,</span> <span class="n">UploadFile</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/contact"</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">contact</span><span class="p">(</span><span class="n">form</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">FormData</span><span class="p">,</span> <span class="n">Form</span><span class="p">(</span><span class="n">max_files</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">max_fields</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">max_part_size</span><span class="o">=</span><span class="mi">16</span> <span class="o">*</span> <span class="mi">1024</span><span class="p">)]):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"subject"</span><span class="p">:</span> <span class="n">form</span><span class="p">[</span><span class="s2">"subject"</span><span class="p">]}</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/avatar"</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">avatar</span><span class="p">(</span><span class="n">image</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">UploadFile</span><span class="p">,</span> <span class="n">File</span><span class="p">(</span><span class="n">max_files</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">max_fields</span><span class="o">=</span><span class="mi">0</span><span class="p">)]):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"bytes"</span><span class="p">:</span> <span class="n">image</span><span class="o">.</span><span class="n">size</span><span class="p">}</span>
+</pre></div>
+</div>
+<p>To use the same limits on every route of a router, define the annotation once and use it in each handler:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">SmallForm</span> <span class="o">=</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">FormData</span><span class="p">,</span> <span class="n">Form</span><span class="p">(</span><span class="n">max_fields</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">max_part_size</span><span class="o">=</span><span class="mi">64</span> <span class="o">*</span> <span class="mi">1024</span><span class="p">)]</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/feedback"</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">feedback</span><span class="p">(</span><span class="n">form</span><span class="p">:</span> <span class="n">SmallForm</span><span class="p">):</span> <span class="o">...</span>
+</pre></div>
+</div>
+<p>In a handler or middleware that reads the form itself, pass the limits to <code class="docutils literal notranslate"><span class="pre">request.form()</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">form</span> <span class="o">=</span> <span class="k">await</span> <span class="n">request</span><span class="o">.</span><span class="n">form</span><span class="p">(</span><span class="n">max_fields</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">max_part_size</span><span class="o">=</span><span class="mi">64</span> <span class="o">*</span> <span class="mi">1024</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The first read parses the form, so its limits are the ones that apply. If middleware calls <code class="docutils literal notranslate"><span class="pre">request.form()</span></code> before the handler runs, the handler’s markers have no effect.</p>
+<p>The limits do not cap the size of uploaded files, which are written to temporary files as they arrive. To cap the size of a whole request, configure the framework, the server, or a proxy in front of it, for example nginx’s <code class="docutils literal notranslate"><span class="pre">client_max_body_size</span></code>. Quart rejects bodies over its <code class="docutils literal notranslate"><span class="pre">MAX_CONTENT_LENGTH</span></code> (16 MiB by default), Litestar over its <code class="docutils literal notranslate"><span class="pre">request_max_body_size</span></code> (10 MB by default), and Tornado over its <code class="docutils literal notranslate"><span class="pre">max_body_size</span></code> (100 MB by default), each with a 413 response. On Robyn, the limits are checked after Robyn has read and parsed the whole multipart body.</p>
 </section>
 <section id="how-to-process-a-large-body-without-loading-it-into-memory">
 <h3>How to process a large body without loading it into memory<a class="headerlink" href="#how-to-process-a-large-body-without-loading-it-into-memory" title="Link to this heading">¶</a></h3>
@@ -498,6 +552,30 @@
 </pre></div>
 </div>
 </section>
+<section id="how-to-run-work-after-the-response-is-sent">
+<h3>How to run work after the response is sent<a class="headerlink" href="#how-to-run-work-after-the-response-is-sent" title="Link to this heading">¶</a></h3>
+<p>Add a parameter annotated <code class="docutils literal notranslate"><span class="pre">BackgroundTasks</span></code> and queue functions on it. They run once the client has the response, so a slow step such as sending an email does not delay it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">BackgroundTasks</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">send_welcome</span><span class="p">(</span><span class="n">address</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="o">...</span>  <span class="c1"># your own mailer</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/signups"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">sign_up</span><span class="p">(</span><span class="n">email</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">tasks</span><span class="p">:</span> <span class="n">BackgroundTasks</span><span class="p">):</span>
+    <span class="n">tasks</span><span class="o">.</span><span class="n">add_task</span><span class="p">(</span><span class="n">send_welcome</span><span class="p">,</span> <span class="n">email</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"pending"</span><span class="p">}</span>
+</pre></div>
+</div>
+<p>Queued functions can be sync or async, and run in the order they were added. If one raises, the error is logged to the <code class="docutils literal notranslate"><span class="pre">baseroute</span></code> logger and the next one still runs. To attach work to a response you build yourself, set its <code class="docutils literal notranslate"><span class="pre">background</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">response</span> <span class="o">=</span> <span class="n">PlainTextResponse</span><span class="p">(</span><span class="s2">"accepted"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">202</span><span class="p">)</span>
+<span class="n">response</span><span class="o">.</span><span class="n">background</span> <span class="o">=</span> <span class="n">tasks</span>
+<span class="k">return</span> <span class="n">response</span>
+</pre></div>
+</div>
+<p>On Quart and Robyn the tasks start alongside sending the response, since neither framework has a hook for after it; the <a class="reference internal" href="reference.html#background-tasks"><span class="std std-ref">reference</span></a> lists each framework.</p>
+</section>
 <section id="how-to-control-what-a-handler-returns">
 <h3>How to control what a handler returns<a class="headerlink" href="#how-to-control-what-a-handler-returns" title="Link to this heading">¶</a></h3>
 <p>Annotate the return type with a model, or pass <code class="docutils literal notranslate"><span class="pre">response_model</span></code>. The returned value is validated against the model and serialized from it, so fields not in the model are left out:</p>
@@ -569,6 +647,33 @@
 
 
 <span class="n">partners</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/partners"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">APIKey</span><span class="p">(</span><span class="n">verify</span><span class="o">=</span><span class="n">lookup_key</span><span class="p">)])</span>
+</pre></div>
+</div>
+</section>
+<section id="how-to-require-a-user-name-and-password">
+<h3>How to require a user name and password<a class="headerlink" href="#how-to-require-a-user-name-and-password" title="Link to this heading">¶</a></h3>
+<p>Add <code class="docutils literal notranslate"><span class="pre">BasicAuth</span></code> with a mapping of user name to password:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">BasicAuth</span><span class="p">,</span> <span class="n">Identity</span>
+
+<span class="n">admin</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/admin"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">BasicAuth</span><span class="p">({</span><span class="s2">"ops"</span><span class="p">:</span> <span class="s2">"correct horse battery staple"</span><span class="p">},</span> <span class="n">realm</span><span class="o">=</span><span class="s2">"admin"</span><span class="p">)])</span>
+
+
+<span class="nd">@admin</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/whoami"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">admin_whoami</span><span class="p">(</span><span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"user"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">}</span>
+
+
+<span class="n">router</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">admin</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>A browser that opens <code class="docutils literal notranslate"><span class="pre">/admin/whoami</span></code> asks for a user name and password. Other clients send <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Basic</span> <span class="pre">&lt;base64</span> <span class="pre">of</span> <span class="pre">name:password&gt;</span></code>, for example <code class="docutils literal notranslate"><span class="pre">curl</span> <span class="pre">-u</span> <span class="pre">ops:'correct</span> <span class="pre">horse</span> <span class="pre">battery</span> <span class="pre">staple'</span></code>. Basic credentials are not encrypted, so serve these routes over HTTPS.</p>
+<p>To check passwords against your own store, pass <code class="docutils literal notranslate"><span class="pre">verify</span></code>. It receives the user name and password and returns <code class="docutils literal notranslate"><span class="pre">True</span></code>, a subject, an <code class="docutils literal notranslate"><span class="pre">Identity</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to refuse them, and it may be async:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">check_password</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">password</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="n">record</span> <span class="o">=</span> <span class="k">await</span> <span class="n">users_table</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>  <span class="c1"># your own storage</span>
+    <span class="k">return</span> <span class="n">record</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">password_matches</span><span class="p">(</span><span class="n">password</span><span class="p">)</span>
+
+
+<span class="n">staff</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/staff"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">BasicAuth</span><span class="p">(</span><span class="n">verify</span><span class="o">=</span><span class="n">check_password</span><span class="p">)])</span>
 </pre></div>
 </div>
 </section>
@@ -650,6 +755,35 @@
 </div>
 <p>The session is stored in a signed cookie, so it must be JSON-serializable and small (browsers cap a cookie at about 4 KB). Clients can read it but not change it, so do not put secrets in it. Load the secret from your configuration; changing it logs everyone out. Pass <code class="docutils literal notranslate"><span class="pre">secure=True</span></code> when the site is served over HTTPS.</p>
 </section>
+<section id="how-to-keep-sessions-on-the-server">
+<h3>How to keep sessions on the server<a class="headerlink" href="#how-to-keep-sessions-on-the-server" title="Link to this heading">¶</a></h3>
+<p>Pass a <code class="docutils literal notranslate"><span class="pre">store</span></code> to <code class="docutils literal notranslate"><span class="pre">Sessions</span></code>. The cookie then holds only a signed session id, and the session data stays on the server, so it can be larger than a cookie, clients cannot read it, and you can end a session by deleting it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">MemorySessionStore</span><span class="p">,</span> <span class="n">Sessions</span>
+
+<span class="n">store</span> <span class="o">=</span> <span class="n">MemorySessionStore</span><span class="p">()</span>
+<span class="n">site</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">Sessions</span><span class="p">(</span><span class="s2">"replace-with-a-long-random-secret"</span><span class="p">,</span> <span class="n">store</span><span class="o">=</span><span class="n">store</span><span class="p">)])</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">MemorySessionStore</span></code> lives in one process, so with several server processes each has its own sessions. To share sessions between processes or keep them across restarts, write a class with async <code class="docutils literal notranslate"><span class="pre">load</span></code>, <code class="docutils literal notranslate"><span class="pre">save</span></code>, and <code class="docutils literal notranslate"><span class="pre">delete</span></code> methods over your own storage:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">RedisSessionStore</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">redis</span><span class="p">):</span>  <span class="c1"># a redis.asyncio client</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">redis</span> <span class="o">=</span> <span class="n">redis</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">session_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">data</span> <span class="o">=</span> <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">redis</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">f</span><span class="s2">"session:</span><span class="si">{</span><span class="n">session_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">data</span><span class="p">)</span> <span class="k">if</span> <span class="n">data</span> <span class="k">else</span> <span class="kc">None</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">session_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">data</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">max_age</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">redis</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="sa">f</span><span class="s2">"session:</span><span class="si">{</span><span class="n">session_id</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">data</span><span class="p">),</span> <span class="n">ex</span><span class="o">=</span><span class="n">max_age</span><span class="p">)</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">delete</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">session_id</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">await</span> <span class="bp">self</span><span class="o">.</span><span class="n">redis</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="sa">f</span><span class="s2">"session:</span><span class="si">{</span><span class="n">session_id</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</pre></div>
+</div>
+</section>
 <section id="how-to-log-users-in-with-an-openid-connect-provider">
 <h3>How to log users in with an OpenID Connect provider<a class="headerlink" href="#how-to-log-users-in-with-an-openid-connect-provider" title="Link to this heading">¶</a></h3>
 <p>Install the <code class="docutils literal notranslate"><span class="pre">oauth</span></code> extra, register your app with the provider, and use <code class="docutils literal notranslate"><span class="pre">https://&lt;your</span> <span class="pre">site&gt;/auth/callback</span></code> as the redirect URI. Then include the login routes in a router with <code class="docutils literal notranslate"><span class="pre">Sessions</span></code>, and protect pages with <code class="docutils literal notranslate"><span class="pre">login.required()</span></code>:</p>
@@ -677,6 +811,24 @@
 </div>
 <p>A browser that opens <code class="docutils literal notranslate"><span class="pre">/account</span></code> without being signed in is sent to the provider and comes back to <code class="docutils literal notranslate"><span class="pre">/account</span></code> afterwards. Requests from scripts and API clients get 401 instead. Link to <code class="docutils literal notranslate"><span class="pre">/auth/login?next=/somewhere</span></code> to start a login yourself, and to <code class="docutils literal notranslate"><span class="pre">/auth/logout</span></code> to end one.</p>
 <p>If your app runs behind a proxy that changes the host or scheme, pass <code class="docutils literal notranslate"><span class="pre">redirect_uri=</span></code> with the exact URL registered with the provider. A path prefix given to the server as its root path is added for you; see <a class="reference internal" href="#how-to-run-behind-a-proxy-that-serves-the-app-under-a-path"><span class="xref myst">How to run behind a proxy that serves the app under a path</span></a>.</p>
+</section>
+<section id="how-to-decide-who-may-sign-in-and-as-whom">
+<h3>How to decide who may sign in, and as whom<a class="headerlink" href="#how-to-decide-who-may-sign-in-and-as-whom" title="Link to this heading">¶</a></h3>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">on_login</span></code> to <code class="docutils literal notranslate"><span class="pre">OAuthLogin</span></code>. It runs after the provider has vouched for the user, with the request, the provider’s claims, and the token response. Return <code class="docutils literal notranslate"><span class="pre">True</span></code> to let the user in as the provider describes them, an <code class="docutils literal notranslate"><span class="pre">Identity</span></code> to sign them in as one of your own users, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to refuse with 403:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identity</span><span class="p">,</span> <span class="n">OAuthLogin</span>
+
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">map_user</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">claims</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">tokens</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Identity</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">if</span> <span class="s2">"staff"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">claims</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"groups"</span><span class="p">,</span> <span class="p">[]):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">user</span> <span class="o">=</span> <span class="k">await</span> <span class="n">users_table</span><span class="o">.</span><span class="n">find_or_create</span><span class="p">(</span><span class="n">claims</span><span class="p">[</span><span class="s2">"sub"</span><span class="p">])</span>  <span class="c1"># your own storage</span>
+    <span class="k">return</span> <span class="n">Identity</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">id</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">user</span><span class="o">.</span><span class="n">roles</span><span class="p">))</span>
+
+
+<span class="n">login</span> <span class="o">=</span> <span class="n">OAuthLogin</span><span class="p">(</span><span class="n">issuer</span><span class="o">=</span><span class="s2">"https://accounts.example.com"</span><span class="p">,</span> <span class="n">client_id</span><span class="o">=</span><span class="s2">"your-client-id"</span><span class="p">,</span> <span class="n">client_secret</span><span class="o">=</span><span class="s2">"your-client-secret"</span><span class="p">,</span> <span class="n">on_login</span><span class="o">=</span><span class="n">map_user</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">identity.subject</span></code> and <code class="docutils literal notranslate"><span class="pre">identity.scopes</span></code> on protected routes are then your user’s id and roles. To serve the login routes at other paths, such as <code class="docutils literal notranslate"><span class="pre">/login</span></code> and <code class="docutils literal notranslate"><span class="pre">/login/callback</span></code>, pass <code class="docutils literal notranslate"><span class="pre">prefix=&quot;&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">login_path=&quot;/login&quot;</span></code>, and <code class="docutils literal notranslate"><span class="pre">callback_path=&quot;/login/callback&quot;</span></code>, and register the callback URL with the provider.</p>
 </section>
 <section id="how-to-log-users-in-with-an-oauth-provider-without-openid-connect">
 <h3>How to log users in with an OAuth provider without OpenID Connect<a class="headerlink" href="#how-to-log-users-in-with-an-oauth-provider-without-openid-connect" title="Link to this heading">¶</a></h3>
@@ -847,6 +999,37 @@
 </pre></div>
 </div>
 <p>Robyn closes the connection without sending a code or reason.</p>
+</section>
+<section id="how-to-accept-a-websocket-in-the-handler">
+<h3>How to accept a websocket in the handler<a class="headerlink" href="#how-to-accept-a-websocket-in-the-handler" title="Link to this heading">¶</a></h3>
+<p>Register the route with <code class="docutils literal notranslate"><span class="pre">accept=False</span></code> when the handler should decide whether to accept, or when it hands the connection to code that accepts it itself. Middleware still runs first:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">WebSocket</span><span class="p">,</span> <span class="n">WebSocketClose</span><span class="p">,</span> <span class="n">WebSocketException</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">websocket</span><span class="p">(</span><span class="s2">"/ws/feed"</span><span class="p">,</span> <span class="n">accept</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">feed</span><span class="p">(</span><span class="n">ws</span><span class="p">:</span> <span class="n">WebSocket</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">too_many_clients</span><span class="p">():</span>
+        <span class="k">raise</span> <span class="n">WebSocketException</span><span class="p">(</span><span class="n">WebSocketClose</span><span class="o">.</span><span class="n">TRY_AGAIN_LATER</span><span class="p">,</span> <span class="s2">"busy"</span><span class="p">)</span>
+    <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">accept</span><span class="p">()</span>
+    <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send_text</span><span class="p">(</span><span class="s2">"subscribed"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>To pass the connection to a library written for one framework, give it <code class="docutils literal notranslate"><span class="pre">ws.native</span></code>. On FastAPI and Starlette that is Starlette’s <code class="docutils literal notranslate"><span class="pre">WebSocket</span></code>, not yet accepted:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">starlette.websockets</span><span class="w"> </span><span class="kn">import</span> <span class="n">WebSocket</span> <span class="k">as</span> <span class="n">StarletteWebSocket</span>
+
+
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">serve_updates</span><span class="p">(</span><span class="n">websocket</span><span class="p">:</span> <span class="n">StarletteWebSocket</span><span class="p">):</span>
+    <span class="c1"># written for Starlette: accepts the connection and talks to it directly</span>
+    <span class="k">await</span> <span class="n">websocket</span><span class="o">.</span><span class="n">accept</span><span class="p">()</span>
+    <span class="k">await</span> <span class="n">websocket</span><span class="o">.</span><span class="n">send_json</span><span class="p">({</span><span class="s2">"status"</span><span class="p">:</span> <span class="s2">"ready"</span><span class="p">})</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">websocket</span><span class="p">(</span><span class="s2">"/updates"</span><span class="p">,</span> <span class="n">accept</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">updates</span><span class="p">(</span><span class="n">ws</span><span class="p">:</span> <span class="n">WebSocket</span><span class="p">):</span>
+    <span class="k">await</span> <span class="n">serve_updates</span><span class="p">(</span><span class="n">ws</span><span class="o">.</span><span class="n">native</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>baseroute closes the connection when the handler returns, unless the library already closed it or saw the client leave. Tornado and Robyn accept every websocket before the handler runs, so there <code class="docutils literal notranslate"><span class="pre">accept=False</span></code> only changes when your code runs.</p>
 </section>
 </section>
 <section id="api-docs">
@@ -1030,6 +1213,23 @@
 <p>baseroute adds the prefix itself to the <code class="docutils literal notranslate"><span class="pre">OAuthLogin</span></code> redirects and callback URL, to the redirect from <code class="docutils literal notranslate"><span class="pre">login.required()</span></code>, and to the Swagger UI and ReDoc pages served for <code class="docutils literal notranslate"><span class="pre">OpenAPI</span></code>, whose document then lists <code class="docutils literal notranslate"><span class="pre">/inventory</span></code> under <code class="docutils literal notranslate"><span class="pre">servers</span></code>. FastAPI’s own docs pages do the same.</p>
 <p>Tornado, aiohttp, and Robyn have no root path setting. For those, have the proxy pass the full path and give the router the prefix, <code class="docutils literal notranslate"><span class="pre">Router(prefix=&quot;/inventory&quot;)</span></code>. Falcon’s ASGI app does not remove the root path before matching routes; see <a class="reference internal" href="reference.html#framework-support"><span class="std std-ref">Framework support</span></a>.</p>
 </section>
+<section id="how-to-serve-another-asgi-app-behind-your-middleware">
+<h3>How to serve another ASGI app behind your middleware<a class="headerlink" href="#how-to-serve-another-asgi-app-behind-your-middleware" title="Link to this heading">¶</a></h3>
+<p>Mount the app on a router. The router’s middleware, such as authentication, runs for every request and websocket under the mount path before the app sees it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">fastapi</span><span class="w"> </span><span class="kn">import</span> <span class="n">FastAPI</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">starlette.staticfiles</span><span class="w"> </span><span class="kn">import</span> <span class="n">StaticFiles</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIKey</span><span class="p">,</span> <span class="n">Router</span>
+
+<span class="n">private</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/private"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">APIKey</span><span class="p">({</span><span class="s2">"key-1"</span><span class="p">:</span> <span class="s2">"service"</span><span class="p">})])</span>
+<span class="n">private</span><span class="o">.</span><span class="n">mount</span><span class="p">(</span><span class="s2">"/files"</span><span class="p">,</span> <span class="n">StaticFiles</span><span class="p">(</span><span class="n">directory</span><span class="o">=</span><span class="s2">"files"</span><span class="p">))</span>
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">private</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">FastAPI</span><span class="p">())</span>
+</pre></div>
+</div>
+<p>A request for <code class="docutils literal notranslate"><span class="pre">/private/files/report.pdf</span></code> without a valid key gets 401; with one, <code class="docutils literal notranslate"><span class="pre">StaticFiles</span></code> serves <code class="docutils literal notranslate"><span class="pre">report.pdf</span></code>. Pass <code class="docutils literal notranslate"><span class="pre">middleware=[...]</span></code> to <code class="docutils literal notranslate"><span class="pre">mount</span></code> to add middleware for that app only.</p>
+<p>Middleware can change the status and headers of the app’s response, so <code class="docutils literal notranslate"><span class="pre">CORS</span></code> and <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> work as they do for routes, but it cannot read or rewrite the body, which goes to the client as the app sends it. Mounts work on FastAPI, Starlette, Quart, Litestar, and <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>; applying a router with mounts to another framework raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>.</p>
+</section>
 </section>
 <section id="benchmarks">
 <h2>Benchmarks<a class="headerlink" href="#benchmarks" title="Link to this heading">¶</a></h2>
@@ -1113,6 +1313,9 @@
     <a href="#how-to-accept-form-posts-and-file-uploads">How to accept form posts and file uploads</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-limit-the-size-of-forms">How to limit the size of forms</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-process-a-large-body-without-loading-it-into-memory">How to process a large body without loading it into memory</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -1140,6 +1343,9 @@
     <a href="#how-to-push-server-sent-events">How to push server-sent events</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-run-work-after-the-response-is-sent">How to run work after the response is sent</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-control-what-a-handler-returns">How to control what a handler returns</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -1153,6 +1359,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-require-an-api-key">How to require an API key</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-require-a-user-name-and-password">How to require a user name and password</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-accept-oauth-2-0-access-tokens">How to accept OAuth 2.0 access tokens</a>
@@ -1170,7 +1379,13 @@
     <a href="#how-to-keep-data-between-requests-in-a-session">How to keep data between requests in a session</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-keep-sessions-on-the-server">How to keep sessions on the server</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-log-users-in-with-an-openid-connect-provider">How to log users in with an OpenID Connect provider</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-decide-who-may-sign-in-and-as-whom">How to decide who may sign in, and as whom</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-log-users-in-with-an-oauth-provider-without-openid-connect">How to log users in with an OAuth provider without OpenID Connect</a>
@@ -1205,6 +1420,9 @@
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-reject-or-close-a-websocket-with-a-code">How to reject or close a websocket with a code</a>
   </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-accept-a-websocket-in-the-handler">How to accept a websocket in the handler</a>
+  </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#api-docs">API docs</a>
   </li>
@@ -1231,6 +1449,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-run-behind-a-proxy-that-serves-the-app-under-a-path">How to run behind a proxy that serves the app under a path</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-serve-another-asgi-app-behind-your-middleware">How to serve another ASGI app behind your middleware</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#benchmarks">Benchmarks</a>
