@@ -218,6 +218,9 @@
     <a href="#framework-support">Framework support</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#plain-asgi-and-wsgi-apps">Plain ASGI and WSGI apps</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
     <a href="#robyn-s-json-encoding">Robyn’s JSON encoding</a>
   </li>
 </ul>
@@ -233,7 +236,7 @@
 <section id="router">
 <h2>Router<a class="headerlink" href="#router" title="Link to this heading">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">Router(prefix:</span> <span class="pre">str</span> <span class="pre">=</span> <span class="pre">&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">middleware=(),</span> <span class="pre">tags=(),</span> <span class="pre">trailing_slash=False)</span></code></p>
-<p>Records routes, websocket routes, mounted ASGI apps, middleware, and included routers. Nothing is registered with a framework until <code class="docutils literal notranslate"><span class="pre">apply</span></code>. <code class="docutils literal notranslate"><span class="pre">middleware</span></code> takes the same values as the <code class="docutils literal notranslate"><span class="pre">middleware</span></code> method. <code class="docutils literal notranslate"><span class="pre">tags</span></code> are added before each route’s own tags, on this router’s routes and those of every router included in it. <code class="docutils literal notranslate"><span class="pre">trailing_slash</span></code> sets how this router’s routes with the path <code class="docutils literal notranslate"><span class="pre">/</span></code> are joined to a prefix; see <a class="reference internal" href="#path-templates"><span class="xref myst">Path templates</span></a>.</p>
+<p>Records routes, websocket routes, mounted ASGI apps, middleware, and included routers. Nothing is registered with a framework until <code class="docutils literal notranslate"><span class="pre">apply</span></code>, <code class="docutils literal notranslate"><span class="pre">asgi</span></code>, or <code class="docutils literal notranslate"><span class="pre">wsgi</span></code>. <code class="docutils literal notranslate"><span class="pre">middleware</span></code> takes the same values as the <code class="docutils literal notranslate"><span class="pre">middleware</span></code> method. <code class="docutils literal notranslate"><span class="pre">tags</span></code> are added before each route’s own tags, on this router’s routes and those of every router included in it. <code class="docutils literal notranslate"><span class="pre">trailing_slash</span></code> sets how this router’s routes with the path <code class="docutils literal notranslate"><span class="pre">/</span></code> are joined to a prefix; see <a class="reference internal" href="#path-templates"><span class="xref myst">Path templates</span></a>.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Method</p></th>
@@ -292,6 +295,12 @@
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">*,</span> <span class="pre">openapi=None,</span> <span class="pre">native_json=False)</span></code></p></td>
 <td><p>Register every route on <code class="docutils literal notranslate"><span class="pre">app</span></code> and return <code class="docutils literal notranslate"><span class="pre">app</span></code>. See <a class="reference internal" href="#openapi"><span class="xref myst">OpenAPI</span></a> for <code class="docutils literal notranslate"><span class="pre">openapi</span></code> and <a class="reference internal" href="#robyns-json-encoding"><span class="xref myst">Robyn’s JSON encoding</span></a> for <code class="docutils literal notranslate"><span class="pre">native_json</span></code>.</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">asgi(*,</span> <span class="pre">openapi=None)</span></code></p></td>
+<td><p>An ASGI app serving every route, websocket route, and mount, without a framework. See <a class="reference internal" href="#plain-asgi-and-wsgi-apps"><span class="xref myst">Plain ASGI and WSGI apps</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">wsgi(*,</span> <span class="pre">openapi=None)</span></code></p></td>
+<td><p>A WSGI app serving every route, without a framework. See <a class="reference internal" href="#plain-asgi-and-wsgi-apps"><span class="xref myst">Plain ASGI and WSGI apps</span></a>.</p></td>
+</tr>
 </tbody>
 </table>
 <p>Decorators return the decorated function unchanged.</p>
@@ -306,8 +315,9 @@
 <li><p>A mount path with parameters raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when registered. A mount at <code class="docutils literal notranslate"><span class="pre">/</span></code>, or two mounts at the same path, raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from <code class="docutils literal notranslate"><span class="pre">compile_mounts</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code>.</p></li>
 <li><p>An exception handler key that is neither an <code class="docutils literal notranslate"><span class="pre">int</span></code> nor an <code class="docutils literal notranslate"><span class="pre">Exception</span></code> subclass raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> when registered.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">apply</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for an app of an unsupported framework, and for a router with mounts applied to an app that is not FastAPI, Starlette, Quart, Litestar, or <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">wsgi</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for a router with websocket routes or mounts.</p></li>
 </ul>
-<p><code class="docutils literal notranslate"><span class="pre">baseroute.apply(router,</span> <span class="pre">app,</span> <span class="pre">*,</span> <span class="pre">openapi=None,</span> <span class="pre">native_json=False)</span></code> is equivalent to <code class="docutils literal notranslate"><span class="pre">router.apply(app,</span> <span class="pre">openapi=openapi,</span> <span class="pre">native_json=native_json)</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">baseroute.apply(router,</span> <span class="pre">app,</span> <span class="pre">*,</span> <span class="pre">openapi=None,</span> <span class="pre">native_json=False)</span></code> is equivalent to <code class="docutils literal notranslate"><span class="pre">router.apply(app,</span> <span class="pre">openapi=openapi,</span> <span class="pre">native_json=native_json)</span></code>. <code class="docutils literal notranslate"><span class="pre">baseroute.asgi(router,</span> <span class="pre">*,</span> <span class="pre">openapi=None)</span></code> and <code class="docutils literal notranslate"><span class="pre">baseroute.wsgi(router,</span> <span class="pre">*,</span> <span class="pre">openapi=None)</span></code> are equivalent to <code class="docutils literal notranslate"><span class="pre">router.asgi(openapi=openapi)</span></code> and <code class="docutils literal notranslate"><span class="pre">router.wsgi(openapi=openapi)</span></code>.</p>
 <section id="urls-for-routes">
 <h3>URLs for routes<a class="headerlink" href="#urls-for-routes" title="Link to this heading">¶</a></h3>
 <p>A route’s name is its <code class="docutils literal notranslate"><span class="pre">name</span></code> <a class="reference internal" href="#route-options"><span class="xref myst">route option</span></a>, or else its handler’s <code class="docutils literal notranslate"><span class="pre">__name__</span></code>. When two routes share a name, the first one registered, counting included routers in the order they were included, has it. Websocket routes and mounted apps have no names.</p>
@@ -1662,10 +1672,10 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fastapi.FastAPI</span></code>, <code class="docutils literal notranslate"><span class="pre">starlette.applications.Starlette</span></code>, <code class="docutils literal notranslate"><span class="pre">quart.Quart</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>, <code class="docutils literal notranslate"><span class="pre">litestar.Litestar</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fastapi.FastAPI</span></code>, <code class="docutils literal notranslate"><span class="pre">starlette.applications.Starlette</span></code>, <code class="docutils literal notranslate"><span class="pre">quart.Quart</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>, <code class="docutils literal notranslate"><span class="pre">litestar.Litestar</span></code>, <code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code></p></td>
 <td><p>the ASGI scope’s <code class="docutils literal notranslate"><span class="pre">root_path</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flask.Flask</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flask.Flask</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code>, <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code></p></td>
 <td><p>WSGI <code class="docutils literal notranslate"><span class="pre">SCRIPT_NAME</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tornado.web.Application</span></code>, <code class="docutils literal notranslate"><span class="pre">aiohttp.web.Application</span></code>, <code class="docutils literal notranslate"><span class="pre">robyn.Robyn</span></code></p></td>
@@ -1675,8 +1685,32 @@
 </table>
 <p>On FastAPI and Starlette, <code class="docutils literal notranslate"><span class="pre">url</span></code> is built from the ASGI <code class="docutils literal notranslate"><span class="pre">path</span></code> alone, so it includes the root path only when the server puts it there: uvicorn adds the root path to the path it receives, and hypercorn passes the path on as received. Quart and Litestar add the root path to a <code class="docutils literal notranslate"><span class="pre">path</span></code> that does not start with it, and <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> always adds it.</p>
 <p>Routes are matched by the framework against the path after the root path. uvicorn includes the root path in the ASGI <code class="docutils literal notranslate"><span class="pre">path</span></code>, and every ASGI framework above removes it before matching except <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> (as of Falcon 4.4), which matches the whole <code class="docutils literal notranslate"><span class="pre">path</span></code>: under <code class="docutils literal notranslate"><span class="pre">uvicorn</span> <span class="pre">--root-path</span></code> its routes, its own and baseroute’s, answer 404 unless the root path is removed from <code class="docutils literal notranslate"><span class="pre">path</span></code> before the request reaches Falcon.</p>
+<section id="plain-asgi-and-wsgi-apps">
+<h3>Plain ASGI and WSGI apps<a class="headerlink" href="#plain-asgi-and-wsgi-apps" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code> and <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code> route requests themselves:</p>
+<ul class="simple">
+<li><p>Paths are matched against routes in the order they were registered. A path value that does not convert, such as <code class="docutils literal notranslate"><span class="pre">x</span></code> for an <code class="docutils literal notranslate"><span class="pre">int</span></code> parameter, gets 404 without trying later routes.</p></li>
+<li><p>A path that matches no route gets 404. A path that matches a route without the request’s method gets 405, with an <code class="docutils literal notranslate"><span class="pre">allow</span></code> header listing the route’s methods.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">HEAD</span></code> is answered by the <code class="docutils literal notranslate"><span class="pre">GET</span></code> handler, with the headers of the <code class="docutils literal notranslate"><span class="pre">GET</span></code> response and no body.</p></li>
+<li><p>The path matched is the path after the root path. The ASGI app removes the scope’s <code class="docutils literal notranslate"><span class="pre">root_path</span></code> from <code class="docutils literal notranslate"><span class="pre">path</span></code> when <code class="docutils literal notranslate"><span class="pre">path</span></code> starts with it, as uvicorn sends it. The WSGI app matches <code class="docutils literal notranslate"><span class="pre">PATH_INFO</span></code>.</p></li>
+</ul>
+<p>The ASGI app:</p>
+<ul class="simple">
+<li><p>Answers <code class="docutils literal notranslate"><span class="pre">lifespan</span></code> startup and shutdown at once.</p></li>
+<li><p>Refuses a websocket connection to a path with no websocket route by closing it before accepting, which servers answer with 403.</p></li>
+<li><p>Stops a streaming response when the server reports that the client left, closing the handler’s generator.</p></li>
+<li><p>Sends a <code class="docutils literal notranslate"><span class="pre">FileResponse</span></code> with <code class="docutils literal notranslate"><span class="pre">http.response.pathsend</span></code> when the server offers it.</p></li>
+<li><p>Lets an exception not handled by baseroute reach the server, which answers 500 if the response has not started.</p></li>
+</ul>
+<p>The WSGI app:</p>
+<ul class="simple">
+<li><p>Reads at most <code class="docutils literal notranslate"><span class="pre">CONTENT_LENGTH</span></code> bytes of the body. Without <code class="docutils literal notranslate"><span class="pre">CONTENT_LENGTH</span></code>, it reads to the end of the input only if the server sets <code class="docutils literal notranslate"><span class="pre">wsgi.input_terminated</span></code>, as servers do for chunked bodies; otherwise the body is empty.</p></li>
+<li><p>Sends a <code class="docutils literal notranslate"><span class="pre">FileResponse</span></code> with the server’s <code class="docutils literal notranslate"><span class="pre">wsgi.file_wrapper</span></code> when there is one.</p></li>
+<li><p>Runs background tasks when the server closes the response.</p></li>
+<li><p>Runs handlers on the request’s thread with a pooled event loop, as on Flask and Falcon WSGI.</p></li>
+</ul>
 <section id="robyn-s-json-encoding">
-<h3>Robyn’s JSON encoding<a class="headerlink" href="#robyn-s-json-encoding" title="Link to this heading">¶</a></h3>
+<h4>Robyn’s JSON encoding<a class="headerlink" href="#robyn-s-json-encoding" title="Link to this heading">¶</a></h4>
 <p>With <code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">native_json=True)</span></code> on a Robyn app, a route without middleware hands its result to Robyn when the result is a <code class="docutils literal notranslate"><span class="pre">dict</span></code> or <code class="docutils literal notranslate"><span class="pre">list</span></code>, or a value its response model dumps to one, and the route sets no <code class="docutils literal notranslate"><span class="pre">status</span></code> and the handler returns no status or headers. Robyn encodes it with orjson and sends it with <code class="docutils literal notranslate"><span class="pre">content-type:</span> <span class="pre">application/json</span></code>. Other results and routes with middleware use baseroute’s encoding. Other frameworks ignore the option.</p>
 <p>Robyn’s encoding (as of 0.88) writes NaN, infinity, and small floats as xorjson does (see <a class="reference internal" href="#json-encoding"><span class="xref myst">JSON encoding</span></a>), but differs from baseroute’s for these values:</p>
 <table class="docutils align-default">
@@ -1708,6 +1742,7 @@
 <p>Falcon ASGI checks for client disconnects only while sending its own <code class="docutils literal notranslate"><span class="pre">resp.sse</span></code> events, so on <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> a streaming response keeps pulling from its iterable after the client leaves, until the iterable ends.</p>
 <p>aiohttp freezes an app’s router when the app starts, so <code class="docutils literal notranslate"><span class="pre">apply</span></code> must be called before <code class="docutils literal notranslate"><span class="pre">web.run_app(app)</span></code> or <code class="docutils literal notranslate"><span class="pre">AppRunner.setup()</span></code>; applying to a started app raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. aiohttp adds <code class="docutils literal notranslate"><span class="pre">content-type:</span> <span class="pre">application/octet-stream</span></code> to responses that have a body but no content type.</p>
 <p>Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered. The framework rejects methods not registered on a path, usually with 405. Litestar answers <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> itself, with 204 and an <code class="docutils literal notranslate"><span class="pre">Allow</span></code> header, on paths without an <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> route.</p>
+</section>
 </section>
 </section>
 </section>
@@ -1845,6 +1880,9 @@
     <a href="#framework-support">Framework support</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#plain-asgi-and-wsgi-apps">Plain ASGI and WSGI apps</a>
+  </li>
+  <li class="fd-toc-item" data-depth="3">
     <a href="#robyn-s-json-encoding">Robyn’s JSON encoding</a>
   </li>
 </ul>

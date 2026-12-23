@@ -272,6 +272,9 @@
     <a href="#how-to-apply-a-router-to-each-framework">How to apply a router to each framework</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-run-a-router-without-a-framework">How to run a router without a framework</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-let-robyn-encode-json-responses">How to let Robyn encode JSON responses</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -1233,6 +1236,32 @@
 </table>
 <p>Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, Falcon ASGI, and Litestar; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code>, such as the development server or gunicorn); <code class="docutils literal notranslate"><span class="pre">app.listen(port)</span></code> for Tornado; <code class="docutils literal notranslate"><span class="pre">app.start()</span></code> for Robyn; <code class="docutils literal notranslate"><span class="pre">web.run_app(app)</span></code> or an <code class="docutils literal notranslate"><span class="pre">AppRunner</span></code> for aiohttp. aiohttp freezes the router when the app starts, so apply the router before starting it. <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code> has no websocket support, so applying a router with websocket routes to it raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
 </section>
+<section id="how-to-run-a-router-without-a-framework">
+<h3>How to run a router without a framework<a class="headerlink" href="#how-to-run-a-router-without-a-framework" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code> returns an ASGI app and <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code> a WSGI app, each serving only the router’s routes. Neither needs a web framework installed:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">OpenAPI</span><span class="p">,</span> <span class="n">Router</span>
+
+<span class="n">router</span> <span class="o">=</span> <span class="n">Router</span><span class="p">()</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/items/{id:int}"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">item</span><span class="p">(</span><span class="nb">id</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="nb">id</span><span class="p">}</span>
+
+
+<span class="n">app</span> <span class="o">=</span> <span class="n">router</span><span class="o">.</span><span class="n">asgi</span><span class="p">(</span><span class="n">openapi</span><span class="o">=</span><span class="n">OpenAPI</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Items"</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>Serve <code class="docutils literal notranslate"><span class="pre">app</span></code> with any ASGI server, such as <code class="docutils literal notranslate"><span class="pre">uvicorn</span> <span class="pre">main:app</span></code>. For a WSGI server, such as <code class="docutils literal notranslate"><span class="pre">gunicorn</span> <span class="pre">main:app</span></code>, use <code class="docutils literal notranslate"><span class="pre">app</span> <span class="pre">=</span> <span class="pre">router.wsgi()</span></code>. <code class="docutils literal notranslate"><span class="pre">baseroute.asgi(router)</span></code> and <code class="docutils literal notranslate"><span class="pre">baseroute.wsgi(router)</span></code> do the same.</p>
+<p>The ASGI app serves websocket routes and mounted ASGI apps too. WSGI has neither, so <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for a router with websocket routes or mounts; serve that router with <code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code>.</p>
+<p>To test the routes without starting a server, pass the app to Starlette’s <code class="docutils literal notranslate"><span class="pre">TestClient</span></code> or Werkzeug’s <code class="docutils literal notranslate"><span class="pre">Client</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">starlette.testclient</span><span class="w"> </span><span class="kn">import</span> <span class="n">TestClient</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">TestClient</span><span class="p">(</span><span class="n">router</span><span class="o">.</span><span class="n">asgi</span><span class="p">())</span>
+<span class="k">assert</span> <span class="n">client</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/items/3"</span><span class="p">)</span><span class="o">.</span><span class="n">json</span><span class="p">()</span> <span class="o">==</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="mi">3</span><span class="p">}</span>
+</pre></div>
+</div>
+</section>
 <section id="how-to-let-robyn-encode-json-responses">
 <h3>How to let Robyn encode JSON responses<a class="headerlink" href="#how-to-let-robyn-encode-json-responses" title="Link to this heading">¶</a></h3>
 <p>Robyn encodes the dicts and lists its own handlers return with orjson, which is faster than baseroute’s encoding. To do the same for baseroute routes, pass <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code> when you apply the router:</p>
@@ -1315,7 +1344,7 @@
 </pre></div>
 </div>
 <p>A request for <code class="docutils literal notranslate"><span class="pre">/private/files/report.pdf</span></code> without a valid key gets 401; with one, <code class="docutils literal notranslate"><span class="pre">StaticFiles</span></code> serves <code class="docutils literal notranslate"><span class="pre">report.pdf</span></code>. Pass <code class="docutils literal notranslate"><span class="pre">middleware=[...]</span></code> to <code class="docutils literal notranslate"><span class="pre">mount</span></code> to add middleware for that app only.</p>
-<p>Middleware can change the status and headers of the app’s response, so <code class="docutils literal notranslate"><span class="pre">CORS</span></code> and <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> work as they do for routes, but it cannot read or rewrite the body, which goes to the client as the app sends it. Mounts work on FastAPI, Starlette, Quart, Litestar, and <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>; applying a router with mounts to another framework raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>.</p>
+<p>Middleware can change the status and headers of the app’s response, so <code class="docutils literal notranslate"><span class="pre">CORS</span></code> and <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> work as they do for routes, but it cannot read or rewrite the body, which goes to the client as the app sends it. Mounts work on FastAPI, Starlette, Quart, Litestar, <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>, and the app from <code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code>; applying a router with mounts to another framework raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>.</p>
 </section>
 </section>
 <section id="benchmarks">
@@ -1536,6 +1565,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-apply-a-router-to-each-framework">How to apply a router to each framework</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-run-a-router-without-a-framework">How to run a router without a framework</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-let-robyn-encode-json-responses">How to let Robyn encode JSON responses</a>

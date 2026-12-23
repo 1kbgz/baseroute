@@ -6,7 +6,7 @@ Everything listed here is importable from the top-level `baseroute` package.
 
 `Router(prefix: str = "", *, middleware=(), tags=(), trailing_slash=False)`
 
-Records routes, websocket routes, mounted ASGI apps, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method. `tags` are added before each route's own tags, on this router's routes and those of every router included in it. `trailing_slash` sets how this router's routes with the path `/` are joined to a prefix; see [Path templates](#path-templates).
+Records routes, websocket routes, mounted ASGI apps, middleware, and included routers. Nothing is registered with a framework until `apply`, `asgi`, or `wsgi`. `middleware` takes the same values as the `middleware` method. `tags` are added before each route's own tags, on this router's routes and those of every router included in it. `trailing_slash` sets how this router's routes with the path `/` are joined to a prefix; see [Path templates](#path-templates).
 
 | Method                                                                           | Description                                                                                                                                                                              |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -27,6 +27,8 @@ Records routes, websocket routes, mounted ASGI apps, middleware, and included ro
 | `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                                                                          |
 | `compile_mounts()`                                                               | Resolve prefixes and middleware for the mounted apps. Returns `list[CompiledMount]`.                                                                                                     |
 | `apply(app, *, openapi=None, native_json=False)`                                 | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi` and [Robyn's JSON encoding](#robyns-json-encoding) for `native_json`.                              |
+| `asgi(*, openapi=None)`                                                          | An ASGI app serving every route, websocket route, and mount, without a framework. See [Plain ASGI and WSGI apps](#plain-asgi-and-wsgi-apps).                                             |
+| `wsgi(*, openapi=None)`                                                          | A WSGI app serving every route, without a framework. See [Plain ASGI and WSGI apps](#plain-asgi-and-wsgi-apps).                                                                          |
 
 Decorators return the decorated function unchanged.
 
@@ -41,8 +43,9 @@ Errors:
 - A mount path with parameters raises `ValueError` when registered. A mount at `/`, or two mounts at the same path, raise `ValueError` from `compile_mounts` and `apply`.
 - An exception handler key that is neither an `int` nor an `Exception` subclass raises `TypeError` when registered.
 - `apply` raises `TypeError` for an app of an unsupported framework, and for a router with mounts applied to an app that is not FastAPI, Starlette, Quart, Litestar, or `falcon.asgi.App`.
+- `wsgi` raises `TypeError` for a router with websocket routes or mounts.
 
-`baseroute.apply(router, app, *, openapi=None, native_json=False)` is equivalent to `router.apply(app, openapi=openapi, native_json=native_json)`.
+`baseroute.apply(router, app, *, openapi=None, native_json=False)` is equivalent to `router.apply(app, openapi=openapi, native_json=native_json)`. `baseroute.asgi(router, *, openapi=None)` and `baseroute.wsgi(router, *, openapi=None)` are equivalent to `router.asgi(openapi=openapi)` and `router.wsgi(openapi=openapi)`.
 
 ### URLs for routes
 
@@ -702,15 +705,39 @@ Robyn passes path parameters and query strings on without percent-decoding them 
 
 `root_path` comes from:
 
-| App class                                                                                                    | `root_path`                                      |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| `fastapi.FastAPI`, `starlette.applications.Starlette`, `quart.Quart`, `falcon.asgi.App`, `litestar.Litestar` | the ASGI scope's `root_path`                     |
-| `flask.Flask`, `falcon.App`                                                                                  | WSGI `SCRIPT_NAME`                               |
-| `tornado.web.Application`, `aiohttp.web.Application`, `robyn.Robyn`                                          | always `""`; these frameworks have no equivalent |
+| App class                                                                                                                     | `root_path`                                      |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `fastapi.FastAPI`, `starlette.applications.Starlette`, `quart.Quart`, `falcon.asgi.App`, `litestar.Litestar`, `router.asgi()` | the ASGI scope's `root_path`                     |
+| `flask.Flask`, `falcon.App`, `router.wsgi()`                                                                                  | WSGI `SCRIPT_NAME`                               |
+| `tornado.web.Application`, `aiohttp.web.Application`, `robyn.Robyn`                                                           | always `""`; these frameworks have no equivalent |
 
 On FastAPI and Starlette, `url` is built from the ASGI `path` alone, so it includes the root path only when the server puts it there: uvicorn adds the root path to the path it receives, and hypercorn passes the path on as received. Quart and Litestar add the root path to a `path` that does not start with it, and `falcon.asgi.App` always adds it.
 
 Routes are matched by the framework against the path after the root path. uvicorn includes the root path in the ASGI `path`, and every ASGI framework above removes it before matching except `falcon.asgi.App` (as of Falcon 4.4), which matches the whole `path`: under `uvicorn --root-path` its routes, its own and baseroute's, answer 404 unless the root path is removed from `path` before the request reaches Falcon.
+
+### Plain ASGI and WSGI apps
+
+`router.asgi()` and `router.wsgi()` route requests themselves:
+
+- Paths are matched against routes in the order they were registered. A path value that does not convert, such as `x` for an `int` parameter, gets 404 without trying later routes.
+- A path that matches no route gets 404. A path that matches a route without the request's method gets 405, with an `allow` header listing the route's methods.
+- `HEAD` is answered by the `GET` handler, with the headers of the `GET` response and no body.
+- The path matched is the path after the root path. The ASGI app removes the scope's `root_path` from `path` when `path` starts with it, as uvicorn sends it. The WSGI app matches `PATH_INFO`.
+
+The ASGI app:
+
+- Answers `lifespan` startup and shutdown at once.
+- Refuses a websocket connection to a path with no websocket route by closing it before accepting, which servers answer with 403.
+- Stops a streaming response when the server reports that the client left, closing the handler's generator.
+- Sends a `FileResponse` with `http.response.pathsend` when the server offers it.
+- Lets an exception not handled by baseroute reach the server, which answers 500 if the response has not started.
+
+The WSGI app:
+
+- Reads at most `CONTENT_LENGTH` bytes of the body. Without `CONTENT_LENGTH`, it reads to the end of the input only if the server sets `wsgi.input_terminated`, as servers do for chunked bodies; otherwise the body is empty.
+- Sends a `FileResponse` with the server's `wsgi.file_wrapper` when there is one.
+- Runs background tasks when the server closes the response.
+- Runs handlers on the request's thread with a pooled event loop, as on Flask and Falcon WSGI.
 
 #### Robyn's JSON encoding
 

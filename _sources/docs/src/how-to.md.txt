@@ -995,6 +995,37 @@ Call `router.apply(app)` after creating the app. It returns the app, and the fra
 
 Run the app the way you normally run that framework: uvicorn for FastAPI, Starlette, Falcon ASGI, and Litestar; hypercorn or uvicorn for Quart; any WSGI server for Flask and Falcon WSGI (websockets on Flask need a server supported by `flask-sock`, such as the development server or gunicorn); `app.listen(port)` for Tornado; `app.start()` for Robyn; `web.run_app(app)` or an `AppRunner` for aiohttp. aiohttp freezes the router when the app starts, so apply the router before starting it. `falcon.App` has no websocket support, so applying a router with websocket routes to it raises `ValueError`.
 
+### How to run a router without a framework
+
+`router.asgi()` returns an ASGI app and `router.wsgi()` a WSGI app, each serving only the router's routes. Neither needs a web framework installed:
+
+```python
+from baseroute import OpenAPI, Router
+
+router = Router()
+
+
+@router.get("/items/{id:int}")
+def item(id: int):
+    return {"id": id}
+
+
+app = router.asgi(openapi=OpenAPI(title="Items"))
+```
+
+Serve `app` with any ASGI server, such as `uvicorn main:app`. For a WSGI server, such as `gunicorn main:app`, use `app = router.wsgi()`. `baseroute.asgi(router)` and `baseroute.wsgi(router)` do the same.
+
+The ASGI app serves websocket routes and mounted ASGI apps too. WSGI has neither, so `router.wsgi()` raises `TypeError` for a router with websocket routes or mounts; serve that router with `router.asgi()`.
+
+To test the routes without starting a server, pass the app to Starlette's `TestClient` or Werkzeug's `Client`:
+
+```python
+from starlette.testclient import TestClient
+
+client = TestClient(router.asgi())
+assert client.get("/items/3").json() == {"id": 3}
+```
+
 ### How to let Robyn encode JSON responses
 
 Robyn encodes the dicts and lists its own handlers return with orjson, which is faster than baseroute's encoding. To do the same for baseroute routes, pass `native_json=True` when you apply the router:
@@ -1093,7 +1124,7 @@ app = private.apply(FastAPI())
 
 A request for `/private/files/report.pdf` without a valid key gets 401; with one, `StaticFiles` serves `report.pdf`. Pass `middleware=[...]` to `mount` to add middleware for that app only.
 
-Middleware can change the status and headers of the app's response, so `CORS` and `Sessions` work as they do for routes, but it cannot read or rewrite the body, which goes to the client as the app sends it. Mounts work on FastAPI, Starlette, Quart, Litestar, and `falcon.asgi.App`; applying a router with mounts to another framework raises `TypeError`.
+Middleware can change the status and headers of the app's response, so `CORS` and `Sessions` work as they do for routes, but it cannot read or rewrite the body, which goes to the client as the app sends it. Mounts work on FastAPI, Starlette, Quart, Litestar, `falcon.asgi.App`, and the app from `router.asgi()`; applying a router with mounts to another framework raises `TypeError`.
 
 ## Benchmarks
 
