@@ -35,6 +35,7 @@ from baseroute import (
     HTMLResponse,
     HTTPException,
     Identity,
+    MemorySessionStore,
     Middleware,
     NotFound,
     OAuthBearer,
@@ -744,6 +745,19 @@ def build_router() -> Router:
     @router.get("/background/{key}")
     def background_done(key: str):
         return done.get(key, [])
+
+    stored = Router(prefix="/stored-session", middleware=[Sessions("store-secret", cookie="sid", store=MemorySessionStore())])
+
+    @stored.post("/visit")
+    async def stored_visit(request: Request):
+        request.session["visits"] = request.session.get("visits", 0) + 1
+        return request.session
+
+    @stored.delete("/visit")
+    def stored_forget(request: Request):
+        request.session.clear()
+
+    router.include(stored)
 
     return router
 
