@@ -50,10 +50,6 @@ def build(*, middleware=()):
     def raises_other():
         raise ValueError("unhandled")
 
-    @router.get("/items/{id:int}")
-    def item(id: int):
-        return {"id": id}
-
     return router
 
 
@@ -126,6 +122,25 @@ def test_handler_raising_http_exception():
         raise Conflict()
 
     assert (call(router, "/t").status, call(router, "/t").body) == (418, b"teapot")
+
+
+def test_middleware_errors_without_handlers_propagate():
+    async def broken(request, call_next):
+        raise ValueError("broken middleware")
+
+    router = Router(middleware=[broken])
+    router.get("/t")(lambda: "unreachable")
+    with pytest.raises(ValueError, match="broken middleware"):
+        call(router, "/t")
+    # a sync handler may return an awaitable, as a sync route handler may
+    handled = Router(middleware=[broken])
+
+    async def later(request, exc):
+        return f"handled {exc}"
+
+    handled.add_exception_handler(ValueError, lambda request, exc: later(request, exc))
+    handled.get("/t")(lambda: "unreachable")
+    assert call(handled, "/t").body == b"handled broken middleware"
 
 
 def test_invalid_keys():
