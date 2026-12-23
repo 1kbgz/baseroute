@@ -145,6 +145,18 @@ jobs:
           CIBW_ENVIRONMENT_MACOS: MACOSX_DEPLOYMENT_TARGET=11.0
         if: matrix.target == 'native' && runner.os != 'Linux'
 
+      - name: Build distributions (macOS x86_64)
+        run: |
+          rustup target add x86_64-apple-darwin
+          rm -f baseroute/*.so
+          make dist-py-wheel
+          make dist-check
+        shell: bash
+        env:
+          CIBW_ARCHS_MACOS: x86_64
+          CIBW_ENVIRONMENT_MACOS: MACOSX_DEPLOYMENT_TARGET=11.0 CARGO_BUILD_TARGET=x86_64-apple-darwin
+        if: matrix.target == 'native' && runner.os == 'macOS'
+
       - name: Build source distributions
         run: |
           make dist-rs
