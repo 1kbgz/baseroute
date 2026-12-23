@@ -1,6 +1,9 @@
-"""Authentication middleware: API keys and OAuth 2.0 bearer tokens."""
+"""Authentication middleware: API keys, HTTP Basic, and OAuth 2.0 bearer tokens."""
 
+import base64
+import binascii
 import hashlib
+import hmac
 import inspect
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -11,9 +14,10 @@ from .connection import Connection, Identity
 from .exceptions import Forbidden, ServiceUnavailable, Unauthorized
 from .middleware import Middleware
 
-__all__ = ("APIKey", "OAuthBearer", "requires_scopes")
+__all__ = ("APIKey", "BasicAuth", "OAuthBearer", "requires_scopes")
 
 Verify = Callable[[str], "Identity | str | bool | None | Awaitable[Identity | str | bool | None]"]
+VerifyPassword = Callable[[str, str], "Identity | str | bool | None | Awaitable[Identity | str | bool | None]"]
 
 # a token naming an unknown key refetches the key set at most this often
 _MIN_REFETCH_SECONDS = 30
@@ -143,6 +147,90 @@ class APIKey(Middleware):
             if name:
                 schemes[f"{self.scheme_name}{location.title()}"] = {"type": "apiKey", "in": location, "name": name}
         return schemes, [{name: []} for name in schemes] + ([] if self.required else [{}])
+
+
+class BasicAuth(Middleware):
+    """Authenticate requests and websockets with HTTP Basic credentials (RFC 7617) in the `Authorization` header.
+
+    Pass `users`, a mapping of user name to password, or a `verify` callable. `verify` receives the user name and
+    password and returns an `Identity`, a subject string, `True` to use the user name as the subject, or a false
+    value to refuse them; it may be async. A sync `verify` runs like a sync handler: in a worker thread, except on
+    WSGI frameworks. Credentials are decoded as UTF-8. A refusal is a 401 with `WWW-Authenticate: Basic`, which
+    makes browsers ask for a user name and password.
+    """
+
+    def __init__(
+        self,
+        users: Mapping[str, str] | None = None,
+        *,
+        verify: VerifyPassword | None = None,
+        realm: str = "baseroute",
+        required: bool = True,
+        scheme_name: str = "BasicAuth",
+    ):
+        if (users is None) == (verify is None):
+            raise TypeError("pass either users or verify")
+        self._passwords = {name: _digest(password) for name, password in (users or {}).items()}
+        self.verify = verify
+        self.realm = realm
+        self.required = required
+        self.scheme_name = scheme_name
+
+    def _credentials(self, conn: Connection) -> tuple[str, str] | None:
+        scheme, _, value = (conn.headers.get("authorization") or "").partition(" ")
+        if scheme.lower() != "basic":
+            return None
+        try:
+            name, sep, password = base64.b64decode(value.strip(), validate=True).decode().partition(":")
+        except (binascii.Error, UnicodeDecodeError):
+            raise Unauthorized("malformed Basic credentials", headers=self._challenge()) from None
+        if not sep:
+            raise Unauthorized("malformed Basic credentials", headers=self._challenge())
+        return name, password
+
+    async def _identity(self, name: str, password: str) -> Identity | None:
+        if self.verify is None:
+            expected = self._passwords.get(name)
+            # compare digests, so the time taken does not depend on how much of a guessed password is right
+            valid = hmac.compare_digest(_digest(password), expected if expected is not None else _digest(""))
+            return Identity(name, scheme="basic") if expected is not None and valid else None
+        if inspect.iscoroutinefunction(self.verify):
+            result = await self.verify(name, password)
+        else:
+            result = await call_sync(self.verify, name, password)
+            if inspect.isawaitable(result):
+                result = await result
+        if isinstance(result, Identity):
+            return result
+        if not result:
+            return None
+        return Identity(result if isinstance(result, str) else name, scheme="basic")
+
+    def _challenge(self) -> dict[str, str]:
+        return {"www-authenticate": f'Basic realm={_quote(self.realm)}, charset="UTF-8"'}
+
+    async def authenticate(self, conn: Connection) -> None:
+        """Set `conn.identity` from the Basic credentials, or raise `Unauthorized`."""
+        credentials = self._credentials(conn)
+        if credentials is None:
+            if self.required:
+                raise Unauthorized("missing Basic credentials", headers=self._challenge())
+            return
+        identity = await self._identity(*credentials)
+        if identity is None:
+            raise Unauthorized("invalid user name or password", headers=self._challenge())
+        conn.identity = identity
+
+    async def http(self, request, call_next):
+        await self.authenticate(request)
+        return await call_next(request)
+
+    async def websocket(self, ws, call_next):
+        await self.authenticate(ws)
+        await call_next(ws)
+
+    def openapi_security(self) -> tuple[dict[str, Any], list[dict[str, list[str]]]]:
+        return {self.scheme_name: {"type": "http", "scheme": "basic"}}, [{self.scheme_name: []}] + ([] if self.required else [{}])
 
 
 class OAuthBearer(Middleware):

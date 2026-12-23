@@ -740,6 +740,14 @@ def test_api_key_sources(server):
     assert (wrong.status_code, wrong.headers["www-authenticate"]) == (401, "ApiKey")
 
 
+def test_basic_auth(server):
+    _, _, client = server
+    assert client.get("/basic/me", auth=("alice", "pässword")).json() == {"subject": "alice", "scopes": [], "scheme": "basic"}
+    for auth in (None, ("alice", "wrong")):
+        refused = client.get("/basic/me", auth=auth)
+        assert (refused.status_code, refused.headers["www-authenticate"]) == (401, 'Basic realm="baseroute", charset="UTF-8"')
+
+
 def test_auth_websockets(server):
     backend, port, client = server
     if backend == "falcon":

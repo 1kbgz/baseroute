@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import time
 
 import jwt
@@ -6,7 +7,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from jwt.algorithms import RSAAlgorithm
 
-from baseroute import APIKey, Identity, OAuthBearer, OpenAPI, Request, Router, requires_scopes
+from baseroute import APIKey, BasicAuth, Identity, OAuthBearer, OpenAPI, Request, Router, requires_scopes
 from baseroute.tests.test_router import FakeWebSocket, run_ws
 
 SECRET = "x" * 32
@@ -76,6 +77,67 @@ def test_api_key_websocket():
     rejected = FakeWebSocket("/ws")
     run_ws(router, rejected)
     assert rejected.events == ["close:1008:missing API key"]
+
+
+def basic(name: str, password: str) -> dict[str, str]:
+    return {"authorization": "Basic " + base64.b64encode(f"{name}:{password}".encode()).decode()}
+
+
+def test_basic_auth_requires_users_or_verify():
+    with pytest.raises(TypeError):
+        BasicAuth()
+    with pytest.raises(TypeError):
+        BasicAuth({"a": "b"}, verify=lambda name, password: True)
+
+
+def test_basic_auth_users():
+    auth = BasicAuth({"alice": "s3cret", "bob": "p:ss wörd"}, realm='my "app"')
+    assert send(auth, headers=basic("alice", "s3cret")).body == b'{"subject":"alice","scopes":[]}'
+    # a colon belongs to the password, and credentials are UTF-8
+    assert send(auth, headers=basic("bob", "p:ss wörd")).status == 200
+    assert send(auth, headers={"authorization": "basic " + basic("alice", "s3cret")["authorization"][6:]}).status == 200
+    for headers in ({}, basic("alice", "wrong"), basic("carol", "s3cret"), basic("", ""), {"authorization": "Bearer x"}):
+        response = send(auth, headers=headers)
+        assert response.status == 401
+        assert response.headers["www-authenticate"] == 'Basic realm="my \\"app\\"", charset="UTF-8"'
+    for value in ("Basic !!!", "Basic " + base64.b64encode(b"no-colon").decode(), "Basic " + base64.b64encode(b"\xff:x").decode()):
+        response = send(auth, headers={"authorization": value})
+        assert (response.status, response.body) == (401, b"malformed Basic credentials")
+
+
+def test_basic_auth_verify_callables():
+    def sync_verify(name, password):
+        if password != "pw":
+            return None
+        return {"a": True, "b": "bee", "c": Identity("carol", frozenset({"x"}))}.get(name)
+
+    async def async_verify(name, password):
+        return sync_verify(name, password)
+
+    for verify in (sync_verify, async_verify):
+        auth = BasicAuth(verify=verify)
+        assert send(auth, headers=basic("a", "pw")).body == b'{"subject":"a","scopes":[]}'
+        assert send(auth, headers=basic("b", "pw")).body == b'{"subject":"bee","scopes":[]}'
+        assert send(auth, headers=basic("c", "pw")).body == b'{"subject":"carol","scopes":["x"]}'
+        assert send(auth, headers=basic("a", "no")).status == 401
+
+
+def test_basic_auth_optional_and_websocket():
+    auth = BasicAuth({"alice": "pw"}, required=False)
+    assert send(auth).body == b'{"subject":null,"scopes":[]}'
+    assert send(auth, headers=basic("alice", "no")).status == 401
+    router = Router(middleware=[BasicAuth({"alice": "pw"})])
+
+    @router.websocket("/ws")
+    async def ws_handler(ws, identity: Identity):
+        await ws.send_text(identity.subject)
+
+    ok = FakeWebSocket("/ws", headers=basic("alice", "pw"))
+    run_ws(router, ok)
+    assert ok.sent == ["alice"]
+    rejected = FakeWebSocket("/ws")
+    run_ws(router, rejected)
+    assert rejected.events == ["close:1008:missing Basic credentials"]
 
 
 def test_bearer_static_key():
@@ -184,6 +246,7 @@ def test_openapi_security_schemes():
     router.get("/keys", middleware=[APIKey(["k"], cookie="key", required=False)])(whoami)
     router.get("/bearer", middleware=[oauth, oauth.requires("read")])(whoami)
     router.get("/opaque", middleware=[OAuthBearer(introspection_url="https://idp/i", scheme_name="Opaque")])(whoami)
+    router.get("/basic", middleware=[BasicAuth({"a": "b"})])(whoami)
     schema = OpenAPI().schema(router)
     schemes = schema["components"]["securitySchemes"]
     assert schemes["OAuth"] == {"type": "openIdConnect", "openIdConnectUrl": "https://idp/.well-known/openid-configuration"}
@@ -193,6 +256,8 @@ def test_openapi_security_schemes():
     assert schema["paths"]["/bearer"]["get"]["security"] == [{"OAuth": ["read"]}]
     assert schema["paths"]["/keys"]["get"]["security"][-1] == {}
     assert len(schema["paths"]["/keys"]["get"]["security"]) == 5
+    assert schemes["BasicAuth"] == {"type": "http", "scheme": "basic"}
+    assert schema["paths"]["/basic"]["get"]["security"] == [{"BasicAuth": []}]
 
 
 def test_key_set_failures(monkeypatch):
