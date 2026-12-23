@@ -805,6 +805,12 @@ def test_exception_handlers(server):
     assert (direct.status_code, direct.text) == (418, "short and stout")
 
 
+def test_url_for(server):
+    _, port, client = server
+    links = client.get("/links/a%20b/c/d.txt").json()
+    assert links == {"path": "/links/a%20b/c/d.txt", "url": f"http://127.0.0.1:{port}/links/a%20b/c/d.txt"}
+
+
 def test_auth_websockets(server):
     backend, port, client = server
     if backend == "falcon":
@@ -841,6 +847,7 @@ def test_root_path(proxied):
     who = client.get("/api/whoami").json()
     assert (who["path"], who["root_path"]) == ("/proxy/api/whoami", "/proxy")
     assert client.get("/api/inspect").json()["url"] == f"http://127.0.0.1:{port}/proxy/api/inspect"
+    assert client.get("/links/a/b").json()["url"] == f"http://127.0.0.1:{port}/proxy/links/a/b"
     if backend != "falcon":
         with ws_client.connect(f"ws://127.0.0.1:{port}/ws/where") as ws:
             assert json.loads(ws.recv(timeout=5)) == {"path": "/proxy/ws/where", "root_path": "/proxy"}
