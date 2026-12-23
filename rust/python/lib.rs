@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList, PyMapping, PyString};
@@ -104,12 +106,16 @@ fn unquote_pairs<'py>(
     py: Python<'py>,
     pairs: Vec<(Bound<'py, PyString>, Bound<'py, PyString>)>,
 ) -> PyResult<Bound<'py, PyList>> {
+    fn decode<'py>(s: Bound<'py, PyString>) -> PyResult<Bound<'py, PyString>> {
+        let text = s.to_cow()?;
+        Ok(match ::baseroute::unquote_plus(&text) {
+            Cow::Borrowed(_) => s.clone(),
+            Cow::Owned(d) => PyString::new(s.py(), &d),
+        })
+    }
     let mut decoded = Vec::with_capacity(pairs.len());
-    for (name, value) in &pairs {
-        decoded.push((
-            ::baseroute::unquote_plus(&name.to_cow()?).into_owned(),
-            ::baseroute::unquote_plus(&value.to_cow()?).into_owned(),
-        ));
+    for (name, value) in pairs {
+        decoded.push((decode(name)?, decode(value)?));
     }
     PyList::new(py, decoded)
 }
