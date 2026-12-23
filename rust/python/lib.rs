@@ -118,6 +118,7 @@ fn unquote_pairs<'py>(
 fn baseroute(m: &Bound<PyModule>) -> PyResult<()> {
     m.add_class::<PathPattern>()?;
     m.add_class::<multipart::MultipartParser>()?;
+    m.add("FormLimitError", m.py().get_type::<multipart::FormLimitError>())?;
     m.add_function(wrap_pyfunction!(multipart::parse_options_header, m)?)?;
     m.add_function(wrap_pyfunction!(join, m)?)?;
     m.add_function(wrap_pyfunction!(parse_query, m)?)?;

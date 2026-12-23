@@ -8,7 +8,7 @@ from .exceptions import *
 from .login import OAuthLogin
 from .middleware import CORS, Middleware
 from .openapi import OpenAPI
-from .params import Body, Cookie, Header, Path, Query
+from .params import Body, Cookie, File, Form, Header, Path, Query
 from .requests import Request
 from .responses import (
     EventSourceResponse,

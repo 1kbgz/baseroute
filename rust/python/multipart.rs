@@ -1,13 +1,24 @@
 use std::borrow::Cow;
 
-use pyo3::exceptions::PyValueError;
+use pyo3::create_exception;
+use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList};
 
-use ::baseroute::multipart::{self, Event, Parser};
+use ::baseroute::multipart::{self, Event, Limits, MultipartError, Parser};
 
-fn value_error(e: multipart::MultipartError) -> PyErr {
-    PyValueError::new_err(e.to_string())
+create_exception!(
+    baseroute,
+    FormLimitError,
+    PyException,
+    "A form has more files, more fields or a larger field than the parser allows."
+);
+
+fn parse_error(e: MultipartError) -> PyErr {
+    match e {
+        MultipartError::Malformed(_) => PyValueError::new_err(e.to_string()),
+        _ => FormLimitError::new_err(e.to_string()),
+    }
 }
 
 fn utf8(bytes: &[u8]) -> PyResult<&str> {
@@ -18,7 +29,8 @@ fn latin1(bytes: &[u8]) -> String {
     bytes.iter().map(|&b| b as char).collect()
 }
 
-/// A streaming `multipart/form-data` parser. Raises ValueError for a malformed body.
+/// A streaming `multipart/form-data` parser. Raises ValueError for a malformed body and
+/// FormLimitError for one over a limit.
 #[pyclass(module = "baseroute")]
 pub struct MultipartParser {
     /// Boxed: the parser's SIMD searcher needs more alignment than Python objects get.
@@ -28,9 +40,19 @@ pub struct MultipartParser {
 #[pymethods]
 impl MultipartParser {
     #[new]
-    fn py_new(boundary: &[u8]) -> PyResult<Self> {
+    fn py_new(
+        boundary: &[u8],
+        max_files: usize,
+        max_fields: usize,
+        max_part_size: usize,
+    ) -> PyResult<Self> {
+        let limits = Limits {
+            max_files,
+            max_fields,
+            max_part_size,
+        };
         Ok(MultipartParser {
-            inner: Box::new(Parser::new(boundary).map_err(value_error)?),
+            inner: Box::new(Parser::new(boundary, limits).map_err(parse_error)?),
         })
     }
 
@@ -44,7 +66,7 @@ impl MultipartParser {
     ) -> PyResult<Bound<'py, PyList>> {
         let data = chunk.as_bytes();
         let out = PyList::empty(py);
-        for event in self.inner.feed(data).map_err(value_error)? {
+        for event in self.inner.feed(data).map_err(parse_error)? {
             match event {
                 Event::Field { name, value } => out.append((utf8(&name)?, utf8(&value)?))?,
                 Event::File {
@@ -76,7 +98,7 @@ impl MultipartParser {
 
     /// Check the body had a boundary. Raises ValueError if not.
     fn finish(&self) -> PyResult<()> {
-        self.inner.finish().map_err(value_error)
+        self.inner.finish().map_err(parse_error)
     }
 }
 

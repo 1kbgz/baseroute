@@ -27,6 +27,7 @@ from baseroute import (
     BasicAuth,
     EventSourceResponse,
     FileResponse,
+    Form,
     FormData,
     Header,
     HTMLResponse,
@@ -469,6 +470,10 @@ def build_router() -> Router:
         for key, value in form.multi_items():
             out[key] = [value.filename, value.content_type, len(await value.read())] if isinstance(value, UploadFile) else value
         return out
+
+    @api.post("/upload/limited")
+    async def upload_limited(form: Annotated[FormData, Form(max_files=1, max_fields=2, max_part_size=1024)]):
+        return {"items": len(form.multi_items())}
 
     @api.post("/count")
     async def count(request: Request):

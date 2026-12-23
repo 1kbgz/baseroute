@@ -6,6 +6,7 @@ import threading
 from collections import OrderedDict
 from datetime import UTC, datetime
 from enum import IntEnum
+from typing import Annotated
 
 import pytest
 
@@ -14,7 +15,9 @@ from baseroute import (
     Address,
     BadRequest,
     EventSourceResponse,
+    File,
     FileResponse,
+    Form,
     FormData,
     HTTPException,
     HTTPStatus,
@@ -270,6 +273,121 @@ def test_malformed_multipart(body):
 def test_long_multipart_boundary():
     with pytest.raises(BadRequest, match="longer than 256"):
         parse_multipart("multipart/form-data; boundary=" + "b" * 257, [b""])
+
+
+def form_with_limits(content_type: str, chunks, **limits) -> FormData:
+    stream = chunks if not isinstance(chunks, list) else chunked_list(chunks)
+    return asyncio.run(Request("POST", "/", headers={"content-type": content_type}, stream=stream).form(**limits))
+
+
+MULTIPART = "multipart/form-data; boundary=b"
+URLENCODED = "application/x-www-form-urlencoded"
+
+
+def test_multipart_limits_reached_and_exceeded():
+    def body(fields: int, files: int, size: int) -> bytes:
+        return multipart("b", [("a", None, None, b"v" * size)] * fields + [("f", "x.bin", None, b"file contents" * 100)] * files)
+
+    limits = {"max_files": 2, "max_fields": 3, "max_part_size": 2048}
+    form = form_with_limits(MULTIPART, [body(3, 2, 2048)], **limits)
+    assert len(form.getall("a")) == 3 and len(form.getall("f")) == 2
+    with pytest.raises(BadRequest, match=r"'Too many fields\. Maximum number of fields is 3\.'"):
+        form_with_limits(MULTIPART, [body(4, 0, 1)], **limits)
+    with pytest.raises(BadRequest, match=r"'Too many files\. Maximum number of files is 2\.'"):
+        form_with_limits(MULTIPART, [body(0, 3, 1)], **limits)
+    with pytest.raises(BadRequest, match=r"'Part exceeded maximum size of 2KB\.'") as e:
+        form_with_limits(MULTIPART, [body(1, 0, 2049)], **limits)
+    assert e.value.status == 400
+
+
+def test_many_tiny_fields():
+    many = multipart("b", [("a", None, None, b"")] * 1000)
+    assert len(form_with_limits(MULTIPART, [many]).getall("a")) == 1000
+    with pytest.raises(BadRequest, match="Maximum number of fields is 1000"):
+        form_with_limits(MULTIPART, [multipart("b", [("a", None, None, b"")] * 1001)])
+    assert len(form_with_limits(URLENCODED, [b"&".join([b"a="] * 1000)]).getall("a")) == 1000
+    # empty fields do not count, and fields split across chunks count once
+    assert len(form_with_limits(URLENCODED, [b"a=1&&", b"&a", b"=2&"], max_fields=2).getall("a")) == 2
+    with pytest.raises(BadRequest, match="Maximum number of fields is 1000"):
+        form_with_limits(URLENCODED, [b"&".join([b"a="] * 1001)])
+
+
+def endless(head: bytes, filler: bytes, pulled: list[int]):
+    async def gen():
+        yield head
+        while True:
+            pulled[0] += 1
+            yield filler
+
+    return gen()
+
+
+def test_large_field_stops_parsing_at_the_limit():
+    pulled = [0]
+    with pytest.raises(BadRequest, match="Part exceeded maximum size of 1024KB"):
+        form_with_limits(MULTIPART, endless(b"--b\r\nContent-Disposition: form-data; name=a\r\n\r\n", b"v" * 65536, pulled))
+    assert pulled[0] == 17
+    pulled = [0]
+    with pytest.raises(BadRequest, match="Field exceeded maximum size of 1024KB"):
+        form_with_limits(URLENCODED, endless(b"a=", b"v" * 65536, pulled))
+    assert pulled[0] == 16
+    # a file is not held in memory, so its size has no limit
+    big = multipart("b", [("f", "x.bin", None, b"v" * (3 * 1024 * 1024))])
+    assert form_with_limits(MULTIPART, [big[i : i + 65536] for i in range(0, len(big), 65536)])["f"].size == 3 * 1024 * 1024
+
+
+def test_urlencoded_field_size():
+    assert form_with_limits(URLENCODED, [b"a=12", b"34&b=1"], max_part_size=6) == FormData([("a", "1234"), ("b", "1")])
+    with pytest.raises(BadRequest, match="Field exceeded"):
+        form_with_limits(URLENCODED, [b"a=12", b"345&b=1"], max_part_size=6)
+    with pytest.raises(BadRequest, match="Field exceeded"):
+        form_with_limits(URLENCODED, [b"b=1&a=12345&b=1"], max_part_size=6)
+
+
+def test_form_limits_on_handler_parameters():
+    router = Router()
+
+    @router.post("/form")
+    def form(data: Annotated[FormData, Form(max_fields=1)]):
+        return dict(data)
+
+    @router.post("/file")
+    def file(upload: Annotated[UploadFile, File(alias="doc", max_files=1)], other: UploadFile | None = None):
+        return {"name": upload.filename}
+
+    def post(path: str, body: bytes, content_type: str = MULTIPART):
+        routes, _ = router.compile()
+        (route,) = [r for r in routes if r.pattern.template == path]
+        return asyncio.run(route.dispatch(Request("POST", path, headers={"content-type": content_type}, body=body)))
+
+    assert json.loads(post("/form", b"a=1", URLENCODED).body) == {"a": "1"}
+    r = post("/form", b"a=1&b=2", URLENCODED)
+    assert r.status == 400 and r.body == b"Too many fields. Maximum number of fields is 1."
+    assert json.loads(post("/file", multipart("b", [("doc", "a.txt", None, b"x")])).body) == {"name": "a.txt"}
+    # the limit applies to the parameter without a marker too: the form is parsed once
+    r = post("/file", multipart("b", [("doc", "a.txt", None, b"x"), ("other", "b.txt", None, b"y")]))
+    assert r.body == b"Too many files. Maximum number of files is 1."
+
+
+def test_form_markers_checked_at_compile():
+    def conflict(a: Annotated[UploadFile, File(max_files=1)], b: Annotated[UploadFile, File(max_files=2)]):
+        pass
+
+    def field(name: Annotated[str, Form()]):
+        pass
+
+    def file(upload: Annotated[FormData, File()]):
+        pass
+
+    for handler, message in [
+        (conflict, "different form limits"),
+        (field, r"Form\(\) is for FormData parameters, not name"),
+        (file, r"File\(\) is for UploadFile parameters, not upload"),
+    ]:
+        router = Router()
+        router.post("/")(handler)
+        with pytest.raises(TypeError, match=message):
+            router.compile()
 
 
 def test_body_injection():

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
-__all__ = ("Body", "Cookie", "Header", "Param", "Path", "Query")
+__all__ = ("Body", "Cookie", "File", "Form", "Header", "Param", "Path", "Query")
 
 
 @dataclass(frozen=True)
@@ -54,3 +54,27 @@ class Body(Param):
 
     location: ClassVar[str] = "body"
     media_type: str = "application/json"
+
+
+@dataclass(frozen=True)
+class Form(Param):
+    """A `FormData` parameter, with the limits `Request.form` applies when it parses the form.
+
+    Every `Form` and `File` marker on one handler must give the same limits.
+    """
+
+    location: ClassVar[str] = "form"
+    max_files: int = 1000
+    max_fields: int = 1000
+    max_part_size: int = 1024 * 1024
+
+    @property
+    def limits(self) -> dict[str, int]:
+        return {"max_files": self.max_files, "max_fields": self.max_fields, "max_part_size": self.max_part_size}
+
+
+@dataclass(frozen=True)
+class File(Form):
+    """An `UploadFile` parameter. `alias` is the form field name; the limits are those of `Form`."""
+
+    location: ClassVar[str] = "file"
