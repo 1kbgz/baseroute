@@ -244,6 +244,32 @@ def moved():
 
 The default status is 307, which keeps the request method.
 
+### How to link to another route
+
+Give the route a `name`, or use its function's name, and build its path or full URL with the router:
+
+```python
+from baseroute import RedirectResponse, Request
+
+
+@router.get("/users/{id:int}", name="user")
+def user(id: int):
+    return {"id": id}
+
+
+@router.post("/users")
+def create_user(request: Request):
+    new_id = 7  # save the user and get their id
+    return RedirectResponse(router.url_for(request, "user", id=new_id), status=303)
+
+
+@router.get("/users")
+def list_users():
+    return [{"id": 7, "href": router.url_path_for("user", id=7)}]
+```
+
+Call these on the router you apply, so the path includes the prefixes of the routers it includes. `url_for` adds the scheme, host, and any proxy path prefix from the request.
+
 ### How to send a file
 
 ```python

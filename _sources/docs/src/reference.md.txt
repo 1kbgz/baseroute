@@ -22,6 +22,8 @@ Records routes, websocket routes, mounted ASGI apps, middleware, and included ro
 | `include(router, prefix="", *, tags=(), middleware=())`                          | Include another router's entries under `prefix`. `tags` are added to its routes after this router's tags; `middleware` runs around its routes, inside this router's middleware.          |
 | `exception_handler(key)`                                                         | Decorate `handler(request, exc)`, sync or async, to answer exceptions from this router's HTTP routes and those of routers included in it. See [Exception handlers](#exception-handlers). |
 | `add_exception_handler(key, handler)`                                            | Non-decorator form of `exception_handler`.                                                                                                                                               |
+| `url_path_for(name, /, **path_params)`                                           | The path of the route named `name`, with `path_params` filled in. See [URLs for routes](#urls-for-routes).                                                                               |
+| `url_for(conn, name, /, **path_params)`                                          | The absolute URL of the route named `name` for a request or websocket, as a `URL`. See [URLs for routes](#urls-for-routes).                                                              |
 | `compile()`                                                                      | Resolve prefixes, middleware, and handler signatures. Returns `(list[CompiledRoute], list[CompiledWebSocket])`.                                                                          |
 | `compile_mounts()`                                                               | Resolve prefixes and middleware for the mounted apps. Returns `list[CompiledMount]`.                                                                                                     |
 | `apply(app, *, openapi=None, native_json=False)`                                 | Register every route on `app` and return `app`. See [OpenAPI](#openapi) for `openapi` and [Robyn's JSON encoding](#robyns-json-encoding) for `native_json`.                              |
@@ -41,6 +43,19 @@ Errors:
 - `apply` raises `TypeError` for an app of an unsupported framework, and for a router with mounts applied to an app that is not FastAPI, Starlette, Quart, Litestar, or `falcon.asgi.App`.
 
 `baseroute.apply(router, app, *, openapi=None, native_json=False)` is equivalent to `router.apply(app, openapi=openapi, native_json=native_json)`.
+
+### URLs for routes
+
+A route's name is its `name` [route option](#route-options), or else its handler's `__name__`. When two routes share a name, the first one registered, counting included routers in the order they were included, has it. Websocket routes and mounted apps have no names.
+
+`url_path_for(name, /, **path_params)` returns the route's full path, including the prefixes of the router and of every router it was included through. Each value is converted with `str` and percent-encoded; a `path` parameter keeps its `/` characters. It raises:
+
+- `KeyError` when no route has the name;
+- `ValueError` when `path_params` does not name exactly the route's path parameters, or when a value would not match its converter, including a `/` in a parameter that is not a `path` parameter.
+
+`url_for(conn, name, /, **path_params)` returns `URL(f"{scheme}://{netloc}{root_path}{path}")` from the request or websocket's URL and `root_path`.
+
+Names are read at the last `compile()` or `apply()`. Before either, they are worked out on every call, so routes added after an `apply` are found once the router is compiled or applied again.
 
 ### Route options
 

@@ -122,6 +122,9 @@
     <a href="#router">Router</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#urls-for-routes">URLs for routes</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#route-options">Route options</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -271,6 +274,12 @@
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">add_exception_handler(key,</span> <span class="pre">handler)</span></code></p></td>
 <td><p>Non-decorator form of <code class="docutils literal notranslate"><span class="pre">exception_handler</span></code>.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">url_path_for(name,</span> <span class="pre">/,</span> <span class="pre">**path_params)</span></code></p></td>
+<td><p>The path of the route named <code class="docutils literal notranslate"><span class="pre">name</span></code>, with <code class="docutils literal notranslate"><span class="pre">path_params</span></code> filled in. See <a class="reference internal" href="#urls-for-routes"><span class="xref myst">URLs for routes</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">url_for(conn,</span> <span class="pre">name,</span> <span class="pre">/,</span> <span class="pre">**path_params)</span></code></p></td>
+<td><p>The absolute URL of the route named <code class="docutils literal notranslate"><span class="pre">name</span></code> for a request or websocket, as a <code class="docutils literal notranslate"><span class="pre">URL</span></code>. See <a class="reference internal" href="#urls-for-routes"><span class="xref myst">URLs for routes</span></a>.</p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">compile()</span></code></p></td>
 <td><p>Resolve prefixes, middleware, and handler signatures. Returns <code class="docutils literal notranslate"><span class="pre">(list[CompiledRoute],</span> <span class="pre">list[CompiledWebSocket])</span></code>.</p></td>
 </tr>
@@ -296,6 +305,17 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">apply</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for an app of an unsupported framework, and for a router with mounts applied to an app that is not FastAPI, Starlette, Quart, Litestar, or <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>.</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">baseroute.apply(router,</span> <span class="pre">app,</span> <span class="pre">*,</span> <span class="pre">openapi=None,</span> <span class="pre">native_json=False)</span></code> is equivalent to <code class="docutils literal notranslate"><span class="pre">router.apply(app,</span> <span class="pre">openapi=openapi,</span> <span class="pre">native_json=native_json)</span></code>.</p>
+<section id="urls-for-routes">
+<h3>URLs for routes<a class="headerlink" href="#urls-for-routes" title="Link to this heading">¶</a></h3>
+<p>A route’s name is its <code class="docutils literal notranslate"><span class="pre">name</span></code> <a class="reference internal" href="#route-options"><span class="xref myst">route option</span></a>, or else its handler’s <code class="docutils literal notranslate"><span class="pre">__name__</span></code>. When two routes share a name, the first one registered, counting included routers in the order they were included, has it. Websocket routes and mounted apps have no names.</p>
+<p><code class="docutils literal notranslate"><span class="pre">url_path_for(name,</span> <span class="pre">/,</span> <span class="pre">**path_params)</span></code> returns the route’s full path, including the prefixes of the router and of every router it was included through. Each value is converted with <code class="docutils literal notranslate"><span class="pre">str</span></code> and percent-encoded; a <code class="docutils literal notranslate"><span class="pre">path</span></code> parameter keeps its <code class="docutils literal notranslate"><span class="pre">/</span></code> characters. It raises:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">KeyError</span></code> when no route has the name;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when <code class="docutils literal notranslate"><span class="pre">path_params</span></code> does not name exactly the route’s path parameters, or when a value would not match its converter, including a <code class="docutils literal notranslate"><span class="pre">/</span></code> in a parameter that is not a <code class="docutils literal notranslate"><span class="pre">path</span></code> parameter.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">url_for(conn,</span> <span class="pre">name,</span> <span class="pre">/,</span> <span class="pre">**path_params)</span></code> returns <code class="docutils literal notranslate"><span class="pre">URL(f&quot;{scheme}://{netloc}{root_path}{path}&quot;)</span></code> from the request or websocket’s URL and <code class="docutils literal notranslate"><span class="pre">root_path</span></code>.</p>
+<p>Names are read at the last <code class="docutils literal notranslate"><span class="pre">compile()</span></code> or <code class="docutils literal notranslate"><span class="pre">apply()</span></code>. Before either, they are worked out on every call, so routes added after an <code class="docutils literal notranslate"><span class="pre">apply</span></code> are found once the router is compiled or applied again.</p>
+</section>
 <section id="route-options">
 <h3>Route options<a class="headerlink" href="#route-options" title="Link to this heading">¶</a></h3>
 <p>Keyword options accepted by the HTTP route decorators and <code class="docutils literal notranslate"><span class="pre">add_route</span></code>:</p>
@@ -1691,6 +1711,9 @@
     </svg><ul class="fd-toc-list">
   <li class="fd-toc-item" data-depth="1">
     <a href="#router">Router</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#urls-for-routes">URLs for routes</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#route-options">Route options</a>

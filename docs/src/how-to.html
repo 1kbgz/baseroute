@@ -155,6 +155,9 @@
     <a href="#how-to-redirect">How to redirect</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-link-to-another-route">How to link to another route</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-send-a-file">How to send a file</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -508,6 +511,30 @@
 </pre></div>
 </div>
 <p>The default status is 307, which keeps the request method.</p>
+</section>
+<section id="how-to-link-to-another-route">
+<h3>How to link to another route<a class="headerlink" href="#how-to-link-to-another-route" title="Link to this heading">¶</a></h3>
+<p>Give the route a <code class="docutils literal notranslate"><span class="pre">name</span></code>, or use its function’s name, and build its path or full URL with the router:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">RedirectResponse</span><span class="p">,</span> <span class="n">Request</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/users/{id:int}"</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"user"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">user</span><span class="p">(</span><span class="nb">id</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"id"</span><span class="p">:</span> <span class="nb">id</span><span class="p">}</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/users"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">create_user</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
+    <span class="n">new_id</span> <span class="o">=</span> <span class="mi">7</span>  <span class="c1"># save the user and get their id</span>
+    <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="n">router</span><span class="o">.</span><span class="n">url_for</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="s2">"user"</span><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="n">new_id</span><span class="p">),</span> <span class="n">status</span><span class="o">=</span><span class="mi">303</span><span class="p">)</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/users"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">list_users</span><span class="p">():</span>
+    <span class="k">return</span> <span class="p">[{</span><span class="s2">"id"</span><span class="p">:</span> <span class="mi">7</span><span class="p">,</span> <span class="s2">"href"</span><span class="p">:</span> <span class="n">router</span><span class="o">.</span><span class="n">url_path_for</span><span class="p">(</span><span class="s2">"user"</span><span class="p">,</span> <span class="nb">id</span><span class="o">=</span><span class="mi">7</span><span class="p">)}]</span>
+</pre></div>
+</div>
+<p>Call these on the router you apply, so the path includes the prefixes of the routers it includes. <code class="docutils literal notranslate"><span class="pre">url_for</span></code> adds the scheme, host, and any proxy path prefix from the request.</p>
 </section>
 <section id="how-to-send-a-file">
 <h3>How to send a file<a class="headerlink" href="#how-to-send-a-file" title="Link to this heading">¶</a></h3>
@@ -1375,6 +1402,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-redirect">How to redirect</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-link-to-another-route">How to link to another route</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-send-a-file">How to send a file</a>
