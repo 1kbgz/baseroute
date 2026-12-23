@@ -140,6 +140,32 @@ The identity has `scheme="apiKey"` and, for `keys`, the mapped subject or `None`
 
 OpenAPI: one `apiKey` scheme per enabled source, named `<scheme_name>Authorization`, `<scheme_name>Header`, `<scheme_name>Query`, and `<scheme_name>Cookie`. Each is an alternative requirement; with `required=False` an empty requirement is added too.
 
+### BasicAuth
+
+`BasicAuth(users=None, *, verify=None, realm="baseroute", required=True, scheme_name="BasicAuth")`
+
+| Parameter     | Description                                                                                                                                                                                                                                                                     |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`       | Mapping of user name to password.                                                                                                                                                                                                                                               |
+| `verify`      | Called with the user name and password instead of checking `users`; sync or async. A sync `verify` runs where a sync handler would (see [Handlers](#handlers)). Returns an `Identity`, a subject `str`, `True` to use the user name as the subject, or a false value to refuse. |
+| `realm`       | Realm sent in the `WWW-Authenticate` challenge.                                                                                                                                                                                                                                 |
+| `required`    | When `False`, a connection without credentials passes with `identity` unchanged. Invalid credentials are still rejected.                                                                                                                                                        |
+| `scheme_name` | Name of the OpenAPI security scheme.                                                                                                                                                                                                                                            |
+
+Exactly one of `users` and `verify` must be given, otherwise `TypeError`. Credentials are read from `Authorization: Basic <base64 of name:password>`, with the scheme compared without case, and decoded as UTF-8. The password is everything after the first colon. Passwords in `users` are compared by SHA-256 digest in constant time.
+
+The identity has `scheme="basic"` and the user name as subject, unless `verify` returns another subject or an `Identity`.
+
+| Condition                                              | Response                            |
+| ------------------------------------------------------ | ----------------------------------- |
+| No Basic credentials and `required`                    | 401 `missing Basic credentials`     |
+| Not base64, not UTF-8, or no colon                     | 401 `malformed Basic credentials`   |
+| Unknown user, wrong password, or `verify` refuses them | 401 `invalid user name or password` |
+
+401 responses carry `WWW-Authenticate: Basic realm="<realm>", charset="UTF-8"`, which makes browsers ask for a user name and password.
+
+OpenAPI: one `http` scheme with `scheme: basic`, named `scheme_name`; with `required=False` an empty requirement is added too.
+
 ### OAuthBearer
 
 `OAuthBearer(*, issuer=None, audience=None, key=None, algorithms=("RS256",), jwks_url=None, metadata_url=None, introspection_url=None, client_id=None, client_secret=None, required=True, leeway=30, cache_seconds=300, timeout=5, websocket_query="access_token", scheme_name="OAuth", openapi_scheme=None)`

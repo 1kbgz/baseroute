@@ -337,6 +337,37 @@ async def lookup_key(key: str) -> Identity | None:
 partners = Router(prefix="/partners", middleware=[APIKey(verify=lookup_key)])
 ```
 
+### How to require a user name and password
+
+Add `BasicAuth` with a mapping of user name to password:
+
+```python
+from baseroute import BasicAuth, Identity
+
+admin = Router(prefix="/admin", middleware=[BasicAuth({"ops": "correct horse battery staple"}, realm="admin")])
+
+
+@admin.get("/whoami")
+def admin_whoami(identity: Identity):
+    return {"user": identity.subject}
+
+
+router.include(admin)
+```
+
+A browser that opens `/admin/whoami` asks for a user name and password. Other clients send `Authorization: Basic <base64 of name:password>`, for example `curl -u ops:'correct horse battery staple'`. Basic credentials are not encrypted, so serve these routes over HTTPS.
+
+To check passwords against your own store, pass `verify`. It receives the user name and password and returns `True`, a subject, an `Identity`, or `None` to refuse them, and it may be async:
+
+```python
+async def check_password(name: str, password: str) -> bool:
+    record = await users_table.find(name)  # your own storage
+    return record is not None and record.password_matches(password)
+
+
+staff = Router(prefix="/staff", middleware=[BasicAuth(verify=check_password)])
+```
+
 ### How to accept OAuth 2.0 access tokens
 
 Install the `oauth` extra (`pip install "baseroute[oauth]"`), then add `OAuthBearer` with your authorization server's issuer URL and the audience your API expects:

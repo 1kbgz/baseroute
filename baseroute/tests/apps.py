@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from baseroute import (
     CORS,
     APIKey,
+    BasicAuth,
     EventSourceResponse,
     FileResponse,
     FormData,
@@ -195,6 +196,9 @@ def auth_router(issuer: str) -> Router:
     async def keys_ws(ws: WebSocket, identity: Identity):
         await ws.send_text(f"hello {identity.subject}")
 
+    basic = Router(prefix="/basic", middleware=[BasicAuth({"alice": "pässword"})])
+    basic.get("/me")(whoami)
+
     login = OAuthLogin(issuer=issuer, client_id="tests", client_secret="secret")
     web = Router(middleware=[Sessions("session-secret-for-tests")])
     web.include(login.router)
@@ -213,6 +217,7 @@ def auth_router(issuer: str) -> Router:
     router.include(bearer)
     router.include(opaque)
     router.include(keys)
+    router.include(basic)
     return router
 
 
