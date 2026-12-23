@@ -5,7 +5,7 @@ if TYPE_CHECKING:
     from ..openapi import OpenAPI
     from ..router import Router
 
-__all__ = ("apply", "backend_for")
+__all__ = ("apply", "asgi", "backend_for", "wsgi")
 
 # top-level package of the app's class (or a base class) -> backend module
 _BACKENDS = {
@@ -49,3 +49,28 @@ def apply(router: "Router", app: Any, openapi: "OpenAPI | None" = None, *, nativ
     else:
         module.apply(app, routes, sockets)
     return app
+
+
+def _with_docs(router: "Router", openapi: "OpenAPI | None") -> tuple[list, list]:
+    routes, sockets = router.compile()
+    if openapi is not None:
+        routes = routes + openapi.router(routes).compile()[0]
+    return routes, sockets
+
+
+def asgi(router: "Router", openapi: "OpenAPI | None" = None) -> Any:
+    from .plain_asgi import app
+
+    routes, sockets = _with_docs(router, openapi)
+    return app(routes, sockets, router.compile_mounts())
+
+
+def wsgi(router: "Router", openapi: "OpenAPI | None" = None) -> Any:
+    from .plain_wsgi import app
+
+    routes, sockets = _with_docs(router, openapi)
+    if sockets:
+        raise TypeError("WSGI has no websockets; serve websocket routes with router.asgi() and an ASGI server")
+    if router.compile_mounts():
+        raise TypeError("mounts are ASGI apps; serve them with router.asgi() and an ASGI server")
+    return app(routes)

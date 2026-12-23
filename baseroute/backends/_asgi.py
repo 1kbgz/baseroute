@@ -79,12 +79,12 @@ def _root_path(scope: Any) -> str:
 
 
 class ASGIRequest(Request):
-    """A request read from an ASGI scope, for the middleware in front of a mounted app."""
+    """A request read from an ASGI scope, for a plain ASGI app or the middleware in front of a mounted app."""
 
-    def __init__(self, scope: Any, receive: Any):
+    def __init__(self, scope: Any, receive: Any, path_params: dict | None = None):
         self.native = scope
         self.method = scope["method"]
-        self.path_params = {}
+        self.path_params = {} if path_params is None else path_params
         self.state = {}
         self._stream = _body(receive)
 
@@ -108,8 +108,10 @@ class ASGIRequest(Request):
 class ASGIWebSocket(WebSocket):
     """A websocket read from an ASGI scope, for the middleware in front of a mounted app. It can only be closed, which refuses it."""
 
-    def __init__(self, scope: Any, send: Any):
-        super().__init__(_url(scope), headers=_headers(scope), client=scope.get("client"), root_path=_root_path(scope), native=scope)
+    def __init__(self, scope: Any, send: Any, path_params: dict | None = None):
+        super().__init__(
+            _url(scope), path_params=path_params, headers=_headers(scope), client=scope.get("client"), root_path=_root_path(scope), native=scope
+        )
         self._send_message = send
 
     async def _close(self, code: int, reason: str) -> None:
@@ -182,7 +184,35 @@ def _replay(body: bytes, receive: Any) -> Any:
     return replay
 
 
-async def send_response(response: Response, scope: Any, send: Any) -> None:
+async def _stream(response: StreamingResponse, send: Any) -> None:
+    async with aclosing(response.body_iterator()) as chunks:
+        async for chunk in chunks:
+            await send({"type": "http.response.body", "body": chunk, "more_body": True})
+
+
+async def _until_disconnect(receive: Any) -> None:
+    while (await receive())["type"] != "http.disconnect":
+        pass
+
+
+async def _stream_until_disconnect(response: StreamingResponse, send: Any, receive: Any) -> bool:
+    """Stream the body, stopping it if the client leaves first, since servers drop what is sent after that. True if the body was sent."""
+    sending = asyncio.ensure_future(_stream(response, send))
+    watching = asyncio.ensure_future(_until_disconnect(receive))
+    try:
+        await asyncio.wait((sending, watching), return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in (sending, watching):
+            task.cancel()
+        await asyncio.wait((sending, watching))
+    if sending.cancelled():
+        return False
+    sending.result()
+    return True
+
+
+async def send_response(response: Response, scope: Any, send: Any, receive: Any = None) -> None:
+    """Send `response`. With `receive`, a streaming body stops when the client leaves."""
     headers = _raw_headers(response.headers)
     head = scope["method"] == "HEAD"
     if not isinstance(response, StreamingResponse):
@@ -193,9 +223,10 @@ async def send_response(response: Response, scope: Any, send: Any) -> None:
         return
     await send({"type": "http.response.start", "status": response.status, "headers": headers})
     if not head:
-        async with aclosing(response.body_iterator()) as chunks:
-            async for chunk in chunks:
-                await send({"type": "http.response.body", "body": chunk, "more_body": True})
+        if receive is None:
+            await _stream(response, send)
+        elif not await _stream_until_disconnect(response, send, receive):
+            return
     await send({"type": "http.response.body", "body": b""})
 
 

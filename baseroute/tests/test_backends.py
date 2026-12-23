@@ -31,6 +31,8 @@ REQUIRES = {
 REQUIRES["falcon-asgi"] = "falcon"
 REQUIRES["aiohttp"] = "aiohttp"
 REQUIRES["litestar"] = "litestar"
+REQUIRES["asgi"] = "uvicorn"
+REQUIRES["wsgi"] = "werkzeug"
 
 
 def _free_port() -> int:
@@ -40,7 +42,7 @@ def _free_port() -> int:
 
 
 # backends with a root path: ASGI `root_path` or WSGI `SCRIPT_NAME`
-ROOT_PATH_BACKENDS = ("fastapi", "starlette", "flask", "quart", "falcon", "falcon-asgi", "litestar")
+ROOT_PATH_BACKENDS = ("fastapi", "starlette", "flask", "quart", "falcon", "falcon-asgi", "litestar", "asgi", "wsgi")
 
 
 @pytest.fixture(scope="module", params=BACKENDS)
@@ -141,7 +143,7 @@ def test_path_converter(server):
 
 def test_raw_query_bytes(server):
     backend, port, _ = server
-    if backend in ("flask", "falcon"):
+    if backend in ("flask", "falcon", "wsgi"):
         pytest.skip("Werkzeug's development server encodes raw query bytes twice, before the app sees them")
     # clients percent-encode non-ASCII query text; sent raw, it must decode the same, or the server refuses it
     with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
@@ -505,8 +507,8 @@ def test_identity_from_middleware(server):
 
 
 def _skip_without_websockets(backend):
-    if backend == "falcon":
-        pytest.skip("falcon.App (WSGI) has no websocket support")
+    if backend in ("falcon", "wsgi"):
+        pytest.skip("WSGI has no websockets")
 
 
 def test_websocket_echo(server):
@@ -558,7 +560,9 @@ def test_websocket_middleware(server):
     assert "hello alice" not in received
 
 
-ASGI_BACKENDS = ("fastapi", "starlette", "quart", "falcon-asgi", "litestar")
+ASGI_BACKENDS = ("fastapi", "starlette", "quart", "falcon-asgi", "litestar", "asgi")
+# frameworks with a websocket object of their own, which a handler can accept itself
+NATIVE_WEBSOCKET_BACKENDS = ("fastapi", "starlette", "quart", "falcon-asgi", "litestar")
 
 
 def test_websocket_accepted_by_handler(server):
@@ -584,7 +588,7 @@ def test_websocket_accepted_by_handler(server):
 
 def test_websocket_accepted_natively(server):
     backend, port, _ = server
-    if backend not in ASGI_BACKENDS:
+    if backend not in NATIVE_WEBSOCKET_BACKENDS:
         pytest.skip("the handler accepts on the framework's own websocket, as the ASGI frameworks offer it")
     for _ in range(2):
         with ws_client.connect(f"ws://127.0.0.1:{port}/ws/native") as ws:
@@ -824,8 +828,7 @@ def test_url_for(server):
 
 def test_auth_websockets(server):
     backend, port, client = server
-    if backend == "falcon":
-        pytest.skip("falcon.App has no websockets")
+    _skip_without_websockets(backend)
     token = _token(client)
     with ws_client.connect(f"ws://127.0.0.1:{port}/oauth/ws?access_token={token}") as ws:
         assert ws.recv(timeout=5) == "hello alice"
@@ -859,7 +862,7 @@ def test_root_path(proxied):
     assert (who["path"], who["root_path"]) == ("/proxy/api/whoami", "/proxy")
     assert client.get("/api/inspect").json()["url"] == f"http://127.0.0.1:{port}/proxy/api/inspect"
     assert client.get("/links/a/b").json()["url"] == f"http://127.0.0.1:{port}/proxy/links/a/b"
-    if backend != "falcon":
+    if backend not in ("falcon", "wsgi"):
         with ws_client.connect(f"ws://127.0.0.1:{port}/ws/where") as ws:
             assert json.loads(ws.recv(timeout=5)) == {"path": "/proxy/ws/where", "root_path": "/proxy"}
 
@@ -974,7 +977,7 @@ def test_asgi_pathsend(backend, method):
     ("path", "leaves", "expected"),
     [("/ws/native", False, ["websocket.accept", "websocket.send", "websocket.close"]), ("/ws/native-receive", True, ["websocket.accept"])],
 )
-@pytest.mark.parametrize("backend", ASGI_BACKENDS)
+@pytest.mark.parametrize("backend", NATIVE_WEBSOCKET_BACKENDS)
 def test_websocket_closed_natively(backend, path, leaves, expected, caplog):
     """Servers refuse sends after a close, so call the app directly as a server that fails on them."""
     pytest.importorskip(REQUIRES[backend])
