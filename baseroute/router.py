@@ -87,6 +87,7 @@ class Operation:
     signature: Signature
     response_adapter: Adapter | None
     middleware: tuple[Middleware, ...]
+    on_error: "ErrorResponder | None" = None
 
 
 @dataclass(frozen=True)
@@ -203,6 +204,7 @@ def _call_handler(
     Without `wrap` the argument is the Request, and without `respond` the Response is returned as it is.
     """
     handler, info, signature, adapter = operation.handler, operation.info, operation.signature, operation.response_adapter
+    on_error = operation.on_error
     is_async = inspect.iscoroutinefunction(handler)
     bind = signature.bind if signature.parameters and signature.reads_body else None
     bind_now = signature.bind_now if signature.parameters and not signature.reads_body else None
@@ -214,7 +216,7 @@ def _call_handler(
         if convert is not None:
             params = convert(conn.path_params)
             if params is None:
-                response = NotFound().to_response()
+                response = NotFound().to_response() if on_error is None else await on_error(NotFound(), conn)
                 return response if respond is None else await respond(response, request)
             conn.path_params = params
         try:
@@ -237,7 +239,11 @@ def _call_handler(
             if background:
                 _attach(response, conn._background_tasks)
         except HTTPException as e:
-            response = e.to_response()
+            response = e.to_response() if on_error is None else await on_error(e, conn)
+        except Exception as e:
+            if on_error is None:
+                raise
+            response = await on_error(e, conn)
         return response if respond is None else await respond(response, request)
 
     return call_handler
@@ -251,20 +257,23 @@ def _attach(response: Response, tasks: BackgroundTasks) -> None:
     response.background = tasks
 
 
-def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tuple[Middleware, ...]) -> tuple[Operation, HTTPEndpoint]:
+def _operation(
+    pattern: PathPattern, method: str, entry: _Route, middleware: tuple[Middleware, ...], handlers: Mapping[Any, Callable[..., Any]] | None = None
+) -> tuple[Operation, HTTPEndpoint]:
     signature = Signature(entry.handler, {n for n, _ in pattern.params}, Request)
-    operation = Operation(method, entry.handler, entry.info, signature, _response_adapter(entry.handler, entry.info, signature), middleware)
+    on_error = _error_responder(handlers) if handlers else None
+    operation = Operation(method, entry.handler, entry.info, signature, _response_adapter(entry.handler, entry.info, signature), middleware, on_error)
     convert = pattern.convert if pattern.params else None
     if not middleware:
         # without middleware the handler is the whole endpoint, so it converts the path itself
         return operation, _call_handler(convert, operation, None, None, _json_response)
     chain: CallNext = _call_handler(None, operation, None, None, _json_response)
     for mw in reversed(middleware):
-        chain = _wrap(mw.http, chain)
+        chain = _wrap(mw.http, chain, on_error)
 
     async def endpoint(request: Request) -> Response:
         if convert is not None and not _convert(convert, request):
-            return NotFound().to_response()
+            return NotFound().to_response() if on_error is None else await on_error(NotFound(), request)
         try:
             return to_response(await chain(request))
         except HTTPException as e:
@@ -273,14 +282,46 @@ def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tup
     return operation, endpoint
 
 
-def _wrap(mw: Callable[[Request, CallNext], Awaitable[Any]], call_next: CallNext) -> CallNext:
+def _wrap(mw: Callable[[Request, CallNext], Awaitable[Any]], call_next: CallNext, on_error: "ErrorResponder | None" = None) -> CallNext:
     async def wrapped(request: Request) -> Response:
         try:
             return to_response(await mw(request, call_next))
         except HTTPException as e:
-            return e.to_response()
+            return e.to_response() if on_error is None else await on_error(e, request)
+        except Exception as e:
+            if on_error is None:
+                raise
+            return await on_error(e, request)
 
     return wrapped
+
+
+ErrorResponder = Callable[[Exception, Request], Awaitable[Response]]
+
+
+def _error_responder(handlers: Mapping[Any, Callable[..., Any]]) -> ErrorResponder:
+    """Turn an exception into a response with the handler registered for its status (HTTPException only) or its class."""
+
+    async def on_error(exc: Exception, request: Request) -> Response:
+        handler = handlers.get(exc.status) if isinstance(exc, HTTPException) else None
+        if handler is None:
+            handler = next((handlers[cls] for cls in type(exc).__mro__ if cls in handlers), None)
+        if handler is None:
+            if isinstance(exc, HTTPException):
+                return exc.to_response()
+            raise exc
+        try:
+            if inspect.iscoroutinefunction(handler):
+                result = await handler(request, exc)
+            else:
+                result = await call_sync(handler, request, exc)
+                if inspect.isawaitable(result):
+                    result = await result
+            return to_response(result)
+        except HTTPException as e:
+            return e.to_response()
+
+    return on_error
 
 
 def _group(pattern: PathPattern, endpoints: dict[str, HTTPEndpoint], operations: dict[str, Operation]) -> CompiledRoute:
@@ -364,6 +405,7 @@ class Router:
         self.trailing_slash = trailing_slash
         self._entries: list[_Route | _WebSocketRoute | _Mount | _Include] = []
         self._middleware: list[Middleware] = [as_middleware(m) for m in middleware]
+        self._exception_handlers: dict[Any, Callable[..., Any]] = {}
 
     def add_route(
         self,
@@ -401,6 +443,25 @@ class Router:
     def add_middleware(self, middleware: Any, *, websocket: bool = False) -> None:
         """Add a Middleware instance, or an async function: `(request, call_next)`, or `(ws, call_next)` with `websocket=True`."""
         self._middleware.append(as_middleware(middleware, websocket))
+
+    def add_exception_handler(self, key: int | type[Exception], handler: Callable[..., Any]) -> None:
+        """Answer an exception from this router's HTTP routes, and those of routers included in it, with `handler(request, exc)`.
+
+        `key` is an exception class, which also matches its subclasses, or a status code, which matches an `HTTPException`
+        with that status. `handler` is sync or async and returns what a route handler may return.
+        """
+        if not (isinstance(key, int) or (inspect.isclass(key) and issubclass(key, Exception))):
+            raise TypeError(f"exception handler key must be a status code or an Exception subclass, not {key!r}")
+        self._exception_handlers[key] = handler
+
+    def exception_handler(self, key: int | type[Exception]) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        """Decorator form of `add_exception_handler`."""
+
+        def decorator(handler: Callable[..., Any]) -> Callable[..., Any]:
+            self.add_exception_handler(key, handler)
+            return handler
+
+        return decorator
 
     def include(self, router: "Router", prefix: str = "", *, tags: Sequence[str] = (), middleware: Sequence[Any] = ()) -> None:
         """Include `router`'s entries under `prefix`, with `tags` added to its routes and `middleware` run around them."""
@@ -454,27 +515,29 @@ class Router:
         self.add_middleware(middleware, websocket=True)
         return middleware
 
-    def _flatten(self, prefix: str, middleware: tuple[Middleware, ...], tags: tuple[str, ...]):
+    def _flatten(self, prefix: str, middleware: tuple[Middleware, ...], tags: tuple[str, ...], handlers: Mapping[Any, Callable[..., Any]]):
         prefix = join(prefix, self.prefix) if self.prefix else prefix
         middleware = (*middleware, *self._middleware)
         tags = (*tags, *self.tags)
+        # a router's own handlers take precedence over those of the routers that include it
+        handlers = {**handlers, **self._exception_handlers} if self._exception_handlers else handlers
         for entry in self._entries:
             if isinstance(entry, _Include):
                 yield from entry.router._flatten(
-                    join(prefix, entry.prefix) if entry.prefix else prefix, (*middleware, *entry.middleware), (*tags, *entry.tags)
+                    join(prefix, entry.prefix) if entry.prefix else prefix, (*middleware, *entry.middleware), (*tags, *entry.tags), handlers
                 )
             else:
                 if tags and isinstance(entry, _Route):
                     entry = replace(entry, info=replace(entry.info, tags=tuple(dict.fromkeys((*tags, *entry.info.tags)))))
                 path = f"{prefix.rstrip('/')}/" if self.trailing_slash and entry.path == "/" else join(prefix, entry.path)
-                yield path, entry, (*middleware, *entry.middleware)
+                yield path, entry, (*middleware, *entry.middleware), handlers
 
     def compile(self) -> tuple[list[CompiledRoute], list[CompiledWebSocket]]:
         """Resolve prefixes, middleware and handler signatures into framework-neutral endpoints."""
         groups: dict[str, tuple[PathPattern, dict[str, HTTPEndpoint], dict[str, Operation]]] = {}
-        preflight: dict[str, tuple[Middleware, ...]] = {}
+        preflight: dict[str, tuple[tuple[Middleware, ...], Mapping[Any, Callable[..., Any]]]] = {}
         sockets: dict[str, CompiledWebSocket] = {}
-        for path, entry, middleware in self._flatten("", (), ()):
+        for path, entry, middleware, handlers in self._flatten("", (), (), {}):
             if isinstance(entry, _Mount):
                 continue
             pattern = PathPattern(path)
@@ -487,22 +550,22 @@ class Router:
             for method in entry.methods:
                 if method in endpoints:
                     raise ValueError(f"duplicate route {method} {path}")
-                operations[method], endpoints[method] = _operation(pattern, method, entry, middleware)
+                operations[method], endpoints[method] = _operation(pattern, method, entry, middleware, handlers)
             if any(m.preflight for m in middleware):
-                preflight.setdefault(path, middleware)
+                preflight.setdefault(path, (middleware, handlers))
         # middleware that answers preflight requests needs OPTIONS routed through it on every path
-        for path, middleware in preflight.items():
+        for path, (middleware, handlers) in preflight.items():
             pattern, endpoints, _ = groups[path]
             if Method.OPTIONS not in endpoints:
                 allow = ", ".join([*endpoints, Method.OPTIONS])
                 entry = _Route(path, (Method.OPTIONS,), _default_options(allow), info=RouteInfo(include_in_schema=False))
-                _, endpoints[Method.OPTIONS] = _operation(pattern, Method.OPTIONS, entry, middleware)
+                _, endpoints[Method.OPTIONS] = _operation(pattern, Method.OPTIONS, entry, middleware, handlers)
         return [_group(*group) for group in groups.values()], list(sockets.values())
 
     def compile_mounts(self) -> list[CompiledMount]:
         """Resolve prefixes and middleware for the mounted apps."""
         mounts: dict[str, CompiledMount] = {}
-        for path, entry, middleware in self._flatten("", (), ()):
+        for path, entry, middleware, _ in self._flatten("", (), (), {}):
             if isinstance(entry, _Mount):
                 # requests are matched against mounts before routes on some frameworks, so a mount at / would hide every route
                 if path == "/":

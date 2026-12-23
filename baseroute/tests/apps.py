@@ -759,6 +759,33 @@ def build_router() -> Router:
 
     router.include(stored)
 
+    class Teapot(Exception):
+        pass
+
+    errors = Router(prefix="/handled", middleware=[APIKey({"key-1": "service"}, required=False)])
+
+    @errors.exception_handler(Teapot)
+    async def handle_teapot(request: Request, exc: Teapot):
+        return {"teapot": request.url.path}, 418
+
+    @errors.exception_handler(401)
+    def to_login(request: Request, exc: HTTPException):
+        return RedirectResponse(f"/login?next={request.url.path}", status=303)
+
+    @errors.get("/teapot")
+    def raises_teapot():
+        raise Teapot()
+
+    @errors.get("/login-required")
+    def login_required(identity: Identity):
+        return {"subject": identity.subject}
+
+    bare = Router(prefix="/handled-direct")
+    bare.add_exception_handler(Teapot, lambda request, exc: ("short and stout", 418))
+    bare.get("/teapot")(raises_teapot)
+    router.include(errors)
+    router.include(bare)
+
     return router
 
 
