@@ -199,6 +199,9 @@
   <li class="fd-toc-item" data-depth="1">
     <a href="#exceptions">Exceptions</a>
   </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#exception-handlers">Exception handlers</a>
+  </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#status-enums">Status enums</a>
   </li>
@@ -262,6 +265,12 @@
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">include(router,</span> <span class="pre">prefix=&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">tags=(),</span> <span class="pre">middleware=())</span></code></p></td>
 <td><p>Include another router’s entries under <code class="docutils literal notranslate"><span class="pre">prefix</span></code>. <code class="docutils literal notranslate"><span class="pre">tags</span></code> are added to its routes after this router’s tags; <code class="docutils literal notranslate"><span class="pre">middleware</span></code> runs around its routes, inside this router’s middleware.</p></td>
 </tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">exception_handler(key)</span></code></p></td>
+<td><p>Decorate <code class="docutils literal notranslate"><span class="pre">handler(request,</span> <span class="pre">exc)</span></code>, sync or async, to answer exceptions from this router’s HTTP routes and those of routers included in it. See <a class="reference internal" href="#exception-handlers"><span class="xref myst">Exception handlers</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">add_exception_handler(key,</span> <span class="pre">handler)</span></code></p></td>
+<td><p>Non-decorator form of <code class="docutils literal notranslate"><span class="pre">exception_handler</span></code>.</p></td>
+</tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">compile()</span></code></p></td>
 <td><p>Resolve prefixes, middleware, and handler signatures. Returns <code class="docutils literal notranslate"><span class="pre">(list[CompiledRoute],</span> <span class="pre">list[CompiledWebSocket])</span></code>.</p></td>
 </tr>
@@ -283,6 +292,7 @@
 <li><p>A <code class="docutils literal notranslate"><span class="pre">response_model</span></code> that pydantic cannot validate raises pydantic’s <code class="docutils literal notranslate"><span class="pre">PydanticSchemaGenerationError</span></code> from <code class="docutils literal notranslate"><span class="pre">compile</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code>.</p></li>
 <li><p>The same method registered twice on one path, or the same websocket path registered twice, raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from <code class="docutils literal notranslate"><span class="pre">compile</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code>.</p></li>
 <li><p>A mount path with parameters raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> when registered. A mount at <code class="docutils literal notranslate"><span class="pre">/</span></code>, or two mounts at the same path, raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from <code class="docutils literal notranslate"><span class="pre">compile_mounts</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code>.</p></li>
+<li><p>An exception handler key that is neither an <code class="docutils literal notranslate"><span class="pre">int</span></code> nor an <code class="docutils literal notranslate"><span class="pre">Exception</span></code> subclass raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> when registered.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">apply</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for an app of an unsupported framework, and for a router with mounts applied to an app that is not FastAPI, Starlette, Quart, Litestar, or <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>.</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">baseroute.apply(router,</span> <span class="pre">app,</span> <span class="pre">*,</span> <span class="pre">openapi=None,</span> <span class="pre">native_json=False)</span></code> is equivalent to <code class="docutils literal notranslate"><span class="pre">router.apply(app,</span> <span class="pre">openapi=openapi,</span> <span class="pre">native_json=native_json)</span></code>.</p>
@@ -1439,6 +1449,16 @@
 <p><code class="docutils literal notranslate"><span class="pre">WebSocketException(code=1008,</span> <span class="pre">reason=&quot;&quot;)</span></code>: raised from a websocket handler, closes the connection with <code class="docutils literal notranslate"><span class="pre">code</span></code> and <code class="docutils literal notranslate"><span class="pre">reason</span></code>.</p>
 <p><code class="docutils literal notranslate"><span class="pre">WebSocketDisconnect(code=1000,</span> <span class="pre">reason=&quot;&quot;)</span></code>: raised by websocket receives and sends after the client disconnects.</p>
 <p>Exceptions of other types propagate to the framework, which handles them as unhandled errors.</p>
+<section id="exception-handlers">
+<h3>Exception handlers<a class="headerlink" href="#exception-handlers" title="Link to this heading">¶</a></h3>
+<p>A key registered with <code class="docutils literal notranslate"><span class="pre">exception_handler</span></code> or <code class="docutils literal notranslate"><span class="pre">add_exception_handler</span></code> is an exception class or a status code. For an exception raised by a handler, by middleware, or by a failed path conversion (<code class="docutils literal notranslate"><span class="pre">NotFound</span></code>), the handler used is:</p>
+<ol class="arabic simple">
+<li><p>for an <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code>, the one registered for its <code class="docutils literal notranslate"><span class="pre">status</span></code>;</p></li>
+<li><p>otherwise the one registered for the nearest class in the exception’s method resolution order, so a handler for a class also answers its subclasses.</p></li>
+</ol>
+<p>The handler is called with the request and the exception. It is sync or async (a sync one runs where a sync route handler would; see <a class="reference internal" href="#handlers"><span class="xref myst">Handlers</span></a>), and its return value is converted like a route handler’s. An <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code> it raises becomes the response. An <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code> with no matching handler becomes its usual response, and any other exception with no matching handler propagates to the framework as it would without handlers.</p>
+<p>A router’s handlers apply to its own routes and those of routers included in it, and a handler registered on an included router takes precedence over one for the same key on a router that includes it. An exception from a route handler is answered before the route’s middleware sees the response, as in Starlette, and middleware can still change that response. Exception handlers cover HTTP routes only: websocket routes, mounted apps, and requests that match no route are not affected.</p>
+</section>
 </section>
 <section id="status-enums">
 <h2>Status enums<a class="headerlink" href="#status-enums" title="Link to this heading">¶</a></h2>
@@ -1749,6 +1769,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#exceptions">Exceptions</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#exception-handlers">Exception handlers</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#status-enums">Status enums</a>

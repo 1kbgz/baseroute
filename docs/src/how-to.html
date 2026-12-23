@@ -175,6 +175,12 @@
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-return-an-error-from-anywhere-in-a-request">How to return an error from anywhere in a request</a>
   </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-turn-your-own-exceptions-into-responses">How to turn your own exceptions into responses</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-send-browsers-to-a-login-page-on-401">How to send browsers to a login page on 401</a>
+  </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#authentication">Authentication</a>
   </li>
@@ -619,6 +625,43 @@
 </pre></div>
 </div>
 <p>For a status without a named class, raise <code class="docutils literal notranslate"><span class="pre">HTTPException(status,</span> <span class="pre">detail)</span></code>. Middleware outside the raising point still sees the error response, so headers added by middleware are still sent.</p>
+</section>
+<section id="how-to-turn-your-own-exceptions-into-responses">
+<h3>How to turn your own exceptions into responses<a class="headerlink" href="#how-to-turn-your-own-exceptions-into-responses" title="Link to this heading">¶</a></h3>
+<p>Register a handler for the exception class on the router. It receives the request and the exception and returns a response, or anything a route handler may return:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">JSONResponse</span><span class="p">,</span> <span class="n">Request</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">OutOfStock</span><span class="p">(</span><span class="ne">Exception</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">item</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">item</span> <span class="o">=</span> <span class="n">item</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">exception_handler</span><span class="p">(</span><span class="n">OutOfStock</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">out_of_stock</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">exc</span><span class="p">:</span> <span class="n">OutOfStock</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">JSONResponse</span><span class="p">({</span><span class="s2">"error"</span><span class="p">:</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">exc</span><span class="o">.</span><span class="n">item</span><span class="si">}</span><span class="s2"> is out of stock"</span><span class="p">},</span> <span class="n">status</span><span class="o">=</span><span class="mi">409</span><span class="p">)</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">post</span><span class="p">(</span><span class="s2">"/orders"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">place_order</span><span class="p">(</span><span class="n">item</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+    <span class="k">raise</span> <span class="n">OutOfStock</span><span class="p">(</span><span class="n">item</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The handler also answers subclasses of <code class="docutils literal notranslate"><span class="pre">OutOfStock</span></code>, and covers the routers included in <code class="docutils literal notranslate"><span class="pre">router</span></code> too. A router’s own handler for the same class takes precedence.</p>
+</section>
+<section id="how-to-send-browsers-to-a-login-page-on-401">
+<h3>How to send browsers to a login page on 401<a class="headerlink" href="#how-to-send-browsers-to-a-login-page-on-401" title="Link to this heading">¶</a></h3>
+<p>Register a handler for the status code. It answers every <code class="docutils literal notranslate"><span class="pre">HTTPException</span></code> with that status, including those raised by authentication middleware such as <code class="docutils literal notranslate"><span class="pre">APIKey</span></code> or by a required <code class="docutils literal notranslate"><span class="pre">Identity</span></code> parameter:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">RedirectResponse</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">exception_handler</span><span class="p">(</span><span class="mi">401</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">to_login</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">,</span> <span class="n">exc</span><span class="p">):</span>
+    <span class="k">if</span> <span class="s2">"text/html"</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"accept"</span><span class="p">,</span> <span class="s2">""</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="sa">f</span><span class="s2">"/login?next=</span><span class="si">{</span><span class="n">request</span><span class="o">.</span><span class="n">url</span><span class="o">.</span><span class="n">path</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">status</span><span class="o">=</span><span class="mi">303</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">exc</span><span class="o">.</span><span class="n">to_response</span><span class="p">()</span>
+</pre></div>
+</div>
 </section>
 </section>
 <section id="authentication">
@@ -1353,6 +1396,12 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-return-an-error-from-anywhere-in-a-request">How to return an error from anywhere in a request</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-turn-your-own-exceptions-into-responses">How to turn your own exceptions into responses</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-send-browsers-to-a-login-page-on-401">How to send browsers to a login page on 401</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#authentication">Authentication</a>
