@@ -310,6 +310,8 @@ def test_many_tiny_fields():
     assert len(form_with_limits(URLENCODED, [b"a=1&&", b"&a", b"=2&"], max_fields=2).getall("a")) == 2
     with pytest.raises(BadRequest, match="Maximum number of fields is 1000"):
         form_with_limits(URLENCODED, [b"&".join([b"a="] * 1001)])
+    with pytest.raises(BadRequest, match="Maximum number of fields is 2"):
+        form_with_limits(URLENCODED, [b"a=1&b=2&c=3&d"], max_fields=2)
 
 
 def endless(head: bytes, filler: bytes, pulled: list[int]):
@@ -370,14 +372,11 @@ def test_form_limits_on_handler_parameters():
 
 
 def test_form_markers_checked_at_compile():
-    def conflict(a: Annotated[UploadFile, File(max_files=1)], b: Annotated[UploadFile, File(max_files=2)]):
-        pass
+    def conflict(a: Annotated[UploadFile, File(max_files=1)], b: Annotated[UploadFile, File(max_files=2)]): ...
 
-    def field(name: Annotated[str, Form()]):
-        pass
+    def field(name: Annotated[str, Form()]): ...
 
-    def file(upload: Annotated[FormData, File()]):
-        pass
+    def file(upload: Annotated[FormData, File()]): ...
 
     for handler, message in [
         (conflict, "different form limits"),
