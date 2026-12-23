@@ -11,6 +11,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 from .models import Schemas, adapter_for, jsonable
+from .requests import Request
 from .responses import HTMLResponse, JSONResponse
 
 if TYPE_CHECKING:
@@ -331,16 +332,26 @@ class OpenAPI:
         router = Router()
         cache: dict[str, Any] = {}
 
-        def document() -> JSONResponse:
+        def document(request: Request) -> JSONResponse:
             if "schema" not in cache:
                 cache["schema"] = self.schema(routes)
-            return JSONResponse(cache["schema"])
+            schema = cache["schema"]
+            # as in FastAPI, a request's root path is listed first in `servers` unless it is there already
+            root = request.root_path
+            if root and all(server.get("url") != root for server in self.servers):
+                schema = {**schema, "servers": [{"url": root}, *self.servers]}
+            return JSONResponse(schema)
 
-        url = json.dumps(self.openapi_url)
+        def page(template: str):
+            def html(request: Request) -> HTMLResponse:
+                return HTMLResponse(template.format(title=self.title, url=json.dumps(f"{request.root_path}{self.openapi_url}")))
+
+            return html
+
         if self.openapi_url:
             router.get(self.openapi_url, include_in_schema=False)(document)
         if self.openapi_url and self.docs_url:
-            router.get(self.docs_url, include_in_schema=False)(lambda: HTMLResponse(_SWAGGER_UI.format(title=self.title, url=url)))
+            router.get(self.docs_url, include_in_schema=False)(page(_SWAGGER_UI))
         if self.openapi_url and self.redoc_url:
-            router.get(self.redoc_url, include_in_schema=False)(lambda: HTMLResponse(_REDOC.format(title=self.title, url=url)))
+            router.get(self.redoc_url, include_in_schema=False)(page(_REDOC))
         return router

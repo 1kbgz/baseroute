@@ -7,6 +7,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -37,13 +38,26 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+# backends with a root path: ASGI `root_path` or WSGI `SCRIPT_NAME`
+ROOT_PATH_BACKENDS = ("fastapi", "starlette", "flask", "quart", "falcon", "falcon-asgi", "litestar")
+
+
 @pytest.fixture(scope="module", params=BACKENDS)
 def server(request):
-    backend = request.param
+    yield from _serve(request.param)
+
+
+@pytest.fixture(scope="module", params=ROOT_PATH_BACKENDS)
+def proxied(request):
+    """A server run as if behind a proxy that serves it under /proxy and strips that prefix."""
+    yield from _serve(request.param, "/proxy")
+
+
+def _serve(backend: str, *args: str):
     if importlib.util.find_spec(REQUIRES[backend]) is None:
         pytest.skip(f"{REQUIRES[backend]} not installed")
     port = _free_port()
-    proc = subprocess.Popen([sys.executable, str(Path(__file__).parent / "apps.py"), backend, str(port)])
+    proc = subprocess.Popen([sys.executable, str(Path(__file__).parent / "apps.py"), backend, str(port), *args])
     deadline = time.monotonic() + 30
     while True:
         try:
@@ -155,6 +169,28 @@ def test_route_with_several_methods(server):
         assert r.json() == {"method": method, "body": "payload", "header": "yes"}
 
 
+# the status for a path that differs from a route's only by a trailing slash: (`/api/slashed`, `/api/admin/`)
+SLASH_MISMATCH = {
+    "fastapi": (307, 307),
+    "starlette": (307, 307),
+    "flask": (308, 404),
+    "quart": (308, 404),
+    "robyn": (200, 200),
+    "robyn-native-json": (200, 200),
+    "litestar": (200, 200),
+}
+
+
+def test_trailing_slash(server):
+    backend, port, client = server
+    assert client.get("/api/slashed/").text == "slashed"
+    unslashed = client.get("/api/slashed")
+    slashed = client.get("/api/admin/", headers={"authorization": "secret"})
+    assert (unslashed.status_code, slashed.status_code) == SLASH_MISMATCH.get(backend, (404, 404))
+    if unslashed.is_redirect:
+        assert unslashed.headers["location"] == f"http://127.0.0.1:{port}/api/slashed/"
+
+
 def test_http_exception_passes_through_middleware(server):
     _, _, client = server
     r = client.get("/api/teapot")
@@ -175,7 +211,13 @@ def test_nested_router_middleware(server):
 
 def test_url_and_client(server):
     _, _, client = server
-    assert client.get("/api/whoami", params={"a": "1"}).json() == {"path": "/api/whoami", "query": "a=1", "host": "127.0.0.1", "client": "127.0.0.1"}
+    assert client.get("/api/whoami", params={"a": "1"}).json() == {
+        "path": "/api/whoami",
+        "root_path": "",
+        "query": "a=1",
+        "host": "127.0.0.1",
+        "client": "127.0.0.1",
+    }
 
 
 def test_request_details(server):
@@ -611,6 +653,47 @@ def test_oauth_login(server):
         token = browser.get("/members/token").json()["token"]
         assert browser.get("/oauth/me", headers={"authorization": f"Bearer {token}"}).json()["subject"] == "alice"
         assert browser.get("/auth/logout").headers["location"] == "/"
+        assert browser.get("/members/me").status_code == 401
+
+
+def test_root_path(proxied):
+    backend, port, client = proxied
+    who = client.get("/api/whoami").json()
+    assert (who["path"], who["root_path"]) == ("/proxy/api/whoami", "/proxy")
+    assert client.get("/api/inspect").json()["url"] == f"http://127.0.0.1:{port}/proxy/api/inspect"
+    if backend != "falcon":
+        with ws_client.connect(f"ws://127.0.0.1:{port}/ws/where") as ws:
+            assert json.loads(ws.recv(timeout=5)) == {"path": "/proxy/ws/where", "root_path": "/proxy"}
+
+
+def test_docs_behind_a_proxy(proxied):
+    backend, _, client = proxied
+    if backend == "litestar":
+        pytest.skip("litestar serves its own docs")
+    assert client.get("/openapi.json").json()["servers"] == [{"url": "/proxy"}]
+    assert "/proxy/openapi.json" in client.get("/docs").text
+    assert "/proxy/openapi.json" in client.get("/redoc").text
+
+
+def test_oauth_login_behind_a_proxy(proxied):
+    _, port, _ = proxied
+    origin = f"http://127.0.0.1:{port}"
+
+    def via_proxy(location: str) -> str:
+        # the proxy serves the app under /proxy and strips that prefix
+        return location.removeprefix(origin).removeprefix("/proxy")
+
+    with httpx.Client(base_url=origin) as browser:
+        page = browser.get("/members/me?x=1", headers={"accept": "text/html"})
+        assert (page.status_code, page.headers["location"]) == (303, "/proxy/auth/login?next=%2Fproxy%2Fmembers%2Fme%3Fx%3D1")
+        to_provider = browser.get(via_proxy(page.headers["location"]))
+        assert parse_qs(urlparse(to_provider.headers["location"]).query)["redirect_uri"] == [f"{origin}/proxy/auth/callback"]
+        to_callback = browser.get(to_provider.headers["location"])
+        assert to_callback.headers["location"].startswith(f"{origin}/proxy/auth/callback?")
+        done = browser.get(via_proxy(to_callback.headers["location"]))
+        assert (done.status_code, done.headers["location"]) == (303, "/proxy/members/me?x=1")
+        assert browser.get("/members/me").json()["subject"] == "alice"
+        assert browser.get("/auth/logout").headers["location"] == "/proxy/"
         assert browser.get("/members/me").status_code == 401
 
 

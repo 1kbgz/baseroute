@@ -76,6 +76,9 @@ class FlaskRequest(Request):
         client = _client(self.native)
         return Address(*client) if client else None
 
+    def _read_root_path(self) -> str:
+        return self.native.root_path
+
 
 def _flask_request(native) -> Request:
     return FlaskRequest(*native)
@@ -110,7 +113,9 @@ def _http(route: CompiledRoute):
 def _websocket(route: CompiledWebSocket):
     def view(native, **path_params):
         request = flask.request
-        ws = FlaskWebSocket(request.url, path_params=path_params, headers=request.headers.items(), client=_client(request), native=native)
+        ws = FlaskWebSocket(
+            request.url, path_params=path_params, headers=request.headers.items(), client=_client(request), root_path=request.root_path, native=native
+        )
         run(route.dispatch(ws))
 
     return view

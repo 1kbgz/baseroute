@@ -31,6 +31,7 @@ class Connection:
     _query: QueryParams | None = None
     _cookies: dict[str, str] | None = None
     _client: Address | None = _UNREAD
+    _root_path: str | None = None
     identity: Identity | None = None
     _session: dict[str, Any] | None = None
 
@@ -41,12 +42,14 @@ class Connection:
         path_params: Mapping[str, Any] | None = None,
         headers: Iterable[tuple[str, str]] | Mapping[str, str] = (),
         client: Address | tuple[str, int | None] | None = None,
+        root_path: str = "",
         native: Any = None,
     ):
         self._url = URL(url)
         self.path_params: dict[str, Any] = dict(path_params or {})
         self._raw_headers = headers
         self._client = Address(*client) if client else None
+        self._root_path = root_path.rstrip("/")
         self.native = native
         self.state: dict[str, Any] = {}
 
@@ -61,6 +64,9 @@ class Connection:
 
     def _read_client(self) -> Address | None:
         raise NotImplementedError
+
+    def _read_root_path(self) -> str:
+        return ""
 
     @property
     def session(self) -> dict[str, Any]:
@@ -82,6 +88,13 @@ class Connection:
     @url.setter
     def url(self, value: str) -> None:
         self._url = URL(value)
+
+    @property
+    def root_path(self) -> str:
+        """The path the app is mounted at, such as a proxy's prefix: ASGI `root_path` or WSGI `SCRIPT_NAME`. `url` includes it."""
+        if self._root_path is None:
+            self._root_path = self._read_root_path().rstrip("/")
+        return self._root_path
 
     @property
     def client(self) -> Address | None:

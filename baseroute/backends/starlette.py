@@ -56,6 +56,9 @@ class StarletteRequest(Request):
         client = self.native.client
         return Address(*client) if client else None
 
+    def _read_root_path(self) -> str:
+        return self.native.scope.get("root_path", "")
+
 
 async def _respond(response: Response, native: NativeRequest) -> ASGIApp:
     if isinstance(response, FileResponse):
@@ -90,7 +93,14 @@ def _http(route: CompiledRoute):
 
 def _websocket(route: CompiledWebSocket):
     async def endpoint(native: NativeWebSocket) -> None:
-        ws = StarletteWebSocket(str(native.url), path_params=native.path_params, headers=native.headers.items(), client=native.client, native=native)
+        ws = StarletteWebSocket(
+            str(native.url),
+            path_params=native.path_params,
+            headers=native.headers.items(),
+            client=native.client,
+            root_path=native.scope.get("root_path", ""),
+            native=native,
+        )
         await route.dispatch(ws)
 
     return endpoint

@@ -455,7 +455,7 @@ router.include(web)
 
 A browser that opens `/account` without being signed in is sent to the provider and comes back to `/account` afterwards. Requests from scripts and API clients get 401 instead. Link to `/auth/login?next=/somewhere` to start a login yourself, and to `/auth/logout` to end one.
 
-If your app runs behind a proxy that changes the host or scheme, pass `redirect_uri=` with the exact URL registered with the provider.
+If your app runs behind a proxy that changes the host or scheme, pass `redirect_uri=` with the exact URL registered with the provider. A path prefix given to the server as its root path is added for you; see [How to run behind a proxy that serves the app under a path](#how-to-run-behind-a-proxy-that-serves-the-app-under-a-path).
 
 ### How to log users in with an OAuth provider without OpenID Connect
 
@@ -770,6 +770,41 @@ To tag every route of a router in the API docs, pass `tags` to `Router` or to `i
 ```python
 api.include(admin, prefix="/admin", tags=["admin"], middleware=[APIKey({"admin-k3y": "admin"})])
 ```
+
+A route with the path `/` is served at the prefix itself: `/api/v1`. To serve it at `/api/v1/` instead, as FastAPI does, create the router that holds the route with `trailing_slash=True`:
+
+```python
+last = Router(trailing_slash=True)
+last.get("/")(lambda: ["a", "b"])
+
+api = Router(prefix="/api/v1")
+api.include(last, prefix="/last")
+```
+
+This serves `/api/v1/last/`. A request for `/api/v1/last` gets a redirect on FastAPI, Starlette, Flask, and Quart, the same route on Robyn and Litestar, and 404 elsewhere; the [reference](reference.md#path-templates) lists each case.
+
+### How to run behind a proxy that serves the app under a path
+
+When a proxy serves the app at `https://example.com/inventory/`, keep the routes as they are and tell the server about the prefix in the form it expects:
+
+- uvicorn (FastAPI, Starlette, Quart, Litestar): have the proxy strip `/inventory` from the path and run `uvicorn app:app --root-path /inventory`.
+- gunicorn (Flask, Falcon): have the proxy pass the full path and run `SCRIPT_NAME=/inventory gunicorn app:app`. gunicorn moves the prefix from the path to `SCRIPT_NAME`.
+- Any WSGI server: have the proxy strip the prefix and send `X-Forwarded-Prefix: /inventory`, and wrap the WSGI app in werkzeug's `ProxyFix` with `x_prefix=1`, for example `app.wsgi_app = ProxyFix(app.wsgi_app, x_prefix=1)` on Flask.
+
+`request.root_path` is then `/inventory`, and `request.url` and `request.path` include it. Use it for links and redirects you build yourself:
+
+```python
+from baseroute import RedirectResponse, Request
+
+
+@router.get("/old")
+def old(request: Request):
+    return RedirectResponse(f"{request.root_path}/items")
+```
+
+baseroute adds the prefix itself to the `OAuthLogin` redirects and callback URL, to the redirect from `login.required()`, and to the Swagger UI and ReDoc pages served for `OpenAPI`, whose document then lists `/inventory` under `servers`. FastAPI's own docs pages do the same.
+
+Tornado, aiohttp, and Robyn have no root path setting. For those, have the proxy pass the full path and give the router the prefix, `Router(prefix="/inventory")`. Falcon's ASGI app does not remove the root path before matching routes; see [Framework support](reference.md#framework-support).
 
 ## Benchmarks
 

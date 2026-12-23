@@ -79,6 +79,27 @@ def test_prefixes_join():
     assert [r.pattern.template for r in routes] == ["/api/inner/v1", "/api/inner/v1/x"]
 
 
+def test_trailing_slash():
+    last = Router(trailing_slash=True)
+    last.get("/")(lambda: "list")
+    last.get("/{name}")(lambda name: name)
+    last.websocket("/")(_noop_socket)
+    api = Router(prefix="/api/v1")
+    api.get("/")(lambda: "api")
+    api.include(last, prefix="/last")
+    api.include(Router(prefix="/x/", trailing_slash=True), prefix="/y")
+    routes, sockets = api.compile()
+    assert [r.pattern.template for r in routes] == ["/api/v1", "/api/v1/last/", "/api/v1/last/{name}"]
+    assert [s.pattern.template for s in sockets] == ["/api/v1/last/"]
+    top = Router(trailing_slash=True)
+    top.get("/")(lambda: "top")
+    assert [r.pattern.template for r in top.compile()[0]] == ["/"]
+
+
+async def _noop_socket(ws):
+    pass
+
+
 def test_methods_group_by_path_and_duplicates_fail():
     router = Router()
     router.get("/a")(lambda: "get")

@@ -4,9 +4,9 @@ Everything listed here is importable from the top-level `baseroute` package.
 
 ## Router
 
-`Router(prefix: str = "", *, middleware=(), tags=())`
+`Router(prefix: str = "", *, middleware=(), tags=(), trailing_slash=False)`
 
-Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method. `tags` are added before each route's own tags, on this router's routes and those of every router included in it.
+Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until `apply`. `middleware` takes the same values as the `middleware` method. `tags` are added before each route's own tags, on this router's routes and those of every router included in it. `trailing_slash` sets how this router's routes with the path `/` are joined to a prefix; see [Path templates](#path-templates).
 
 | Method                                                                           | Description                                                                                                                                                                     |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -198,25 +198,25 @@ Browser login with the OAuth 2.0 authorization code flow and PKCE (S256). Requir
 | `metadata_url`                                               | Discovery document URL. Defaults to `<issuer>/.well-known/openid-configuration`.                                              |
 | `authorization_url`, `token_url`, `userinfo_url`, `jwks_url` | Endpoints, overriding the discovery document.                                                                                 |
 | `scopes`                                                     | Scopes requested at login.                                                                                                    |
-| `redirect_uri`                                               | Callback URL sent to the provider. Defaults to the request's scheme and host followed by `<prefix>/callback`.                 |
+| `redirect_uri`                                               | Callback URL sent to the provider. Defaults to the request's scheme, host, and `root_path` followed by `<prefix>/callback`.   |
 | `prefix`                                                     | Path prefix of the login routes.                                                                                              |
-| `after_logout`                                               | Where `<prefix>/logout` redirects.                                                                                            |
+| `after_logout`                                               | Where `<prefix>/logout` redirects. A path starting with a single `/` is prefixed with the request's `root_path`.              |
 | `token_auth`                                                 | How the client authenticates to the token endpoint: `client_secret_basic` (HTTP Basic) or `client_secret_post` (form fields). |
 | `algorithms`                                                 | Accepted ID token signing algorithms.                                                                                         |
 | `timeout`                                                    | Seconds before a request to the provider fails.                                                                               |
 
-| Member                        | Description                                                                                                                                                                                                                                          |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `router`                      | A `Router` with the routes below. Include it without a prefix in a router that has `Sessions` middleware.                                                                                                                                            |
-| `required()`                  | Middleware setting `identity` from the session. Without a signed-in user: a `GET` or `HEAD` request whose `Accept` header contains `text/html` gets a 303 redirect to `<prefix>/login?next=<path and query>`; other requests and websockets get 401. |
-| `async access_token(request)` | The user's access token, or `None` without one. When the token expires within 30 seconds and a refresh token is stored, it is refreshed first and the session updated.                                                                               |
-| `login_path`                  | `<prefix>/login`.                                                                                                                                                                                                                                    |
+| Member                        | Description                                                                                                                                                                                                                                                     |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `router`                      | A `Router` with the routes below. Include it without a prefix in a router that has `Sessions` middleware.                                                                                                                                                       |
+| `required()`                  | Middleware setting `identity` from the session. Without a signed-in user: a `GET` or `HEAD` request whose `Accept` header contains `text/html` gets a 303 redirect to `<root_path><prefix>/login?next=<path and query>`; other requests and websockets get 401. |
+| `async access_token(request)` | The user's access token, or `None` without one. When the token expires within 30 seconds and a refresh token is stored, it is refreshed first and the session updated.                                                                                          |
+| `login_path`                  | `<prefix>/login`.                                                                                                                                                                                                                                               |
 
-| Route                      | Behavior                                                                                                                                                                              |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET <prefix>/login?next=` | Stores a new state, nonce, PKCE verifier, and `next` in the session, then 303-redirects to the authorization endpoint. `next` must be a path on this site; anything else becomes `/`. |
-| `GET <prefix>/callback`    | Consumes the stored login attempt, exchanges the code for tokens, and signs the user in, then 303-redirects to `next`.                                                                |
-| `GET <prefix>/logout`      | Clears the session and 303-redirects to `after_logout`.                                                                                                                               |
+| Route                      | Behavior                                                                                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET <prefix>/login?next=` | Stores a new state, nonce, PKCE verifier, and `next` in the session, then 303-redirects to the authorization endpoint. `next` must be a path on this site, including any `root_path`; anything else, or no `next`, becomes `<root_path>/`. |
+| `GET <prefix>/callback`    | Consumes the stored login attempt, exchanges the code for tokens, and signs the user in, then 303-redirects to `next`.                                                                                                                     |
+| `GET <prefix>/logout`      | Clears the session and 303-redirects to `after_logout`.                                                                                                                                                                                    |
 
 The callback reads claims from the ID token when `issuer` is set and the token response has an `id_token`: the token is checked as by `OAuthBearer` with the issuer and `client_id` as audience, and its `nonce` must match. Otherwise claims come from the userinfo endpoint, called with the access token.
 
@@ -252,7 +252,16 @@ Paths start with `/`. A segment written as `{name}` or `{name:converter}` is a p
 
 A value that fails conversion produces a 404 response (HTTP) or a close with code 1008 (websocket).
 
-Prefixes from `Router(prefix=...)` and `include(..., prefix=...)` are joined with the route path. A trailing `/` on a prefix is ignored, and a route path of `/` resolves to the prefix itself.
+Prefixes from `Router(prefix=...)` and `include(..., prefix=...)` are joined with the route path. A trailing `/` on a prefix is ignored. A route path of `/` resolves to the prefix itself (`/last`), or, on a router created with `trailing_slash=True`, to the prefix followed by `/` (`/last/`), as in FastAPI. Without a prefix it is `/` either way.
+
+A request whose path differs from a route's only by a trailing slash is handled by the framework:
+
+| Framework                                | Route `/last/`, request `/last` | Route `/last`, request `/last/` |
+| ---------------------------------------- | ------------------------------- | ------------------------------- |
+| FastAPI, Starlette                       | 307 redirect to `/last/`        | 307 redirect to `/last`         |
+| Flask, Quart                             | 308 redirect to `/last/`        | 404                             |
+| Robyn, Litestar                          | matches the route               | matches the route               |
+| Tornado, Falcon (WSGI and ASGI), aiohttp | 404                             | 404                             |
 
 ### PathPattern
 
@@ -323,15 +332,16 @@ When the route has a response model (see `response_model` in [route options](#ro
 
 ## Request
 
-`Request(method, url, *, path_params=None, headers=(), client=None, body=b"", stream=None, form=None, native=None)`
+`Request(method, url, *, path_params=None, headers=(), client=None, body=b"", stream=None, form=None, root_path="", native=None)`
 
 Backends construct requests; handlers receive them.
 
 | Member        | Type                      | Description                                                                                                                     |
 | ------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `method`      | `str`                     | Upper-case method.                                                                                                              |
-| `url`         | `URL`                     | Full URL as received.                                                                                                           |
+| `url`         | `URL`                     | Full URL as received, including `root_path` (see [Framework support](#framework-support)).                                      |
 | `path`        | `str`                     | `url.path`.                                                                                                                     |
+| `root_path`   | `str`                     | The path the app is served under, without a trailing `/`; `""` when there is none. See [Framework support](#framework-support). |
 | `query`       | `QueryParams`             | Parsed from `url.query` on first access.                                                                                        |
 | `path_params` | `dict[str, Any]`          | Converted path parameters.                                                                                                      |
 | `headers`     | `Headers`                 | Request headers.                                                                                                                |
@@ -399,20 +409,20 @@ Chunks are `FileResponse.chunk_size` bytes (1 MiB), each read in a worker thread
 
 ## WebSocket
 
-| Member                                                                                               | Description                                                   |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `url`, `path`, `query`, `path_params`, `headers`, `cookies`, `client`, `state`, `identity`, `native` | As on `Request`.                                              |
-| `receive()`                                                                                          | Next message as `str` (text frame) or `bytes` (binary frame). |
-| `receive_text()`, `receive_bytes()`, `receive_json()`                                                | Next message converted.                                       |
-| `send(data)`                                                                                         | Send `str` as a text frame or `bytes` as a binary frame.      |
-| `send_text(data)`, `send_bytes(data)`, `send_json(data)`                                             | Send a typed frame. `send_json` sends text.                   |
-| `close(code=1000, reason="")`                                                                        | Close the connection. Further calls do nothing.               |
-| `closed`                                                                                             | `True` after `close` or a disconnect.                         |
-| `async for message in ws`                                                                            | Iterate over incoming messages until the client disconnects.  |
+| Member                                                                                                            | Description                                                   |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `url`, `path`, `root_path`, `query`, `path_params`, `headers`, `cookies`, `client`, `state`, `identity`, `native` | As on `Request`.                                              |
+| `receive()`                                                                                                       | Next message as `str` (text frame) or `bytes` (binary frame). |
+| `receive_text()`, `receive_bytes()`, `receive_json()`                                                             | Next message converted.                                       |
+| `send(data)`                                                                                                      | Send `str` as a text frame or `bytes` as a binary frame.      |
+| `send_text(data)`, `send_bytes(data)`, `send_json(data)`                                                          | Send a typed frame. `send_json` sends text.                   |
+| `close(code=1000, reason="")`                                                                                     | Close the connection. Further calls do nothing.               |
+| `closed`                                                                                                          | `True` after `close` or a disconnect.                         |
+| `async for message in ws`                                                                                         | Iterate over incoming messages until the client disconnects.  |
 
 The connection is accepted before the handler is called and closed with 1000 after it returns. Receives and sends after the client has disconnected raise `WebSocketDisconnect`. If the handler raises `WebSocketException`, the connection is closed with its code and reason. A missing required query parameter closes the connection with 1008 before it is accepted.
 
-`Request` and `WebSocket` both subclass `Connection`, which holds the members they share: `url`, `path`, `query`, `path_params`, `headers`, `cookies`, `client`, `state`, `identity`, and `native`.
+`Request` and `WebSocket` both subclass `Connection`, which holds the members they share: `url`, `path`, `root_path`, `query`, `path_params`, `headers`, `cookies`, `client`, `state`, `identity`, and `native`.
 
 ## Identity
 
@@ -481,6 +491,8 @@ Describes a router as an OpenAPI 3.1 document.
 | `schema(router_or_routes)` | The document as a `dict`. Accepts a `Router` or the routes from `router.compile()[0]`.                                                                                 |
 | `router(routes)`           | A `Router` serving the document at `openapi_url`, Swagger UI at `docs_url`, and ReDoc at `redoc_url`. A URL set to `None` is not served; the pages need `openapi_url`. |
 
+The served pages load the document from the request's `root_path` followed by `openapi_url`. When the request has a `root_path` and no entry in `servers` has it as its `url`, the served document lists `{"url": <root_path>}` first in `servers`, as FastAPI does. `schema()` returns the document without it.
+
 When passed to `apply(app, openapi=...)`, the served routes are added to the app. FastAPI, Robyn, and Litestar apps instead get the routes added to their own OpenAPI document, served at their own URLs, and the `OpenAPI` argument is not used. A Robyn or Litestar app created with OpenAPI disabled is treated like the other frameworks. On Litestar the routes are added to the served document (`/schema/openapi.json` and the docs pages) but not to `app.openapi_schema`, so `litestar schema openapi` leaves them out.
 
 The document contains:
@@ -516,6 +528,18 @@ Tornado passes the body on as it arrives, up to its `max_body_size` (100 MB by d
 Robyn parses multipart bodies itself: `FormData` keys uploaded files by filename instead of field name, with content type `application/octet-stream`.
 
 Robyn passes path parameters and query strings on without percent-decoding them ([Robyn issue #1438](https://github.com/sparckles/Robyn/issues/1438)). baseroute decodes both, so handlers get the same values as on other frameworks.
+
+`root_path` comes from:
+
+| App class                                                                                                    | `root_path`                                      |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| `fastapi.FastAPI`, `starlette.applications.Starlette`, `quart.Quart`, `falcon.asgi.App`, `litestar.Litestar` | the ASGI scope's `root_path`                     |
+| `flask.Flask`, `falcon.App`                                                                                  | WSGI `SCRIPT_NAME`                               |
+| `tornado.web.Application`, `aiohttp.web.Application`, `robyn.Robyn`                                          | always `""`; these frameworks have no equivalent |
+
+On FastAPI and Starlette, `url` is built from the ASGI `path` alone, so it includes the root path only when the server puts it there: uvicorn adds the root path to the path it receives, and hypercorn passes the path on as received. Quart and Litestar add the root path to a `path` that does not start with it, and `falcon.asgi.App` always adds it.
+
+Routes are matched by the framework against the path after the root path. uvicorn includes the root path in the ASGI `path`, and every ASGI framework above removes it before matching except `falcon.asgi.App` (as of Falcon 4.4), which matches the whole `path`: under `uvicorn --root-path` its routes, its own and baseroute's, answer 404 unless the root path is removed from `path` before the request reaches Falcon.
 
 #### Robyn's JSON encoding
 
