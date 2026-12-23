@@ -632,3 +632,21 @@ class Router:
         from .backends import apply
 
         return apply(self, app, openapi, native_json=native_json)
+
+    def asgi(self, *, openapi: "OpenAPI | None" = None) -> Any:
+        """An ASGI app serving every route, websocket and mount, for any ASGI server, without a framework.
+
+        Pass `openapi` to serve a document, Swagger UI, and ReDoc.
+        """
+        from .backends import asgi
+
+        return asgi(self, openapi)
+
+    def wsgi(self, *, openapi: "OpenAPI | None" = None) -> Any:
+        """A WSGI app serving every route, for any WSGI server, without a framework. WSGI has no websockets or mounts.
+
+        Pass `openapi` to serve a document, Swagger UI, and ReDoc.
+        """
+        from .backends import wsgi
+
+        return wsgi(self, openapi)

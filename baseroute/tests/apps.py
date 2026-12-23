@@ -59,7 +59,21 @@ from baseroute import (
 )
 from baseroute.router import _Include, _Mount, _WebSocketRoute
 
-BACKENDS = ("fastapi", "starlette", "flask", "quart", "tornado", "robyn", "robyn-native-json", "falcon", "falcon-asgi", "aiohttp", "litestar")
+BACKENDS = (
+    "fastapi",
+    "starlette",
+    "flask",
+    "quart",
+    "tornado",
+    "robyn",
+    "robyn-native-json",
+    "falcon",
+    "falcon-asgi",
+    "aiohttp",
+    "litestar",
+    "asgi",
+    "wsgi",
+)
 HERE = Path(__file__)
 
 
@@ -850,6 +864,10 @@ def make_app(backend: str, port: int = 0):
         from litestar import Litestar
 
         app = Litestar()
+    elif backend == "asgi":
+        return router.asgi(openapi=OpenAPI(title="baseroute tests"))
+    elif backend == "wsgi":
+        return _without(router, (_WebSocketRoute, _Mount)).wsgi(openapi=OpenAPI(title="baseroute tests"))
     else:
         raise ValueError(backend)
     if backend in ("flask", "tornado", "robyn", "robyn-native-json", "aiohttp"):
@@ -887,13 +905,13 @@ def _script_name(app, root_path: str):
 def serve(backend: str, port: int, root_path: str = "") -> None:
     """Serve on `port`. With `root_path`, serve as if behind a proxy that strips that prefix, on backends that have one."""
     app = make_app(backend, port)
-    if backend in ("fastapi", "starlette", "quart", "falcon-asgi", "litestar"):
+    if backend in ("fastapi", "starlette", "quart", "falcon-asgi", "litestar", "asgi"):
         import uvicorn
 
         if root_path and backend == "falcon-asgi":
             app = _strip_root_path(app)
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", root_path=root_path)
-    elif backend in ("flask", "falcon"):
+    elif backend in ("flask", "falcon", "wsgi"):
         import socket
 
         from werkzeug.serving import run_simple

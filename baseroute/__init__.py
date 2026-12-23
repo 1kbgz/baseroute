@@ -31,3 +31,13 @@ from .websocket import WebSocket
 def apply(router: Router, app, *, openapi: OpenAPI | None = None, native_json: bool = False):
     """Register every route in `router` on `app` and return the app."""
     return router.apply(app, openapi=openapi, native_json=native_json)
+
+
+def asgi(router: Router, *, openapi: OpenAPI | None = None):
+    """An ASGI app serving every route in `router`, without a framework."""
+    return router.asgi(openapi=openapi)
+
+
+def wsgi(router: Router, *, openapi: OpenAPI | None = None):
+    """A WSGI app serving every route in `router`, without a framework."""
+    return router.wsgi(openapi=openapi)
