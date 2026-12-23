@@ -71,7 +71,7 @@ class WSGIRequest(Request):
     _stream: Any
 
     async def body(self) -> bytes:
-        if self._body is None and isinstance(self._stream, LazyChunks):
+        if self._body is None and self.max_body_size is None and isinstance(self._stream, LazyChunks):
             self._body, self._stream = self._stream.read(), None
             return self._body
         return await super().body()

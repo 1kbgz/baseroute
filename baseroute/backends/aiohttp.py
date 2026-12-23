@@ -54,7 +54,8 @@ class AiohttpRequest(Request):
         return super().stream()
 
     async def body(self) -> bytes:
-        if not self._opened:
+        # with a size limit, the body is read through `stream`, which counts it
+        if not self._opened and self.max_body_size is None:
             self._opened = True
             self._body = await self.native.content.read()
         return await super().body()
