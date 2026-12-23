@@ -1,5 +1,6 @@
 import asyncio
 import contextvars
+import io
 import json
 import subprocess
 import sys
@@ -445,6 +446,39 @@ def test_wsgi_handlers_run_as_tasks_on_a_running_loop(wait):
         assert json.loads(response.body) == [True, True]
     # the timers the timeouts cancelled do not pile up on loops that never had to run
     assert not any(loop.is_running() or loop._scheduled for loop in loops)
+
+
+@pytest.mark.parametrize("framework", ["flask", "falcon"])
+def test_wsgi_body_is_read_only_when_used(framework):
+    werkzeug_test = pytest.importorskip("werkzeug.test")
+    router = Router()
+
+    @router.post("/ignore")
+    def ignore():
+        return "ignored"
+
+    @router.post("/body")
+    async def body(request: Request):
+        # a second read returns the same body, and streaming after it yields the body again
+        first = await request.body()
+        assert await request.body() == first
+        return b"".join([chunk async for chunk in request.stream()])
+
+    @router.post("/stream")
+    async def stream(request: Request):
+        return b"".join([chunk async for chunk in request.stream()])
+
+    if framework == "flask":
+        app = router.apply(pytest.importorskip("flask").Flask(__name__))
+    else:
+        app = router.apply(pytest.importorskip("falcon").App())
+    for path, expected in (("/ignore", b"ignored"), ("/body", b"x" * 100_000), ("/stream", b"x" * 100_000)):
+        source = io.BytesIO(b"x" * 100_000)
+        environ = werkzeug_test.EnvironBuilder(method="POST", path=path, data=b"x" * 100_000).get_environ()
+        environ["wsgi.input"] = source
+        assert b"".join(app(environ, lambda status, headers, exc_info=None: None)) == expected
+        # a handler that does not read the body does not read the input stream
+        assert source.tell() == (0 if path == "/ignore" else 100_000)
 
 
 def test_wsgi_handlers_that_wait():

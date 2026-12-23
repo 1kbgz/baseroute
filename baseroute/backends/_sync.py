@@ -3,11 +3,13 @@
 import asyncio
 import atexit
 import contextvars
+import sys
 import threading
-from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator, Iterable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable, Coroutine, Generator, Iterable
 from typing import IO, Any, TypeVar
 
 from .._threads import sync_inline
+from ..requests import Request
 from ..responses import FileResponse, StreamingResponse
 
 T = TypeVar("T")
@@ -47,6 +49,38 @@ async def read_chunks(stream: IO[bytes], size: int = 64 * 1024) -> AsyncIterator
         yield chunk
 
 
+class LazyChunks:
+    """The chunks of `open(native)`, a WSGI input stream that is only opened when the body is read."""
+
+    __slots__ = ("_native", "_open")
+
+    def __init__(self, open: Callable[[Any], IO[bytes]], native: Any):
+        self._open = open
+        self._native = native
+
+    def __aiter__(self) -> AsyncIterator[bytes]:
+        return read_chunks(self._open(self._native))
+
+    def read(self) -> bytes:
+        return self._open(self._native).read()
+
+
+class WSGIRequest(Request):
+    """A request whose body is a WSGI input stream, which a sync server has ready to read at once."""
+
+    _stream: Any
+
+    async def body(self) -> bytes:
+        if self._body is None and isinstance(self._stream, LazyChunks):
+            self._body, self._stream = self._stream.read(), None
+            return self._body
+        return await super().body()
+
+
+# Python 3.12 can take a task's first step when it is created, without scheduling it on the loop
+_EAGER = sys.version_info >= (3, 12)
+
+
 def _complete(runner: _Runner, coro: Coroutine[Any, Any, T], context: contextvars.Context) -> T:
     """Run `coro` as a task on the runner's loop, taking its first step on this thread without running the loop.
 
@@ -60,12 +94,15 @@ def _complete(runner: _Runner, coro: Coroutine[Any, Any, T], context: contextvar
         # the step below uses asyncio's own loop internals; other loops, like uvloop's, run the whole task
         runner.ran = True
         return runner.run(coro, context=context)
-    task = loop.create_task(coro, context=context)
-    # take the step create_task scheduled, as the loop's own iteration would, with the loop marked as running
+    # take the task's first step on this thread, as the loop's own iteration would, with the loop marked as running
     loop._thread_id = threading.get_ident()
     asyncio.events._set_running_loop(loop)
     try:
-        loop._ready.pop()._run()
+        if _EAGER:
+            task = asyncio.Task(coro, loop=loop, context=context, eager_start=True)
+        else:
+            task = loop.create_task(coro, context=context)
+            loop._ready.pop()._run()
     finally:
         asyncio.events._set_running_loop(None)
         loop._thread_id = None
