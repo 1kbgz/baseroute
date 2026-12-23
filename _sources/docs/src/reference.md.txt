@@ -114,6 +114,25 @@ On FastAPI and Starlette, each mount is a Starlette `Mount` added to `app.router
 
 Mounted apps are not part of the [OpenAPI](#openapi) document.
 
+### MaxBodySize
+
+`MaxBodySize(max_size)`
+
+A `Middleware` that sets `request.max_body_size` to `max_size`, in bytes, so reading a larger body raises `PayloadTooLarge` (413) with the plain-text detail `request body is larger than {max_size} bytes`. A negative `max_size` raises `ValueError`. Websockets are not affected.
+
+The limit is checked when the body is read, through `stream()`, `body()`, `text()`, `json()`, `form()`, or a body parameter:
+
+| Body                                             | Check                                                                        |
+| ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| with a `Content-Length` header                   | refused before any of it is read when the length is over the limit           |
+| without one, streamed                            | counted as it arrives, and refused at the chunk that takes it over the limit |
+| already read by the framework (Tornado, Robyn)   | its length                                                                   |
+| a multipart form parsed by the framework (Robyn) | the `Content-Length` header                                                  |
+
+A body of exactly `max_size` bytes is accepted. A request whose body is never read is not refused. Each `MaxBodySize` overwrites the limit set by the ones outside it, so on a route under several the innermost applies, whether it is larger or smaller.
+
+The framework's own limit applies first: Quart refuses bodies over `MAX_CONTENT_LENGTH` (16 MiB by default), Litestar over `request_max_body_size` (10 MB), and Tornado over `max_body_size` (100 MB), each with its own 413 response. Tornado and Robyn read the whole body before baseroute sees it, so on them `MaxBodySize` sets the response but cannot limit memory; their own limits do.
+
 ### CORS
 
 `CORS(allow_origins=(), *, allow_origin_regex=None, allow_methods=("GET",), allow_headers=(), allow_credentials=False, expose_headers=(), max_age=600)`
@@ -435,26 +454,27 @@ When the route has a response model (see `response_model` in [route options](#ro
 
 Backends construct requests; handlers receive them.
 
-| Member        | Type                      | Description                                                                                                                     |
-| ------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `method`      | `str`                     | Upper-case method.                                                                                                              |
-| `url`         | `URL`                     | Full URL as received, including `root_path` (see [Framework support](#framework-support)).                                      |
-| `path`        | `str`                     | `url.path`.                                                                                                                     |
-| `root_path`   | `str`                     | The path the app is served under, without a trailing `/`; `""` when there is none. See [Framework support](#framework-support). |
-| `query`       | `QueryParams`             | Parsed from `url.query` on first access.                                                                                        |
-| `path_params` | `dict[str, Any]`          | Converted path parameters.                                                                                                      |
-| `headers`     | `Headers`                 | Request headers.                                                                                                                |
-| `cookies`     | `dict[str, str]`          | Parsed from every `Cookie` header on first access.                                                                              |
-| `client`      | `Address \| None`         | Peer address, when the framework reports it.                                                                                    |
-| `state`       | `dict[str, Any]`          | Per-request storage for middleware and handlers.                                                                                |
-| `identity`    | `Identity \| None`        | Set by authentication middleware; `None` by default.                                                                            |
-| `session`     | `dict[str, Any]`          | Session data from `Sessions` middleware. Raises `RuntimeError` without it.                                                      |
-| `native`      | `Any`                     | The framework's own request object.                                                                                             |
-| `stream()`    | async iterator of `bytes` | Body chunks. Raises `RuntimeError` if the body was already streamed.                                                            |
-| `body()`      | coroutine → `bytes`       | The whole body, cached after the first read.                                                                                    |
-| `text()`      | coroutine → `str`         | The body decoded as UTF-8.                                                                                                      |
-| `json()`      | coroutine → `Any`         | The body decoded as JSON; an empty body gives `None`.                                                                           |
-| `form()`      | coroutine → `FormData`    | The parsed form, cached. Raises `UnsupportedMediaType` for other content types and `BadRequest` (see below).                    |
+| Member          | Type                      | Description                                                                                                                     |
+| --------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `method`        | `str`                     | Upper-case method.                                                                                                              |
+| `url`           | `URL`                     | Full URL as received, including `root_path` (see [Framework support](#framework-support)).                                      |
+| `path`          | `str`                     | `url.path`.                                                                                                                     |
+| `root_path`     | `str`                     | The path the app is served under, without a trailing `/`; `""` when there is none. See [Framework support](#framework-support). |
+| `query`         | `QueryParams`             | Parsed from `url.query` on first access.                                                                                        |
+| `path_params`   | `dict[str, Any]`          | Converted path parameters.                                                                                                      |
+| `headers`       | `Headers`                 | Request headers.                                                                                                                |
+| `cookies`       | `dict[str, str]`          | Parsed from every `Cookie` header on first access.                                                                              |
+| `client`        | `Address \| None`         | Peer address, when the framework reports it.                                                                                    |
+| `state`         | `dict[str, Any]`          | Per-request storage for middleware and handlers.                                                                                |
+| `identity`      | `Identity \| None`        | Set by authentication middleware; `None` by default.                                                                            |
+| `session`       | `dict[str, Any]`          | Session data from `Sessions` middleware. Raises `RuntimeError` without it.                                                      |
+| `native`        | `Any`                     | The framework's own request object.                                                                                             |
+| `max_body_size` | `int \| None`             | The body size limit set by [`MaxBodySize`](#maxbodysize); `None` for no limit.                                                  |
+| `stream()`      | async iterator of `bytes` | Body chunks. Raises `RuntimeError` if the body was already streamed.                                                            |
+| `body()`        | coroutine → `bytes`       | The whole body, cached after the first read.                                                                                    |
+| `text()`        | coroutine → `str`         | The body decoded as UTF-8.                                                                                                      |
+| `json()`        | coroutine → `Any`         | The body decoded as JSON; an empty body gives `None`.                                                                           |
+| `form()`        | coroutine → `FormData`    | The parsed form, cached. Raises `UnsupportedMediaType` for other content types and `BadRequest` (see below).                    |
 
 `form()` parses a multipart body as it streams in and writes each file to its `UploadFile` as it arrives. Text before the first boundary and after the last one is ignored, and a body that ends before its closing boundary keeps the parts completed before the end. Besides syntax errors, `form()` raises `BadRequest` when the boundary is longer than 256 bytes, a part has more than 8 headers or a header line longer than 4224 bytes, or a field name, filename, or field value is not UTF-8.
 

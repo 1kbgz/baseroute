@@ -152,7 +152,24 @@ form = await request.form(max_fields=20, max_part_size=64 * 1024)
 
 The first read parses the form, so its limits are the ones that apply. If middleware calls `request.form()` before the handler runs, the handler's markers have no effect.
 
-The limits do not cap the size of uploaded files, which are written to temporary files as they arrive. To cap the size of a whole request, configure the framework, the server, or a proxy in front of it, for example nginx's `client_max_body_size`. Quart rejects bodies over its `MAX_CONTENT_LENGTH` (16 MiB by default), Litestar over its `request_max_body_size` (10 MB by default), and Tornado over its `max_body_size` (100 MB by default), each with a 413 response. On Robyn, the limits are checked after Robyn has read and parsed the whole multipart body.
+The limits do not cap the size of uploaded files, which are written to temporary files as they arrive. To cap the size of a whole request, see [How to limit the size of request bodies](#how-to-limit-the-size-of-request-bodies). On Robyn, the limits are checked after Robyn has read and parsed the whole multipart body.
+
+### How to limit the size of request bodies
+
+Add `MaxBodySize` with the most bytes a body may have. A larger body gets a 413 response:
+
+```python
+from baseroute import MaxBodySize
+
+api = Router(prefix="/api", middleware=[MaxBodySize(1024 * 1024)])
+
+uploads = Router(prefix="/uploads", middleware=[MaxBodySize(100 * 1024 * 1024)])
+api.include(uploads)
+```
+
+Here every route under `/api` accepts bodies up to 1 MiB, and routes under `/api/uploads` up to 100 MiB, since the innermost `MaxBodySize` applies. A body with a `Content-Length` over the limit is refused before it is read, and one without is refused as soon as it goes over.
+
+Quart, Litestar, and Tornado also have limits of their own, of 16 MiB, 10 MB, and 100 MB by default, which apply first. To accept larger bodies there, raise them too: Quart's `MAX_CONTENT_LENGTH` setting, Litestar's `request_max_body_size`, or Tornado's `max_body_size` when starting the server. Tornado and Robyn read the whole body before baseroute sees it, so to protect their memory, use their limits or a proxy in front of the server, for example nginx's `client_max_body_size`.
 
 ### How to process a large body without loading it into memory
 

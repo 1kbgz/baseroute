@@ -134,6 +134,9 @@
     <a href="#mounted-asgi-apps">Mounted ASGI apps</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#maxbodysize">MaxBodySize</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#cors">CORS</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
@@ -421,6 +424,35 @@
 <p><code class="docutils literal notranslate"><span class="pre">app</span></code> gets a copy of the scope with <code class="docutils literal notranslate"><span class="pre">path</span></code> appended to <code class="docutils literal notranslate"><span class="pre">root_path</span></code>, as Starlette’s <code class="docutils literal notranslate"><span class="pre">Mount</span></code> gives it: <code class="docutils literal notranslate"><span class="pre">path</span></code> keeps the full request path, and <code class="docutils literal notranslate"><span class="pre">app_root_path</span></code> is set to the original <code class="docutils literal notranslate"><span class="pre">root_path</span></code> if not already present. Lifespan events are not sent to mounted apps. A mount without middleware passes requests to <code class="docutils literal notranslate"><span class="pre">app</span></code> directly.</p>
 <p>On FastAPI and Starlette, each mount is a Starlette <code class="docutils literal notranslate"><span class="pre">Mount</span></code> added to <code class="docutils literal notranslate"><span class="pre">app.router.routes</span></code> before the router’s routes, so the app’s own Starlette middleware also runs for it. On Quart, Litestar, and <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>, mounts are matched before the framework’s routing: through <code class="docutils literal notranslate"><span class="pre">app.asgi_app</span></code> on Quart and <code class="docutils literal notranslate"><span class="pre">app.asgi_handler</span></code> on Litestar, and by changing the Falcon app’s class to a subclass with its own <code class="docutils literal notranslate"><span class="pre">__call__</span></code>. The framework’s own middleware does not run for mounted apps there.</p>
 <p>Mounted apps are not part of the <a class="reference internal" href="#openapi"><span class="xref myst">OpenAPI</span></a> document.</p>
+</section>
+<section id="maxbodysize">
+<h3>MaxBodySize<a class="headerlink" href="#maxbodysize" title="Link to this heading">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">MaxBodySize(max_size)</span></code></p>
+<p>A <code class="docutils literal notranslate"><span class="pre">Middleware</span></code> that sets <code class="docutils literal notranslate"><span class="pre">request.max_body_size</span></code> to <code class="docutils literal notranslate"><span class="pre">max_size</span></code>, in bytes, so reading a larger body raises <code class="docutils literal notranslate"><span class="pre">PayloadTooLarge</span></code> (413) with the plain-text detail <code class="docutils literal notranslate"><span class="pre">request</span> <span class="pre">body</span> <span class="pre">is</span> <span class="pre">larger</span> <span class="pre">than</span> <span class="pre">{max_size}</span> <span class="pre">bytes</span></code>. A negative <code class="docutils literal notranslate"><span class="pre">max_size</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>. Websockets are not affected.</p>
+<p>The limit is checked when the body is read, through <code class="docutils literal notranslate"><span class="pre">stream()</span></code>, <code class="docutils literal notranslate"><span class="pre">body()</span></code>, <code class="docutils literal notranslate"><span class="pre">text()</span></code>, <code class="docutils literal notranslate"><span class="pre">json()</span></code>, <code class="docutils literal notranslate"><span class="pre">form()</span></code>, or a body parameter:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Body</p></th>
+<th class="head"><p>Check</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>with a <code class="docutils literal notranslate"><span class="pre">Content-Length</span></code> header</p></td>
+<td><p>refused before any of it is read when the length is over the limit</p></td>
+</tr>
+<tr class="row-odd"><td><p>without one, streamed</p></td>
+<td><p>counted as it arrives, and refused at the chunk that takes it over the limit</p></td>
+</tr>
+<tr class="row-even"><td><p>already read by the framework (Tornado, Robyn)</p></td>
+<td><p>its length</p></td>
+</tr>
+<tr class="row-odd"><td><p>a multipart form parsed by the framework (Robyn)</p></td>
+<td><p>the <code class="docutils literal notranslate"><span class="pre">Content-Length</span></code> header</p></td>
+</tr>
+</tbody>
+</table>
+<p>A body of exactly <code class="docutils literal notranslate"><span class="pre">max_size</span></code> bytes is accepted. A request whose body is never read is not refused. Each <code class="docutils literal notranslate"><span class="pre">MaxBodySize</span></code> overwrites the limit set by the ones outside it, so on a route under several the innermost applies, whether it is larger or smaller.</p>
+<p>The framework’s own limit applies first: Quart refuses bodies over <code class="docutils literal notranslate"><span class="pre">MAX_CONTENT_LENGTH</span></code> (16 MiB by default), Litestar over <code class="docutils literal notranslate"><span class="pre">request_max_body_size</span></code> (10 MB), and Tornado over <code class="docutils literal notranslate"><span class="pre">max_body_size</span></code> (100 MB), each with its own 413 response. Tornado and Robyn read the whole body before baseroute sees it, so on them <code class="docutils literal notranslate"><span class="pre">MaxBodySize</span></code> sets the response but cannot limit memory; their own limits do.</p>
 </section>
 <section id="cors">
 <h3>CORS<a class="headerlink" href="#cors" title="Link to this heading">¶</a></h3>
@@ -1132,23 +1164,27 @@
 <td><p><code class="docutils literal notranslate"><span class="pre">Any</span></code></p></td>
 <td><p>The framework’s own request object.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stream()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">max_body_size</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">int</span> <span class="pre">|</span> <span class="pre">None</span></code></p></td>
+<td><p>The body size limit set by <a class="reference internal" href="#maxbodysize"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">MaxBodySize</span></code></span></a>; <code class="docutils literal notranslate"><span class="pre">None</span></code> for no limit.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stream()</span></code></p></td>
 <td><p>async iterator of <code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
 <td><p>Body chunks. Raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> if the body was already streamed.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">body()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">body()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
 <td><p>The whole body, cached after the first read.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">text()</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">text()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">str</span></code></p></td>
 <td><p>The body decoded as UTF-8.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">json()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">json()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">Any</span></code></p></td>
 <td><p>The body decoded as JSON; an empty body gives <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">form()</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">form()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">FormData</span></code></p></td>
 <td><p>The parsed form, cached. Raises <code class="docutils literal notranslate"><span class="pre">UnsupportedMediaType</span></code> for other content types and <code class="docutils literal notranslate"><span class="pre">BadRequest</span></code> (see below).</p></td>
 </tr>
@@ -1723,6 +1759,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#mounted-asgi-apps">Mounted ASGI apps</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#maxbodysize">MaxBodySize</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#cors">CORS</a>

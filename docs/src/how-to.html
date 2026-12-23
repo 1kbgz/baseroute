@@ -137,6 +137,9 @@
     <a href="#how-to-limit-the-size-of-forms">How to limit the size of forms</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-limit-the-size-of-request-bodies">How to limit the size of request bodies</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-process-a-large-body-without-loading-it-into-memory">How to process a large body without loading it into memory</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
@@ -426,7 +429,21 @@
 </pre></div>
 </div>
 <p>The first read parses the form, so its limits are the ones that apply. If middleware calls <code class="docutils literal notranslate"><span class="pre">request.form()</span></code> before the handler runs, the handler’s markers have no effect.</p>
-<p>The limits do not cap the size of uploaded files, which are written to temporary files as they arrive. To cap the size of a whole request, configure the framework, the server, or a proxy in front of it, for example nginx’s <code class="docutils literal notranslate"><span class="pre">client_max_body_size</span></code>. Quart rejects bodies over its <code class="docutils literal notranslate"><span class="pre">MAX_CONTENT_LENGTH</span></code> (16 MiB by default), Litestar over its <code class="docutils literal notranslate"><span class="pre">request_max_body_size</span></code> (10 MB by default), and Tornado over its <code class="docutils literal notranslate"><span class="pre">max_body_size</span></code> (100 MB by default), each with a 413 response. On Robyn, the limits are checked after Robyn has read and parsed the whole multipart body.</p>
+<p>The limits do not cap the size of uploaded files, which are written to temporary files as they arrive. To cap the size of a whole request, see <a class="reference internal" href="#how-to-limit-the-size-of-request-bodies"><span class="xref myst">How to limit the size of request bodies</span></a>. On Robyn, the limits are checked after Robyn has read and parsed the whole multipart body.</p>
+</section>
+<section id="how-to-limit-the-size-of-request-bodies">
+<h3>How to limit the size of request bodies<a class="headerlink" href="#how-to-limit-the-size-of-request-bodies" title="Link to this heading">¶</a></h3>
+<p>Add <code class="docutils literal notranslate"><span class="pre">MaxBodySize</span></code> with the most bytes a body may have. A larger body gets a 413 response:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaxBodySize</span>
+
+<span class="n">api</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/api"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">MaxBodySize</span><span class="p">(</span><span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span><span class="p">)])</span>
+
+<span class="n">uploads</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/uploads"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">MaxBodySize</span><span class="p">(</span><span class="mi">100</span> <span class="o">*</span> <span class="mi">1024</span> <span class="o">*</span> <span class="mi">1024</span><span class="p">)])</span>
+<span class="n">api</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">uploads</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Here every route under <code class="docutils literal notranslate"><span class="pre">/api</span></code> accepts bodies up to 1 MiB, and routes under <code class="docutils literal notranslate"><span class="pre">/api/uploads</span></code> up to 100 MiB, since the innermost <code class="docutils literal notranslate"><span class="pre">MaxBodySize</span></code> applies. A body with a <code class="docutils literal notranslate"><span class="pre">Content-Length</span></code> over the limit is refused before it is read, and one without is refused as soon as it goes over.</p>
+<p>Quart, Litestar, and Tornado also have limits of their own, of 16 MiB, 10 MB, and 100 MB by default, which apply first. To accept larger bodies there, raise them too: Quart’s <code class="docutils literal notranslate"><span class="pre">MAX_CONTENT_LENGTH</span></code> setting, Litestar’s <code class="docutils literal notranslate"><span class="pre">request_max_body_size</span></code>, or Tornado’s <code class="docutils literal notranslate"><span class="pre">max_body_size</span></code> when starting the server. Tornado and Robyn read the whole body before baseroute sees it, so to protect their memory, use their limits or a proxy in front of the server, for example nginx’s <code class="docutils literal notranslate"><span class="pre">client_max_body_size</span></code>.</p>
 </section>
 <section id="how-to-process-a-large-body-without-loading-it-into-memory">
 <h3>How to process a large body without loading it into memory<a class="headerlink" href="#how-to-process-a-large-body-without-loading-it-into-memory" title="Link to this heading">¶</a></h3>
@@ -1384,6 +1401,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-limit-the-size-of-forms">How to limit the size of forms</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-limit-the-size-of-request-bodies">How to limit the size of request bodies</a>
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-process-a-large-body-without-loading-it-into-memory">How to process a large body without loading it into memory</a>
