@@ -11,7 +11,7 @@ from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
-from ._asgi import PATHSEND, dispatch_mounts, pathsend
+from ._asgi import PATHSEND, dispatch_mounts, pathsend, then
 
 
 class LitestarWebSocket(WebSocket):
@@ -100,6 +100,11 @@ class _Sent:
 
 
 async def _respond(response: Response, native: NativeRequest) -> ASGIApp:
+    out = await _native(response, native)
+    return out if response.background is None else then(out, response.background)
+
+
+async def _native(response: Response, native: NativeRequest) -> ASGIApp:
     if isinstance(response, FileResponse):
         if PATHSEND in (native.scope.get("extensions") or {}):
             return pathsend(response)

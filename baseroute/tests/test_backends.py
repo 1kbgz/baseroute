@@ -748,6 +748,17 @@ def test_basic_auth(server):
         assert (refused.status_code, refused.headers["www-authenticate"]) == (401, 'Basic realm="baseroute", charset="UTF-8"')
 
 
+def test_background_tasks(server, caplog):
+    _, _, client = server
+    assert client.post("/background/a").json() == {"queued": "a"}
+    # a failing task is logged and the next one still runs
+    _until(lambda: client.get("/background/a").json() == ["sync", "async"])
+    assert client.delete("/background/b").status_code == 204
+    _until(lambda: client.get("/background/b").json() == ["deleted"])
+    assert client.put("/background/c").text == "put"
+    _until(lambda: client.get("/background/c").json() == ["response"])
+
+
 def test_auth_websockets(server):
     backend, port, client = server
     if backend == "falcon":

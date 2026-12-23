@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from ._threads import call_sync
+from .background import BackgroundTasks
 from .baseroute import PathPattern, join
 from .exceptions import HTTPException, MethodNotAllowed, NotFound, RequestValidationError, WebSocketDisconnect, WebSocketException
 from .middleware import Middleware, as_middleware
@@ -206,6 +207,7 @@ def _call_handler(
     bind = signature.bind if signature.parameters and signature.reads_body else None
     bind_now = signature.bind_now if signature.parameters and not signature.reads_body else None
     status = info.status
+    background = signature.uses_background
 
     async def call_handler(request: Any) -> Any:
         conn = request if wrap is None else wrap(request)
@@ -223,7 +225,7 @@ def _call_handler(
                 result = await call_sync(handler, **kwargs)
                 if inspect.isawaitable(result):
                     result = await result
-            if status is None:
+            if status is None and not background:
                 if adapter is not None and not isinstance(result, (Response, tuple)):
                     result = adapter.dump(adapter.validate(result))
                     if type(result) is not dict and type(result) is not list:
@@ -232,11 +234,21 @@ def _call_handler(
                 if type(result) is dict or type(result) is list:
                     return json(result, request)
             response = _finish(result, adapter, info)
+            if background:
+                _attach(response, conn._background_tasks)
         except HTTPException as e:
             response = e.to_response()
         return response if respond is None else await respond(response, request)
 
     return call_handler
+
+
+def _attach(response: Response, tasks: BackgroundTasks) -> None:
+    if not tasks.tasks or response.background is tasks:
+        return
+    if response.background is not None:
+        tasks.add_task(response.background)
+    response.background = tasks
 
 
 def _operation(pattern: PathPattern, method: str, entry: _Route, middleware: tuple[Middleware, ...]) -> tuple[Operation, HTTPEndpoint]:

@@ -10,7 +10,7 @@ from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
-from ._asgi import PATHSEND, mounted, pathsend
+from ._asgi import PATHSEND, mounted, pathsend, then
 
 
 class StarletteWebSocket(WebSocket):
@@ -66,6 +66,11 @@ class StarletteRequest(Request):
 
 
 async def _respond(response: Response, native: NativeRequest) -> ASGIApp:
+    out = await _native(response, native)
+    return out if response.background is None else then(out, response.background)
+
+
+async def _native(response: Response, native: NativeRequest) -> ASGIApp:
     if isinstance(response, FileResponse):
         if PATHSEND in native.scope.get("extensions", {}):
             return pathsend(response)

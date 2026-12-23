@@ -95,18 +95,25 @@ class AiohttpWebSocket(WebSocket):
 
 
 async def _respond(response: Response, native: web.Request) -> web.StreamResponse:
-    if not isinstance(response, StreamingResponse):
+    if response.background is None and not isinstance(response, StreamingResponse):
         # aiohttp copies the headers, so they are passed without a copy of their own
         return web.Response(body=response.body, status=response.status, headers=response.headers._items)
+    # written here, so that background tasks start once the response is sent
     out = web.StreamResponse(status=response.status, headers=response.headers.multi_items())
+    if not isinstance(response, StreamingResponse) and response.status >= 200 and response.status not in (204, 304):
+        out.content_length = len(response.body)
     await out.prepare(native)
     # aiohttp would send the body of a HEAD response written here
     if not must_be_empty_body(native.method, response.status):
         if isinstance(response, FileResponse):
             await _send_file(native, out, response)
-        else:
+        elif isinstance(response, StreamingResponse):
             await _write(out, response)
+        else:
+            await out.write(response.body)
     await out.write_eof()
+    if response.background is not None:
+        await response.background()
     return out
 
 

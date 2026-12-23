@@ -104,8 +104,13 @@ def _http(route: CompiledRoute):
         if isinstance(response, FileResponse):
             # the server's wsgi.file_wrapper, when it has one, can send the file with sendfile
             body = wrap_file(native.environ, open(response.path, "rb"), response.chunk_size)  # noqa: SIM115 closed by the server
-            return flask.Response(body, response.status, response.headers.multi_items(), direct_passthrough=True)
-        return flask.Response(response.body if chunks is None else chunks, response.status, response.headers.multi_items())
+            out = flask.Response(body, response.status, response.headers.multi_items(), direct_passthrough=True)
+        else:
+            out = flask.Response(response.body if chunks is None else chunks, response.status, response.headers.multi_items())
+        if response.background is not None:
+            background = response.background
+            out.call_on_close(lambda: run(background()))
+        return out
 
     return view
 
