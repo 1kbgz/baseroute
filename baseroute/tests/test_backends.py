@@ -759,6 +759,19 @@ def test_background_tasks(server, caplog):
     _until(lambda: client.get("/background/c").json() == ["response"])
 
 
+def test_session_store(server):
+    _, _, client = server
+    client.cookies.delete("sid")
+    assert client.post("/stored-session/visit").json() == {"visits": 1}
+    assert client.post("/stored-session/visit").json() == {"visits": 2}
+    # the cookie holds a signed id, not the data
+    assert client.cookies["sid"].count(".") == 1 and "visits" not in client.cookies["sid"]
+    assert client.delete("/stored-session/visit").status_code == 204
+    assert "sid" not in client.cookies
+    assert client.post("/stored-session/visit").json() == {"visits": 1}
+    client.cookies.delete("sid")
+
+
 def test_auth_websockets(server):
     backend, port, client = server
     if backend == "falcon":

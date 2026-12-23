@@ -23,7 +23,7 @@ from .responses import (
     StreamingResponse,
 )
 from .router import Router
-from .sessions import Sessions
+from .sessions import MemorySessionStore, Sessions, SessionStore
 from .status import HTTPStatus, Method, WebSocketClose
 from .websocket import WebSocket
 

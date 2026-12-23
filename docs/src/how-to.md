@@ -485,6 +485,38 @@ router.include(site)
 
 The session is stored in a signed cookie, so it must be JSON-serializable and small (browsers cap a cookie at about 4 KB). Clients can read it but not change it, so do not put secrets in it. Load the secret from your configuration; changing it logs everyone out. Pass `secure=True` when the site is served over HTTPS.
 
+### How to keep sessions on the server
+
+Pass a `store` to `Sessions`. The cookie then holds only a signed session id, and the session data stays on the server, so it can be larger than a cookie, clients cannot read it, and you can end a session by deleting it:
+
+```python
+from baseroute import MemorySessionStore, Sessions
+
+store = MemorySessionStore()
+site = Router(middleware=[Sessions("replace-with-a-long-random-secret", store=store)])
+```
+
+`MemorySessionStore` lives in one process, so with several server processes each has its own sessions. To share sessions between processes or keep them across restarts, write a class with async `load`, `save`, and `delete` methods over your own storage:
+
+```python
+import json
+
+
+class RedisSessionStore:
+    def __init__(self, redis):  # a redis.asyncio client
+        self.redis = redis
+
+    async def load(self, session_id: str) -> dict | None:
+        data = await self.redis.get(f"session:{session_id}")
+        return json.loads(data) if data else None
+
+    async def save(self, session_id: str, data: dict, max_age: int | None) -> None:
+        await self.redis.set(f"session:{session_id}", json.dumps(data), ex=max_age)
+
+    async def delete(self, session_id: str) -> None:
+        await self.redis.delete(f"session:{session_id}")
+```
+
 ### How to log users in with an OpenID Connect provider
 
 Install the `oauth` extra, register your app with the provider, and use `https://<your site>/auth/callback` as the redirect URI. Then include the login routes in a router with `Sessions`, and protect pages with `login.required()`:

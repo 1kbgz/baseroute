@@ -213,9 +213,9 @@ OpenAPI: `openapi_scheme` if given; otherwise `openIdConnect` with `metadata_url
 
 ### Sessions
 
-`Sessions(secret, *, cookie="session", max_age=1209600, path="/", domain=None, secure=False, samesite="lax")`
+`Sessions(secret, *, cookie="session", max_age=1209600, path="/", domain=None, secure=False, samesite="lax", store=None)`
 
-Middleware that loads a session into `request.session` and `ws.session` from a signed cookie.
+Middleware that loads a session into `request.session` and `ws.session` from a signed cookie, or, with a `store`, from the store under the session id in a signed cookie.
 
 | Parameter                              | Description                                                                                                                                                  |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -223,6 +223,7 @@ Middleware that loads a session into `request.session` and `ws.session` from a s
 | `cookie`                               | Cookie name.                                                                                                                                                 |
 | `max_age`                              | Seconds a session stays valid after it was last written, and the cookie's `Max-Age`. `None` makes a browser-session cookie that never expires on the server. |
 | `path`, `domain`, `secure`, `samesite` | Cookie attributes. The cookie is always `HttpOnly`.                                                                                                          |
+| `store`                                | A [`SessionStore`](#session-stores) holding the session data. Without one, the data is in the cookie.                                                        |
 
 The session is a `dict` whose contents must be JSON-serializable. A missing, malformed, tampered, or expired cookie gives an empty session. After an HTTP request, the cookie is set if the session changed and is not empty, deleted if it changed to empty, and left alone otherwise. Websocket middleware loads the session but never writes it.
 
@@ -231,7 +232,23 @@ The session is a `dict` whose contents must be JSON-serializable. A missing, mal
 | `dumps(session)` | The signed cookie value for a session.  |
 | `loads(value)`   | The session in a cookie value, or `{}`. |
 
+`dumps` and `loads` read and write the cookie without a store.
+
+With a `store`, the cookie holds `<session id>.<signature>`, where the id is 32 random bytes in URL-safe base64. A cookie without a valid signature, or with an id the store has no session for, gives an empty session, and writing that session creates a new id. When the session changes, it is saved under its id with `max_age`; when it changes to empty, it is deleted from the store and the cookie is deleted. Deleting a session from the store ends it for the client that holds its id.
+
 `Connection.session` raises `RuntimeError` when no `Sessions` middleware ran for the connection.
+
+### Session stores
+
+`SessionStore` is a protocol with three async methods:
+
+| Method                                  | Description                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `async load(session_id)`                | The stored session `dict`, or `None` when there is none or it expired.                      |
+| `async save(session_id, data, max_age)` | Store `data` under `session_id`, expiring `max_age` seconds from now, or never when `None`. |
+| `async delete(session_id)`              | Remove the session, if any.                                                                 |
+
+`MemorySessionStore(max_sessions=100_000)` keeps sessions in the process's memory, as JSON, so `load` returns a copy. Each server process has its own store, and its sessions end when the process exits. Expired sessions are removed when loaded, and every expired session is removed when a new one is saved into a store holding `max_sessions` or more.
 
 ### OAuthLogin
 

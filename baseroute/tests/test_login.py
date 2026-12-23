@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlparse
 import jwt
 import pytest
 
-from baseroute import Identity, OAuthBearer, OAuthLogin, Request, Response, Router, Sessions
+from baseroute import Identity, MemorySessionStore, OAuthBearer, OAuthLogin, Request, Response, Router, Sessions
 from baseroute.login import _safe_next
 from baseroute.tests.test_router import FakeWebSocket, run_ws
 
@@ -84,6 +84,66 @@ def test_session_on_websockets_and_missing_middleware():
     assert ws.sent == ["ada"]
     with pytest.raises(RuntimeError, match="Sessions"):
         _ = Request("GET", "/").session
+
+
+def test_session_store_round_trip_and_revocation():
+    store = MemorySessionStore()
+    sessions = Sessions("secret", store=store)
+    router = session_router(sessions)
+    first = dispatch(router, "/count")
+    cookie = set_cookie(first)
+    session_id, signature = cookie.rsplit(".", 1)
+    # the cookie holds only the signed id; the data is in the store
+    assert asyncio.run(store.load(session_id)) == {"n": 1}
+    assert dispatch(router, "/count", {"session": cookie}).body == b"2"
+    assert set_cookie(dispatch(router, "/count", {"session": cookie})) == cookie
+    assert dispatch(router, "/read", {"session": cookie}).headers.getall("set-cookie") == []
+    for forged in (f"{session_id}.AAAA", session_id, f"{session_id}x.{signature}", sessions.dumps({"n": 9}), ""):
+        assert dispatch(router, "/read", {"session": forged}).body == b"{}"
+    # deleting from the store ends the session
+    asyncio.run(store.delete(session_id))
+    assert dispatch(router, "/read", {"session": cookie}).body == b"{}"
+    # a session ended in the store gets a new id when written again
+    assert set_cookie(dispatch(router, "/count", {"session": cookie})) != cookie
+
+
+def test_session_store_clear_and_websockets():
+    store = MemorySessionStore()
+    sessions = Sessions("secret", store=store)
+    router = session_router(sessions)
+    cookie = set_cookie(dispatch(router, "/count"))
+    session_id = cookie.rsplit(".", 1)[0]
+    cleared = dispatch(router, "/clear", {"session": cookie})
+    assert "max-age=0" in cleared.headers["set-cookie"].lower()
+    assert asyncio.run(store.load(session_id)) is None
+
+    @router.websocket("/ws")
+    async def ws_handler(ws):
+        await ws.send_text(str(ws.session.get("n", 0)))
+
+    ws = FakeWebSocket("/ws", headers={"cookie": f"session={set_cookie(dispatch(router, '/count'))}"})
+    run_ws(router, ws)
+    assert ws.sent == ["1"]
+
+
+def test_memory_session_store_expiry_and_bound(monkeypatch):
+    store = MemorySessionStore(max_sessions=2)
+    now = [1000.0]
+    monkeypatch.setattr("baseroute.sessions.time.time", lambda: now[0])
+    asyncio.run(store.save("a", {"x": 1}, 10))
+    asyncio.run(store.save("b", {"x": 2}, None))
+    loaded = asyncio.run(store.load("a"))
+    assert loaded is not None
+    loaded["x"] = 99
+    # what load returns is a copy
+    assert asyncio.run(store.load("a")) == {"x": 1}
+    now[0] += 11
+    assert asyncio.run(store.load("a")) is None
+    asyncio.run(store.save("c", {"x": 3}, 10))
+    now[0] += 11
+    # a full store drops expired sessions before adding one
+    asyncio.run(store.save("d", {"x": 4}, 10))
+    assert set(store._sessions) == {"b", "d"}
 
 
 @pytest.mark.parametrize(
