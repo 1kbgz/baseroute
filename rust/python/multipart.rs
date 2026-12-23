@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict, PyList};
+use pyo3::types::{PyBytes, PyDict, PyList, PyMemoryView, PySlice};
 
 use ::baseroute::multipart::{self, Event, Limits, MultipartError, Parser};
 
@@ -37,6 +37,9 @@ pub struct MultipartParser {
     inner: Box<Parser>,
 }
 
+/// The smallest part of a chunk returned as a `memoryview` instead of copied into new bytes.
+const VIEW_MIN: usize = 4096;
+
 #[pymethods]
 impl MultipartParser {
     #[new]
@@ -58,7 +61,8 @@ impl MultipartParser {
 
     /// Parse the next chunk. Returns `(name, value)` for each complete field and
     /// `(name, filename, content_type, headers)` for the start of each file, followed by
-    /// `bytes` of its contents and `None` at its end.
+    /// its contents and `None` at its end. Contents are `chunk` itself, a `memoryview` of
+    /// part of it of at least 4 KiB, or `bytes`.
     fn feed<'py>(
         &mut self,
         py: Python<'py>,
@@ -66,6 +70,9 @@ impl MultipartParser {
     ) -> PyResult<Bound<'py, PyList>> {
         let data = chunk.as_bytes();
         let out = PyList::empty(py);
+        // a view of the chunk, made the first time a large part of it is returned: copying a large slice into new
+        // bytes costs far more than the view, and a small one less
+        let mut view: Option<Bound<'py, PyAny>> = None;
         for event in self.inner.feed(data).map_err(parse_error)? {
             match event {
                 Event::Field { name, value } => out.append((utf8(&name)?, utf8(&value)?))?,
@@ -88,6 +95,15 @@ impl MultipartParser {
                 }
                 Event::Data(Cow::Borrowed(part)) if part.len() == data.len() => {
                     out.append(chunk)?
+                }
+                Event::Data(Cow::Borrowed(part)) if part.len() >= VIEW_MIN => {
+                    let start = part.as_ptr() as usize - data.as_ptr() as usize;
+                    let view = match &view {
+                        Some(view) => view,
+                        None => view.insert(PyMemoryView::from(chunk.as_any())?.into_any()),
+                    };
+                    let slice = PySlice::new(py, start as isize, (start + part.len()) as isize, 1);
+                    out.append(view.get_item(slice)?)?
                 }
                 Event::Data(part) => out.append(PyBytes::new(py, &part))?,
                 Event::FileEnd => out.append(py.None())?,

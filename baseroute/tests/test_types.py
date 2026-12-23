@@ -36,7 +36,7 @@ from baseroute import (
     UploadFile,
     WebSocketClose,
 )
-from baseroute.baseroute import unquote_pairs
+from baseroute.baseroute import MultipartParser, unquote_pairs
 from baseroute.datastructures import Headers, QueryParams, parse_cookies
 
 
@@ -234,6 +234,19 @@ def test_multipart_split_at_every_offset():
     for i in range(len(body) + 1):
         assert parse_multipart("multipart/form-data; boundary=XyZ", [body[:i], body[i:]]) == whole, i
     assert parse_multipart("multipart/form-data; boundary=XyZ", [body[i : i + 1] for i in range(len(body))]) == whole
+
+
+def test_multipart_large_parts_of_a_chunk():
+    # parts of a chunk of at least 4 KiB are passed on as views of it instead of copies
+    first = bytes(range(256)) * 40 + b"\r\n--XyZ-"
+    second = b"y" * 5000
+    body = multipart("XyZ", [("a", "a.bin", None, first), ("small", "s.bin", None, b"tiny"), ("b", "b.bin", None, second)])
+    expected = [("a", first), ("small", b"tiny"), ("b", second)]
+    for chunks in ([body], [body[:3000], body[3000:]], [body[:-6000], body[-6000:]], [body[i : i + 4096] for i in range(0, len(body), 4096)]):
+        assert [(k, v[4]) for k, v in parse_multipart("multipart/form-data; boundary=XyZ", chunks)] == expected
+    contents = [type(e) for e in MultipartParser(b"XyZ", 10, 10, 1024).feed(body) if not isinstance(e, tuple | None)]
+    # the first file arrives in two parts, split where its contents look like the start of a boundary
+    assert contents == [memoryview, bytes, bytes, memoryview]
 
 
 def test_multipart_edge_cases():

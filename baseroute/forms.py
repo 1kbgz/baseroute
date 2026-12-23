@@ -63,7 +63,7 @@ async def _parse_multipart(boundary: bytes, chunks: AsyncIterator[bytes], max_fi
         parser = MultipartParser(boundary, max_files, max_fields, max_part_size)
         async for chunk in chunks:
             for event in parser.feed(chunk):
-                if isinstance(event, bytes):
+                if isinstance(event, (bytes, memoryview)):
                     upload.file.write(event)
                     upload.size += len(event)
                 elif event is None:
