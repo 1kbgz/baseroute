@@ -1,4 +1,6 @@
 import pytest
+from starlette.applications import Starlette
+from starlette.testclient import TestClient
 
 from baseroute import Request, Router
 
@@ -8,17 +10,17 @@ def build() -> Router:
 
     @api.get("/users/{id:int}/files/{rest:path}", name="user-file")
     def user_file(id: int, rest: str):
-        return {}
+        return {"id": id, "rest": rest}
 
     @api.get("/search")
     def search():
-        return {}
+        return {"search": True}
 
     v1 = Router(prefix="/v1")
 
     @v1.get("/items/{slug}")
     def item(slug: str):
-        return {}
+        return {"slug": slug}
 
     api.include(v1, prefix="/shop")
     return api
@@ -32,19 +34,27 @@ def test_paths_with_prefixes_and_encoding():
     assert api.url_path_for("item", slug="y z&ü") == "/api/shop/v1/items/y%20z%26%C3%BC"
 
 
+def test_built_paths_route_back_to_their_handlers():
+    api = build()
+    client = TestClient(api.apply(Starlette()))
+    assert client.get(api.url_path_for("user-file", id=3, rest="a b/c.txt")).json() == {"id": 3, "rest": "a b/c.txt"}
+    assert client.get(api.url_path_for("search")).json() == {"search": True}
+    assert client.get(api.url_path_for("item", slug="y z&ü")).json() == {"slug": "y z&ü"}
+
+
 def test_names_follow_the_last_compile():
     api = build()
     api.compile()
 
     @api.get("/late")
     def late():
-        return {}
+        return {"late": True}
 
     # the router is lazy: a route added after compile is known after the next one
     with pytest.raises(KeyError):
         api.url_path_for("late")
-    api.compile()
-    assert api.url_path_for("late") == "/api/late"
+    client = TestClient(api.apply(Starlette()))
+    assert client.get(api.url_path_for("late")).json() == {"late": True}
 
 
 @pytest.mark.parametrize(
