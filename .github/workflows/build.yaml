@@ -184,7 +184,7 @@ jobs:
       - name: Setup Python
         uses: actions-ext/python/setup@fb98dab1f2c7df3a66fa52c2bdf5525ec28b2c4e
         with:
-          version: "3.11"
+          version: "3.12"
 
       - name: Setup Rust
         uses: actions-ext/rust/setup@af6343171cd1a86c4183da96de7eb96e15599662

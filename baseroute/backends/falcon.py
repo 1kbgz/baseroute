@@ -11,7 +11,7 @@ from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 from ._asgi import dispatch_mounts
-from ._sync import AfterClose, read_chunks, run_response
+from ._sync import AfterClose, LazyChunks, WSGIRequest, run_response
 
 
 class FalconWebSocket(WebSocket):
@@ -84,16 +84,20 @@ def _write(resp, response: Response) -> None:
         resp.append_header(k, v)
 
 
-def _wsgi_body(req):
+class FalconWSGIRequest(WSGIRequest, FalconRequest):
+    pass
+
+
+def _wsgi_input(req):
     # bounded_stream needs a content length; servers that de-chunk input mark it as terminated instead
     if req.content_length is None and req.env.get("wsgi.input_terminated"):
-        return read_chunks(req.stream)
-    return read_chunks(req.bounded_stream)
+        return req.stream
+    return req.bounded_stream
 
 
 def _wsgi_request(native) -> Request:
     req, _, path_params = native
-    return FalconRequest(req, path_params, _wsgi_body(req))
+    return FalconWSGIRequest(req, path_params, LazyChunks(_wsgi_input, req))
 
 
 async def _wsgi_respond(response: Response, native) -> Response:

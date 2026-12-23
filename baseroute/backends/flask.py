@@ -11,7 +11,7 @@ from ..requests import Request
 from ..responses import FileResponse, Response, dumps
 from ..router import CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
-from ._sync import read_chunks, run, run_response
+from ._sync import LazyChunks, WSGIRequest, run, run_response
 
 _ids = itertools.count()
 
@@ -52,7 +52,11 @@ class FlaskWebSocket(WebSocket):
             self.native.sock.shutdown(SHUT_WR)
 
 
-class FlaskRequest(Request):
+def _input(native):
+    return native.stream
+
+
+class FlaskRequest(WSGIRequest):
     """Reads the url, headers and client from flask's request when first used."""
 
     def __init__(self, native, path_params: dict):
@@ -60,7 +64,7 @@ class FlaskRequest(Request):
         self.method = native.method
         self.path_params = path_params
         self.state = {}
-        self._stream = read_chunks(native.stream)
+        self._stream = LazyChunks(_input, native)
 
     def _read_url(self) -> str:
         return self.native.url

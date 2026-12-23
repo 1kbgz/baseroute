@@ -2,8 +2,9 @@
 
 Run with `make benchmark-check`; it needs oha on PATH. The native and baseroute servers run side by side and short loads
 alternate between them, so drift on a shared machine hits both. Overhead is the median of several rounds. A framework
-with an endpoint over its limit is measured again with new server processes, and fails only if the same endpoint is
-over its limit both times. On Linux both servers run on the first CPU and oha on the others. Robyn passes each request
+with an endpoint over its limit is measured again with new server processes and three times as many rounds, and fails
+only if that endpoint's median over the rounds of both measurements is over its limit. Single rounds can swing by 10 to
+15% either way, so a median of a few rounds can land several points from the true overhead. On Linux both servers run on the first CPU and oha on the others. Robyn passes each request
 between two threads, and its speed depends on where the kernel puts them, so two Robyn servers sharing several CPUs could
 measure 15 to 30% apart on every endpoint. On one CPU they get the same placement.
 
@@ -37,7 +38,7 @@ def _rps(port: int, endpoint: str) -> float:
     return _oha(OHA, f"http://127.0.0.1:{port}{path}", method, body, DURATION, CONCURRENCY)[0]
 
 
-def _measure(framework: str) -> dict[str, list[float]]:
+def _measure(framework: str, rounds: int = ROUNDS) -> dict[str, list[float]]:
     """Return native req/s divided by baseroute req/s, minus one, for each round of each endpoint."""
     if len(CPUS) > 1:
         os.sched_setaffinity(0, CPUS[:1])
@@ -50,7 +51,7 @@ def _measure(framework: str) -> dict[str, list[float]]:
             for port in ports.values():
                 _rps(port, endpoint)
         samples: dict[str, list[float]] = {endpoint: [] for endpoint in ENDPOINTS}
-        for i in range(ROUNDS):
+        for i in range(rounds):
             for endpoint in ENDPOINTS:
                 order = ("native", "baseroute") if i % 2 == 0 else ("baseroute", "native")
                 rps = {variant: _rps(ports[variant], endpoint) for variant in order}
@@ -73,9 +74,10 @@ def _over(samples: dict[str, list[float]], limits: dict[str, float]) -> dict[str
 @pytest.mark.parametrize("framework", FRAMEWORKS)
 def test_overhead(framework):
     limits = {endpoint: KNOWN.get(framework, {}).get(endpoint, LIMIT) for endpoint in ENDPOINTS}
-    over = _over(_measure(framework), limits)
+    samples = _measure(framework)
+    over = _over(samples, limits)
     if over:
         print(f"\n{framework}: {', '.join(over.values())}, measuring again", end="")
-        again = _over(_measure(framework), limits)
-        over = {e: again[e] for e in over if e in again}
+        again = _measure(framework, ROUNDS * 3)
+        over = _over({e: samples[e] + again[e] for e in over}, limits)
     assert not over, f"{framework}: baseroute is slower than native by more than the limit: {', '.join(over.values())}"
