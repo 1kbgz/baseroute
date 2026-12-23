@@ -786,6 +786,10 @@ def build_router() -> Router:
     router.include(errors)
     router.include(bare)
 
+    @router.get("/links/{slug}/{rest:path}", name="link")
+    def link(request: Request, slug: str, rest: str):
+        return {"path": router.url_path_for("link", slug=slug, rest=rest), "url": router.url_for(request, "link", slug=slug, rest=rest)}
+
     return router
 
 

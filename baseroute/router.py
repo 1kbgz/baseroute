@@ -1,12 +1,16 @@
 import functools
 import inspect
+import re
 from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 from ._threads import call_sync
 from .background import BackgroundTasks
 from .baseroute import PathPattern, join
+from .connection import Connection
+from .datastructures import URL
 from .exceptions import HTTPException, MethodNotAllowed, NotFound, RequestValidationError, WebSocketDisconnect, WebSocketException
 from .middleware import Middleware, as_middleware
 from .models import Adapter, adapter_for, is_model
@@ -43,6 +47,9 @@ class RouteInfo:
     responses: Mapping[int | str, Any] = field(default_factory=dict)
     openapi_extra: Mapping[str, Any] | None = None
     """Merged into the generated operation: mappings merge, lists extend, other values replace."""
+
+
+_PARAM = re.compile(r"\{(\w+)(:path)?\}")
 
 
 @dataclass(frozen=True)
@@ -406,6 +413,8 @@ class Router:
         self._entries: list[_Route | _WebSocketRoute | _Mount | _Include] = []
         self._middleware: list[Middleware] = [as_middleware(m) for m in middleware]
         self._exception_handlers: dict[Any, Callable[..., Any]] = {}
+        # route names to path patterns, as of the last compile
+        self._url_names: dict[str, PathPattern] | None = None
 
     def add_route(
         self,
@@ -560,7 +569,43 @@ class Router:
                 allow = ", ".join([*endpoints, Method.OPTIONS])
                 entry = _Route(path, (Method.OPTIONS,), _default_options(allow), info=RouteInfo(include_in_schema=False))
                 _, endpoints[Method.OPTIONS] = _operation(pattern, Method.OPTIONS, entry, middleware, handlers)
+        self._url_names = self._names()
         return [_group(*group) for group in groups.values()], list(sockets.values())
+
+    def _names(self) -> dict[str, PathPattern]:
+        names: dict[str, PathPattern] = {}
+        for path, entry, _, _ in self._flatten("", (), (), {}):
+            if isinstance(entry, _Route):
+                names.setdefault(entry.info.name or getattr(entry.handler, "__name__", ""), PathPattern(path))
+        return names
+
+    def url_path_for(self, name: str, /, **path_params: Any) -> str:
+        """The path of the route named `name`, with `path_params` filled in and percent-encoded.
+
+        A route's name is its `name` option, or else its handler's `__name__`. Paths include the prefixes of this router
+        and the routers included in it, as of the last `compile` or `apply`; before either, they are worked out on each call.
+        Raises `KeyError` for an unknown name and `ValueError` for missing, extra, or invalid parameters.
+        """
+        names = self._url_names if self._url_names is not None else self._names()
+        if name not in names:
+            raise KeyError(f"no route named {name!r}")
+        pattern = names[name]
+        expected = {param for param, _ in pattern.params}
+        if set(path_params) != expected:
+            raise ValueError(f"route {name!r} takes path parameters {sorted(expected)}, not {sorted(path_params)}")
+        values = {key: str(value) for key, value in path_params.items()}
+        if pattern.convert(values) is None:
+            raise ValueError(f"path parameters {values} do not match {pattern.template}")
+
+        def fill(match: re.Match) -> str:
+            # a path converter's value may hold slashes; any other value is one segment
+            return quote(values[match[1]], safe="/" if match[2] else "")
+
+        return _PARAM.sub(fill, pattern.render("starlette"))
+
+    def url_for(self, conn: Connection, name: str, /, **path_params: Any) -> URL:
+        """The absolute URL of the route named `name` for a request or websocket: its scheme, host, `root_path`, and `url_path_for`."""
+        return URL(f"{conn.url.scheme}://{conn.url.netloc}{conn.root_path}{self.url_path_for(name, **path_params)}")
 
     def compile_mounts(self) -> list[CompiledMount]:
         """Resolve prefixes and middleware for the mounted apps."""
