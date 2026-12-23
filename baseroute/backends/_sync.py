@@ -98,11 +98,11 @@ def _complete(runner: _Runner, coro: Coroutine[Any, Any, T], context: contextvar
     loop._thread_id = threading.get_ident()
     asyncio.events._set_running_loop(loop)
     try:
-        if _EAGER:
-            task = asyncio.Task(coro, loop=loop, context=context, eager_start=True)
-        else:
+        if not _EAGER:
             task = loop.create_task(coro, context=context)
             loop._ready.pop()._run()
+        else:  # pragma: no cover - only Python 3.12 and later take this branch, and CI measures coverage on 3.11
+            task = asyncio.Task(coro, loop=loop, context=context, eager_start=True)
     finally:
         asyncio.events._set_running_loop(None)
         loop._thread_id = None
