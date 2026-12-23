@@ -3,6 +3,8 @@
 //! A [`Parser`] is fed the body in chunks. It returns each form field whole once its part
 //! ends, and the contents of each file as they arrive, so memory stays bounded by the
 //! fields and the chunk size. Between chunks it holds back only a possible partial boundary.
+//! [`Limits`] cap the number of fields and files and the size of each field, and the parser
+//! stops with an error at the first chunk that crosses one.
 //!
 //! The grammar follows python-multipart's parser: CR and LF before the first boundary are
 //! skipped, a preamble before the first boundary and an epilogue after the last one are
@@ -24,12 +26,43 @@ pub const MAX_HEADER_SIZE: usize = 4096 + 128;
 /// Raw `(name, value)` pairs: a part's headers or a header's parameters.
 pub type Pairs = Vec<(Vec<u8>, Vec<u8>)>;
 
+/// Limits on one form, checked as the body arrives.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct MultipartError(&'static str);
+pub struct Limits {
+    /// Most parts with a filename.
+    pub max_files: usize,
+    /// Most parts without a filename.
+    pub max_fields: usize,
+    /// Largest value of a part without a filename, in bytes. File contents are not held in
+    /// memory, so they have no limit.
+    pub max_part_size: usize,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MultipartError {
+    /// The body is not valid multipart.
+    Malformed(&'static str),
+    /// The body has more files, more fields or a larger field than its [`Limits`] allow.
+    TooManyFiles(usize),
+    TooManyFields(usize),
+    PartTooLarge(usize),
+}
 
 impl fmt::Display for MultipartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.0)
+        // the limit messages are Starlette's
+        match self {
+            MultipartError::Malformed(message) => f.write_str(message),
+            MultipartError::TooManyFiles(n) => {
+                write!(f, "Too many files. Maximum number of files is {n}.")
+            }
+            MultipartError::TooManyFields(n) => {
+                write!(f, "Too many fields. Maximum number of fields is {n}.")
+            }
+            MultipartError::PartTooLarge(n) => {
+                write!(f, "Part exceeded maximum size of {}KB.", n / 1024)
+            }
+        }
     }
 }
 
@@ -95,6 +128,9 @@ pub struct Parser {
     delimiter: Vec<u8>,
     finder: memmem::Finder<'static>,
     state: State,
+    limits: Limits,
+    files: usize,
+    fields: usize,
     header_count: usize,
     header_size: usize,
     header_name: Vec<u8>,
@@ -109,12 +145,14 @@ fn is_token(b: u8) -> bool {
 }
 
 impl Parser {
-    pub fn new(boundary: &[u8]) -> Result<Self, MultipartError> {
+    pub fn new(boundary: &[u8], limits: Limits) -> Result<Self, MultipartError> {
         if boundary.len() > MAX_BOUNDARY_LENGTH {
-            return Err(MultipartError("boundary is longer than 256 bytes"));
+            return Err(MultipartError::Malformed(
+                "boundary is longer than 256 bytes",
+            ));
         }
         if boundary.contains(&b'\r') || boundary.contains(&b'\n') {
-            return Err(MultipartError("boundary contains CR or LF"));
+            return Err(MultipartError::Malformed("boundary contains CR or LF"));
         }
         let delimiter = [b"\r\n--", boundary].concat();
         let finder = memmem::Finder::new(&delimiter).into_owned();
@@ -122,6 +160,9 @@ impl Parser {
             delimiter,
             finder,
             state: State::Start,
+            limits,
+            files: 0,
+            fields: 0,
             header_count: 0,
             header_size: 0,
             header_name: Vec::new(),
@@ -146,7 +187,7 @@ impl Parser {
                 },
                 State::StartBoundary(n) if n + 2 < len => {
                     if c != self.delimiter[n + 2] {
-                        return Err(MultipartError("expected boundary"));
+                        return Err(MultipartError::Malformed("expected boundary"));
                     }
                     self.state = State::StartBoundary(n + 1);
                     i += 1;
@@ -159,20 +200,20 @@ impl Parser {
                             cr: false,
                             in_part: false,
                         },
-                        _ => return Err(MultipartError("expected CRLF after boundary")),
+                        _ => return Err(MultipartError::Malformed("expected CRLF after boundary")),
                     };
                     i += 1;
                 }
                 State::StartBoundaryCr => {
                     if c != b'\n' {
-                        return Err(MultipartError("expected CRLF after boundary"));
+                        return Err(MultipartError::Malformed("expected CRLF after boundary"));
                     }
                     self.begin_part();
                     i += 1;
                 }
                 State::EndBoundary => {
                     if c != b'-' {
-                        return Err(MultipartError("expected -- after boundary"));
+                        return Err(MultipartError::Malformed("expected -- after boundary"));
                     }
                     self.state = State::End;
                     i += 1;
@@ -235,7 +276,7 @@ impl Parser {
                     } else {
                         self.header_count += 1;
                         if self.header_count > MAX_HEADER_COUNT {
-                            return Err(MultipartError("too many headers in a part"));
+                            return Err(MultipartError::Malformed("too many headers in a part"));
                         }
                         self.header_size = 0;
                         self.state = State::HeaderName;
@@ -243,9 +284,9 @@ impl Parser {
                 }
                 State::HeadersAlmostDone => {
                     if c != b'\n' {
-                        return Err(MultipartError("expected LF at end of headers"));
+                        return Err(MultipartError::Malformed("expected LF at end of headers"));
                     }
-                    self.headers_finished(&mut events);
+                    self.headers_finished(&mut events)?;
                     self.state = State::PartData {
                         matched: 2,
                         suffix: None,
@@ -257,12 +298,14 @@ impl Parser {
                     let end = memchr(b':', &chunk[i..]).map_or(chunk.len(), |at| i + at);
                     self.grow_header(end - i + usize::from(end < chunk.len()))?;
                     if !chunk[i..end].iter().all(|&b| is_token(b)) {
-                        return Err(MultipartError("invalid character in header name"));
+                        return Err(MultipartError::Malformed(
+                            "invalid character in header name",
+                        ));
                     }
                     self.header_name.extend_from_slice(&chunk[i..end]);
                     if end < chunk.len() {
                         if self.header_name.is_empty() {
-                            return Err(MultipartError("empty header name"));
+                            return Err(MultipartError::Malformed("empty header name"));
                         }
                         self.state = State::HeaderValueStart;
                         i = end + 1;
@@ -282,7 +325,7 @@ impl Parser {
                     let end = memchr(b'\r', &chunk[i..]).map_or(chunk.len(), |at| i + at);
                     self.grow_header(end - i)?;
                     if memchr(b'\n', &chunk[i..end]).is_some() {
-                        return Err(MultipartError("bare LF in header"));
+                        return Err(MultipartError::Malformed("bare LF in header"));
                     }
                     self.header_value.extend_from_slice(&chunk[i..end]);
                     if end < chunk.len() {
@@ -297,7 +340,7 @@ impl Parser {
                 }
                 State::HeaderValueAlmostDone => {
                     if c != b'\n' {
-                        return Err(MultipartError("expected LF at end of header"));
+                        return Err(MultipartError::Malformed("expected LF at end of header"));
                     }
                     self.state = State::HeaderFieldStart;
                     i += 1;
@@ -310,7 +353,7 @@ impl Parser {
                             (held, chunk.len() - held)
                         }
                     };
-                    self.data(Cow::Borrowed(&chunk[i..end]), &mut events);
+                    self.data(Cow::Borrowed(&chunk[i..end]), &mut events)?;
                     self.state = State::PartData {
                         matched,
                         suffix: None,
@@ -373,7 +416,7 @@ impl Parser {
                     let mut held =
                         self.delimiter[if virtual_crlf { 2 } else { 0 }..matched].to_vec();
                     held.extend(suffix);
-                    self.data(Cow::Owned(held), &mut events);
+                    self.data(Cow::Owned(held), &mut events)?;
                     self.state = State::PartData {
                         matched: 0,
                         suffix: None,
@@ -384,13 +427,19 @@ impl Parser {
                     match c {
                         b' ' | b'\t' => {}
                         b'\r' => self.state = State::BoundaryPadding { cr: true, in_part },
-                        _ => return Err(MultipartError("expected CRLF after boundary padding")),
+                        _ => {
+                            return Err(MultipartError::Malformed(
+                                "expected CRLF after boundary padding",
+                            ))
+                        }
                     }
                     i += 1;
                 }
                 State::BoundaryPadding { cr: true, in_part } => {
                     if c != b'\n' {
-                        return Err(MultipartError("expected CRLF after boundary padding"));
+                        return Err(MultipartError::Malformed(
+                            "expected CRLF after boundary padding",
+                        ));
                     }
                     if in_part {
                         self.end_part(&mut events);
@@ -407,7 +456,9 @@ impl Parser {
     /// Check the body is complete enough: some boundary must have been found.
     pub fn finish(&self) -> Result<(), MultipartError> {
         match self.state {
-            State::Preamble(_) => Err(MultipartError("no boundary found in multipart body")),
+            State::Preamble(_) => Err(MultipartError::Malformed(
+                "no boundary found in multipart body",
+            )),
             _ => Ok(()),
         }
     }
@@ -424,7 +475,7 @@ impl Parser {
     fn grow_header(&mut self, size: usize) -> Result<(), MultipartError> {
         self.header_size += size;
         if self.header_size > MAX_HEADER_SIZE {
-            return Err(MultipartError("header too large"));
+            return Err(MultipartError::Malformed("header too large"));
         }
         Ok(())
     }
@@ -436,7 +487,7 @@ impl Parser {
         self.state = State::HeaderFieldStart;
     }
 
-    fn headers_finished(&mut self, events: &mut Vec<Event<'_>>) {
+    fn headers_finished(&mut self, events: &mut Vec<Event<'_>>) -> Result<(), MultipartError> {
         let headers = std::mem::take(&mut self.headers);
         let header = |name: &[u8]| {
             headers
@@ -454,6 +505,10 @@ impl Parser {
         let name = option(b"name").unwrap_or_default();
         match option(b"filename") {
             Some(filename) => {
+                self.files += 1;
+                if self.files > self.limits.max_files {
+                    return Err(MultipartError::TooManyFiles(self.limits.max_files));
+                }
                 let content_type = header(b"content-type")
                     .unwrap_or(b"application/octet-stream")
                     .to_vec();
@@ -465,18 +520,35 @@ impl Parser {
                     headers,
                 });
             }
-            None => self.field = Some((name, Vec::new())),
+            None => {
+                self.fields += 1;
+                if self.fields > self.limits.max_fields {
+                    return Err(MultipartError::TooManyFields(self.limits.max_fields));
+                }
+                self.field = Some((name, Vec::new()));
+            }
         }
+        Ok(())
     }
 
-    fn data<'a>(&mut self, data: Cow<'a, [u8]>, events: &mut Vec<Event<'a>>) {
+    fn data<'a>(
+        &mut self,
+        data: Cow<'a, [u8]>,
+        events: &mut Vec<Event<'a>>,
+    ) -> Result<(), MultipartError> {
         if data.is_empty() {
-            return;
+            return Ok(());
         }
         match &mut self.field {
-            Some((_, value)) => value.extend_from_slice(&data),
+            Some((_, value)) => {
+                if value.len() + data.len() > self.limits.max_part_size {
+                    return Err(MultipartError::PartTooLarge(self.limits.max_part_size));
+                }
+                value.extend_from_slice(&data)
+            }
             None => events.push(Event::Data(data)),
         }
+        Ok(())
     }
 
     fn end_part(&mut self, events: &mut Vec<Event<'_>>) {
@@ -582,13 +654,19 @@ pub fn parse_options_header(value: &[u8]) -> (Vec<u8>, Pairs) {
 mod tests {
     use super::*;
 
+    const NO_LIMITS: Limits = Limits {
+        max_files: usize::MAX,
+        max_fields: usize::MAX,
+        max_part_size: usize::MAX,
+    };
+
     /// Feed `body` split at `cuts` and collect the form: fields and files as `(name, value)`.
     fn parse_split(
         boundary: &str,
         body: &[u8],
         cuts: &[usize],
     ) -> Result<Vec<(String, String)>, MultipartError> {
-        let mut parser = Parser::new(boundary.as_bytes())?;
+        let mut parser = Parser::new(boundary.as_bytes(), NO_LIMITS)?;
         let mut form = Vec::new();
         let mut file: Option<(String, Vec<u8>)> = None;
         let mut start = 0;
@@ -674,7 +752,7 @@ Content-Disposition: form-data; name=\"empty\"; filename=\"e.bin\"\r\n\r\n\
 
     #[test]
     fn whole_chunks_are_borrowed() {
-        let mut parser = Parser::new(b"b").unwrap();
+        let mut parser = Parser::new(b"b", NO_LIMITS).unwrap();
         parser
             .feed(b"--b\r\nContent-Disposition: form-data; name=f; filename=x\r\n\r\n")
             .unwrap();
@@ -698,7 +776,7 @@ Content-Disposition: form-data; name=\"empty\"; filename=\"e.bin\"\r\n\r\n\
 
     #[test]
     fn file_headers() {
-        let mut parser = Parser::new(b"b").unwrap();
+        let mut parser = Parser::new(b"b", NO_LIMITS).unwrap();
         let events = parser
             .feed(b"--b\r\ncontent-type:  text/plain \r\nContent-Disposition: form-data; name=f; filename=\"a b.txt\"\r\nX-A:\r\n\r\n")
             .unwrap();
@@ -818,13 +896,132 @@ Content-Disposition: form-data; name=\"empty\"; filename=\"e.bin\"\r\n\r\n\
         )
         .is_ok());
         assert_eq!(
-            Parser::new(&[b'b'; 257]).err().unwrap().to_string(),
+            Parser::new(&[b'b'; 257], NO_LIMITS)
+                .err()
+                .unwrap()
+                .to_string(),
             "boundary is longer than 256 bytes"
         );
         assert_eq!(
-            Parser::new(b"a\rb").err().unwrap().to_string(),
+            Parser::new(b"a\rb", NO_LIMITS).err().unwrap().to_string(),
             "boundary contains CR or LF"
         );
+    }
+
+    /// Feed each chunk to a parser with `limits` and return the error and the index of the
+    /// chunk that raised it, or None if the whole body parses.
+    fn limit_error(limits: Limits, chunks: &[&[u8]]) -> Option<(String, usize)> {
+        let mut parser = Parser::new(b"b", limits).unwrap();
+        for (at, chunk) in chunks.iter().enumerate() {
+            if let Err(e) = parser.feed(chunk) {
+                return Some((e.to_string(), at));
+            }
+        }
+        None
+    }
+
+    fn field(value: &[u8]) -> Vec<u8> {
+        [
+            b"--b\r\nContent-Disposition: form-data; name=a\r\n\r\n",
+            value,
+            b"\r\n",
+        ]
+        .concat()
+    }
+
+    fn file(value: &[u8]) -> Vec<u8> {
+        [
+            b"--b\r\nContent-Disposition: form-data; name=f; filename=x\r\n\r\n",
+            value,
+            b"\r\n",
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn limits() {
+        let limits = Limits {
+            max_files: 2,
+            max_fields: 3,
+            max_part_size: 4,
+        };
+        let form = |fields: usize, files: usize, size: usize| {
+            [
+                field(&b"v".repeat(size)).repeat(fields),
+                file(b"contents longer than the part size").repeat(files),
+                b"--b--".to_vec(),
+            ]
+            .concat()
+        };
+        // each limit exactly reached parses
+        assert_eq!(limit_error(limits, &[&form(3, 2, 4)]), None);
+        assert_eq!(
+            limit_error(limits, &[&form(4, 0, 1)]).unwrap().0,
+            "Too many fields. Maximum number of fields is 3."
+        );
+        assert_eq!(
+            limit_error(limits, &[&form(0, 3, 1)]).unwrap().0,
+            "Too many files. Maximum number of files is 2."
+        );
+        assert_eq!(
+            limit_error(limits, &[&form(1, 0, 5)]).unwrap().0,
+            "Part exceeded maximum size of 0KB."
+        );
+        assert_eq!(
+            MultipartError::PartTooLarge(1024 * 1024).to_string(),
+            "Part exceeded maximum size of 1024KB."
+        );
+    }
+
+    #[test]
+    fn many_tiny_fields_stop_at_the_first_over_the_limit() {
+        let limits = Limits {
+            max_fields: 1000,
+            ..NO_LIMITS
+        };
+        let one = b"--b\r\n\r\n\r\n";
+        let mut chunks: Vec<&[u8]> = vec![one; 1000];
+        chunks.push(b"--b--");
+        assert_eq!(limit_error(limits, &chunks), None);
+        // the error comes with the headers of field 1001, before any of its value
+        chunks.insert(1000, b"--b\r\n\r\n");
+        chunks.push(b"never read");
+        assert_eq!(
+            limit_error(limits, &chunks),
+            Some((
+                "Too many fields. Maximum number of fields is 1000.".into(),
+                1000
+            ))
+        );
+    }
+
+    #[test]
+    fn a_large_field_stops_at_the_chunk_that_crosses_the_limit() {
+        let limits = Limits {
+            max_part_size: 1024,
+            ..NO_LIMITS
+        };
+        let head = field(b"");
+        let head = &head[..head.len() - 2];
+        let kb = [b'v'; 256];
+        let mut chunks: Vec<&[u8]> = vec![head];
+        chunks.extend([&kb[..]; 4]);
+        chunks.push(b"\r\n--b--");
+        assert_eq!(limit_error(limits, &chunks), None);
+        chunks.insert(5, b"v");
+        assert_eq!(
+            limit_error(limits, &chunks),
+            Some(("Part exceeded maximum size of 1KB.".into(), 5))
+        );
+        // bytes held back as a possible delimiter count once they turn out to be data
+        let held: Vec<&[u8]> = vec![head, &kb, &kb, &kb, &kb[..255], b"\r\n-", b"x"];
+        assert_eq!(
+            limit_error(limits, &held),
+            Some(("Part exceeded maximum size of 1KB.".into(), 6))
+        );
+        // file contents are streamed out, so they have no size limit
+        let big = file(&[b'v'; 4096]);
+        assert_eq!(limit_error(limits, &[&big, b"--b--"]), None);
     }
 
     #[test]

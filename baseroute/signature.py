@@ -13,7 +13,7 @@ from .connection import Identity
 from .datastructures import FormData, UploadFile
 from .exceptions import RequestValidationError, Unauthorized
 from .models import Adapter, ValidationFailure, adapter_for, is_model, parse_json
-from .params import Body, Param
+from .params import Body, File, Form, Param
 from .requests import Request
 
 __all__ = ("Parameter", "Signature")
@@ -70,6 +70,10 @@ def _optional_base(annotation: Any) -> Any:
 
 
 def _source(name: str, annotation: Any, marker: Param | None, path_names: set[str], connection: type) -> str:
+    if isinstance(marker, Form):
+        expected = UploadFile if isinstance(marker, File) else FormData
+        if _optional_base(annotation) is not expected:
+            raise TypeError(f"{type(marker).__name__}() is for {expected.__name__} parameters, not {name}: {annotation!r}")
     if marker is not None:
         return "json" if isinstance(marker, Body) else marker.location
     base = _optional_base(annotation)
@@ -108,7 +112,15 @@ class Signature:
             )
             adapter = adapter_for(validated) if needs_adapter else None
             self.parameters.append(Parameter(name, source, annotation, param.default, marker, adapter))
-        self._readers = [(p, _READERS[p.source](p), p.source in _BODIES) for p in self.parameters]
+        # the form is parsed once, so every parameter that reads it uses the same limits
+        limits = [p.marker.limits for p in self.parameters if isinstance(p.marker, Form)]
+        if any(other != limits[0] for other in limits):
+            raise TypeError(f"{handler!r} gives different form limits on different parameters")
+        form_limits = limits[0] if limits else {}
+        self._readers = [
+            (p, _READERS[p.source](p, form_limits) if p.source in ("form", "file") else _READERS[p.source](p), p.source in _BODIES)
+            for p in self.parameters
+        ]
         bodies = [p for p in self.parameters if p.source in _BODIES]
         if len(bodies) > 1 and not all(p.source in ("form", "file") for p in bodies):
             raise TypeError(f"{handler!r} reads the request body more than one way: {[p.name for p in bodies]}")
@@ -255,24 +267,24 @@ def _body(p: Parameter) -> Reader:
     return read
 
 
-def _form(p: Parameter) -> Reader:
+def _form(p: Parameter, limits: dict[str, int]) -> Reader:
     async def read(conn: Any) -> Any:
-        return await conn.form()
+        return await conn.form(**limits)
 
     return read
 
 
-def _file(p: Parameter) -> Reader:
+def _file(p: Parameter, limits: dict[str, int]) -> Reader:
     wire = p.wire
 
     async def read(conn: Any) -> Any:
-        upload = (await conn.form()).get(wire)
+        upload = (await conn.form(**limits)).get(wire)
         return upload if isinstance(upload, UploadFile) else MISSING
 
     return read
 
 
-_READERS: dict[str, Callable[[Parameter], Reader]] = {
+_READERS: dict[str, Callable[..., Reader]] = {
     "connection": _connection,
     "identity": _identity,
     "background": _background,

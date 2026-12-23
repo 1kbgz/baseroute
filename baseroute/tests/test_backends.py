@@ -381,6 +381,26 @@ def test_urlencoded_form(server):
     assert client.post("/api/upload", data={"a": "1", "b": "two words"}).json() == {"a": "1", "b": "two words"}
 
 
+def test_form_limits(server):
+    _, _, client = server
+    limited = "/api/upload/limited"
+    ok = client.post(limited, data={"a": "x" * 1024, "b": "2"}, files={"f": ("one.txt", b"x" * 4096)})
+    assert ok.status_code == 200 and ok.json() == {"items": 3}
+    for kwargs, detail in [
+        ({"data": {"a": "1", "b": "2", "c": "3"}, "files": {"f": ("one.txt", b"1")}}, "Too many fields. Maximum number of fields is 2."),
+        ({"files": [("f", ("one.txt", b"1")), ("g", ("two.txt", b"2"))]}, "Too many files. Maximum number of files is 1."),
+        ({"data": {"a": "x" * 1025}, "files": {"f": ("one.txt", b"1")}}, "Part exceeded maximum size of 1KB."),
+        ({"data": {"a": "1", "b": "2", "c": "3"}}, "Too many fields. Maximum number of fields is 2."),
+        ({"data": {"a": "x" * 1023}}, "Field exceeded maximum size of 1KB."),
+    ]:
+        r = client.post(limited, **kwargs)
+        assert (r.status_code, r.text) == (400, detail), kwargs
+    # the defaults allow 1000 fields
+    assert client.post("/api/upload", data={f"f{i}": "" for i in range(1000)}, files={"f": ("one.txt", b"1")}).status_code == 200
+    r = client.post("/api/upload", data={f"f{i}": "" for i in range(1001)}, files={"f": ("one.txt", b"1")})
+    assert (r.status_code, r.text) == (400, "Too many fields. Maximum number of fields is 1000.")
+
+
 def test_streaming_request(server):
     _, _, client = server
     r = client.post("/api/count", content=iter([b"x" * 70000, b"y" * 30000]))

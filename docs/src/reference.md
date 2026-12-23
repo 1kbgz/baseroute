@@ -338,7 +338,7 @@ Each parameter is filled from the first source that applies:
 | annotated `Identity`                                                           | `request.identity`; 401 if it is `None` and the parameter has no default |
 | annotated `BackgroundTasks`                                                    | a new [`BackgroundTasks`](#background-tasks) for this request            |
 | annotated `bytes`                                                              | `await request.body()`                                                   |
-| annotated `FormData`                                                           | `await request.form()`                                                   |
+| annotated `FormData`                                                           | `await request.form()`, with the limits of the handler's `Form` marker   |
 | annotated `UploadFile`                                                         | the file in the form field of the same name                              |
 | annotated with a [model type](#route-options)                                  | the JSON body, validated as that type                                    |
 | any other                                                                      | the query parameter of the same name, validated as its annotation        |
@@ -364,6 +364,10 @@ Used as `Annotated[T, Marker(...)]`. Every marker takes `alias`, `description`, 
 | `Cookie()`                            | request cookies                                                                      | `alias`, else the parameter name                                                     |
 | `Path()`                              | path parameters                                                                      | `alias`, else the parameter name                                                     |
 | `Body(media_type="application/json")` | the JSON body, for types that are not model types, such as `int`                     | not used                                                                             |
+| `Form(**limits)`                      | the form, for a `FormData` parameter                                                 | not used                                                                             |
+| `File(**limits)`                      | the file in a form field, for an `UploadFile` parameter                              | `alias`, else the parameter name                                                     |
+
+`Form` and `File` take the limits of `request.form()` as keyword arguments with the same defaults: `max_files=1000`, `max_fields=1000`, `max_part_size=1048576`. A handler's form is parsed once, so every `FormData` and `UploadFile` parameter of the handler uses the limits of its `Form` and `File` markers, and those markers must all give the same limits. `compile` and `apply` raise `TypeError` when they differ, and when a `Form` marker is on a parameter that is not `FormData` or a `File` marker on one that is not `UploadFile`.
 
 ### Return values
 
@@ -404,9 +408,19 @@ Backends construct requests; handlers receive them.
 | `body()`      | coroutine → `bytes`       | The whole body, cached after the first read.                                                                                    |
 | `text()`      | coroutine → `str`         | The body decoded as UTF-8.                                                                                                      |
 | `json()`      | coroutine → `Any`         | The body decoded as JSON; an empty body gives `None`.                                                                           |
-| `form()`      | coroutine → `FormData`    | The parsed form, cached. Raises `UnsupportedMediaType` for other content types and `BadRequest` for malformed multipart bodies. |
+| `form()`      | coroutine → `FormData`    | The parsed form, cached. Raises `UnsupportedMediaType` for other content types and `BadRequest` (see below).                    |
 
 `form()` parses a multipart body as it streams in and writes each file to its `UploadFile` as it arrives. Text before the first boundary and after the last one is ignored, and a body that ends before its closing boundary keeps the parts completed before the end. Besides syntax errors, `form()` raises `BadRequest` when the boundary is longer than 256 bytes, a part has more than 8 headers or a header line longer than 4224 bytes, or a field name, filename, or field value is not UTF-8.
+
+`form(*, max_files=1000, max_fields=1000, max_part_size=1048576)` stops reading the body and raises `BadRequest` (400) as soon as the form crosses one of its limits. The detail is plain text, worded as Starlette words it:
+
+| Limit           | Applies to                                                                                                  | Detail                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `max_files`     | multipart parts with a filename                                                                             | `Too many files. Maximum number of files is {max_files}.`                                                                                        |
+| `max_fields`    | multipart parts without a filename; non-empty `&`-separated fields of an urlencoded body                    | `Too many fields. Maximum number of fields is {max_fields}.`                                                                                     |
+| `max_part_size` | the value of a multipart part without a filename; the encoded `name=value` of an urlencoded field, in bytes | `Part exceeded maximum size of {max_part_size // 1024}KB.` (multipart), `Field exceeded maximum size of {max_part_size // 1024}KB.` (urlencoded) |
+
+A form with exactly the maximum number of files or fields, or a field of exactly `max_part_size` bytes, is accepted. File contents have no size limit: they are written to each `UploadFile`, which keeps up to 1 MiB in memory and the rest in a temporary file. A form already parsed is returned whatever limits a later call passes.
 
 ## Responses
 
@@ -605,7 +619,7 @@ Mounted ASGI apps are not in the document.
 
 Tornado passes the body on as it arrives, up to its `max_body_size` (100 MB by default). Robyn's Rust server reads the whole body before it calls Python, and Robyn's `Request` (as of 0.88) exposes only the complete `body`, so `request.stream()` yields it as one chunk.
 
-Robyn parses multipart bodies itself: `FormData` keys uploaded files by filename instead of field name, with content type `application/octet-stream`.
+Robyn parses multipart bodies itself: `FormData` keys uploaded files by filename instead of field name, with content type `application/octet-stream`. `form()` checks its limits against the form Robyn parsed, so a form over a limit gets the same 400 response as on other frameworks, but only after Robyn has read and parsed the whole body. Robyn keeps one value per field name, so repeated field names count once. Urlencoded bodies are parsed by baseroute on every framework.
 
 Robyn passes path parameters and query strings on without percent-decoding them ([Robyn issue #1438](https://github.com/sparckles/Robyn/issues/1438)). baseroute decodes both, so handlers get the same values as on other frameworks.
 

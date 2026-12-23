@@ -64,10 +64,16 @@ class Request(Connection):
     async def json(self) -> Any:
         return json.loads(await self.body() or b"null")
 
-    async def form(self) -> FormData:
-        """Parse an urlencoded or multipart body. Raises UnsupportedMediaType for other content types."""
+    async def form(self, *, max_files: int = 1000, max_fields: int = 1000, max_part_size: int = 1024 * 1024) -> FormData:
+        """Parse an urlencoded or multipart body. Raises UnsupportedMediaType for other content types.
+
+        Raises BadRequest as soon as the body has more than `max_files` files or `max_fields` other fields, or a field
+        larger than `max_part_size` bytes. The form is parsed once: later calls return it whatever limits they pass.
+        """
         if self._form is None:
-            self._form = await parse_form(self.headers.get("content-type", ""), self.stream())
+            self._form = await parse_form(
+                self.headers.get("content-type", ""), self.stream(), max_files=max_files, max_fields=max_fields, max_part_size=max_part_size
+            )
         return self._form
 
     def __repr__(self) -> str:

@@ -114,6 +114,46 @@ async def upload_report(form: FormData, report: UploadFile):
 
 This works for both `application/x-www-form-urlencoded` and `multipart/form-data` bodies. If the `report` field is missing or is not a file, the request gets a 422 response. Give the parameter a default of `None` to make it optional. Other content types return 415.
 
+### How to limit the size of forms
+
+By default a form may have 1000 files, 1000 other fields, and fields of up to 1 MiB each. A request over a limit gets a 400 response, and parsing stops at the limit without reading the rest of the body. To change the limits on a route, add a `Form` marker to its `FormData` parameter, or a `File` marker to an `UploadFile` parameter:
+
+```python
+from typing import Annotated
+
+from baseroute import File, Form, FormData, UploadFile
+
+
+@router.post("/contact")
+async def contact(form: Annotated[FormData, Form(max_files=0, max_fields=10, max_part_size=16 * 1024)]):
+    return {"subject": form["subject"]}
+
+
+@router.post("/avatar")
+async def avatar(image: Annotated[UploadFile, File(max_files=1, max_fields=0)]):
+    return {"bytes": image.size}
+```
+
+To use the same limits on every route of a router, define the annotation once and use it in each handler:
+
+```python
+SmallForm = Annotated[FormData, Form(max_fields=20, max_part_size=64 * 1024)]
+
+
+@router.post("/feedback")
+async def feedback(form: SmallForm): ...
+```
+
+In a handler or middleware that reads the form itself, pass the limits to `request.form()`:
+
+```python
+form = await request.form(max_fields=20, max_part_size=64 * 1024)
+```
+
+The first read parses the form, so its limits are the ones that apply. If middleware calls `request.form()` before the handler runs, the handler's markers have no effect.
+
+The limits do not cap the size of uploaded files, which are written to temporary files as they arrive. To cap the size of a whole request, configure the framework, the server, or a proxy in front of it, for example nginx's `client_max_body_size`. Quart rejects bodies over its `MAX_CONTENT_LENGTH` (16 MiB by default), Litestar over its `request_max_body_size` (10 MB by default), and Tornado over its `max_body_size` (100 MB by default), each with a 413 response. On Robyn, the limits are checked after Robyn has read and parsed the whole multipart body.
+
 ### How to process a large body without loading it into memory
 
 Iterate over `request.stream()` in an async handler:

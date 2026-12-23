@@ -9,6 +9,7 @@ from robyn.ws import WebSocketDisconnect as NativeDisconnect
 from ..baseroute import unquote_pairs
 from ..datastructures import Address, FormData, QueryParams, UploadFile
 from ..exceptions import WebSocketDisconnect
+from ..forms import check_limits
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledRoute, CompiledWebSocket
@@ -67,8 +68,11 @@ def _url(scheme: str, host: str, path: str, query: list[tuple[str, str]]) -> str
     return f"{scheme or 'http'}://{host}{path}" + (f"?{urlencode(query)}" if query else "")
 
 
-def _form(request) -> FormData | None:
-    """Robyn parses multipart bodies itself and discards the raw body. Files are keyed by filename and have no content type."""
+def _form(request, max_files: int, max_fields: int, max_part_size: int) -> FormData | None:
+    """Robyn parses multipart bodies itself and discards the raw body. Files are keyed by filename and have no content type.
+
+    The limits are checked once Robyn has parsed the whole body.
+    """
     if not (request.headers.get("content-type") or "").startswith("multipart/form-data"):
         return None
     items: list[tuple[str, str | UploadFile]] = list(request.form_data.items())
@@ -78,7 +82,7 @@ def _form(request) -> FormData | None:
         upload.file.seek(0)
         upload.size = len(data)
         items.append((filename, upload))
-    return FormData(items)
+    return check_limits(FormData(items), max_files, max_fields, max_part_size)
 
 
 class RobynRequest(Request):
@@ -113,10 +117,10 @@ class RobynRequest(Request):
     def _read_client(self) -> Address | None:
         return Address(self.native.ip_addr) if self.native.ip_addr else None
 
-    async def form(self) -> FormData:
+    async def form(self, *, max_files: int = 1000, max_fields: int = 1000, max_part_size: int = 1024 * 1024) -> FormData:
         if self._form is None:
-            self._form = _form(self.native)
-        return await super().form()
+            self._form = _form(self.native, max_files, max_fields, max_part_size)
+        return await super().form(max_files=max_files, max_fields=max_fields, max_part_size=max_part_size)
 
 
 def _headers(pairs: list[tuple[str, str]]) -> Headers:
