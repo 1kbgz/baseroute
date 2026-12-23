@@ -250,6 +250,9 @@
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-mount-routes-under-a-prefix">How to mount routes under a prefix</a>
   </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-run-behind-a-proxy-that-serves-the-app-under-a-path">How to run behind a proxy that serves the app under a path</a>
+  </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#benchmarks">Benchmarks</a>
   </li>
@@ -673,7 +676,7 @@
 </pre></div>
 </div>
 <p>A browser that opens <code class="docutils literal notranslate"><span class="pre">/account</span></code> without being signed in is sent to the provider and comes back to <code class="docutils literal notranslate"><span class="pre">/account</span></code> afterwards. Requests from scripts and API clients get 401 instead. Link to <code class="docutils literal notranslate"><span class="pre">/auth/login?next=/somewhere</span></code> to start a login yourself, and to <code class="docutils literal notranslate"><span class="pre">/auth/logout</span></code> to end one.</p>
-<p>If your app runs behind a proxy that changes the host or scheme, pass <code class="docutils literal notranslate"><span class="pre">redirect_uri=</span></code> with the exact URL registered with the provider.</p>
+<p>If your app runs behind a proxy that changes the host or scheme, pass <code class="docutils literal notranslate"><span class="pre">redirect_uri=</span></code> with the exact URL registered with the provider. A path prefix given to the server as its root path is added for you; see <a class="reference internal" href="#how-to-run-behind-a-proxy-that-serves-the-app-under-a-path"><span class="xref myst">How to run behind a proxy that serves the app under a path</span></a>.</p>
 </section>
 <section id="how-to-log-users-in-with-an-oauth-provider-without-openid-connect">
 <h3>How to log users in with an OAuth provider without OpenID Connect<a class="headerlink" href="#how-to-log-users-in-with-an-oauth-provider-without-openid-connect" title="Link to this heading">¶</a></h3>
@@ -997,6 +1000,35 @@
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">api</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">admin</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">"/admin"</span><span class="p">,</span> <span class="n">tags</span><span class="o">=</span><span class="p">[</span><span class="s2">"admin"</span><span class="p">],</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">APIKey</span><span class="p">({</span><span class="s2">"admin-k3y"</span><span class="p">:</span> <span class="s2">"admin"</span><span class="p">})])</span>
 </pre></div>
 </div>
+<p>A route with the path <code class="docutils literal notranslate"><span class="pre">/</span></code> is served at the prefix itself: <code class="docutils literal notranslate"><span class="pre">/api/v1</span></code>. To serve it at <code class="docutils literal notranslate"><span class="pre">/api/v1/</span></code> instead, as FastAPI does, create the router that holds the route with <code class="docutils literal notranslate"><span class="pre">trailing_slash=True</span></code>:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">last</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">trailing_slash</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">last</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)(</span><span class="k">lambda</span><span class="p">:</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">])</span>
+
+<span class="n">api</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/api/v1"</span><span class="p">)</span>
+<span class="n">api</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">last</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">"/last"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>This serves <code class="docutils literal notranslate"><span class="pre">/api/v1/last/</span></code>. A request for <code class="docutils literal notranslate"><span class="pre">/api/v1/last</span></code> gets a redirect on FastAPI, Starlette, Flask, and Quart, the same route on Robyn and Litestar, and 404 elsewhere; the <a class="reference internal" href="reference.html#path-templates"><span class="std std-ref">reference</span></a> lists each case.</p>
+</section>
+<section id="how-to-run-behind-a-proxy-that-serves-the-app-under-a-path">
+<h3>How to run behind a proxy that serves the app under a path<a class="headerlink" href="#how-to-run-behind-a-proxy-that-serves-the-app-under-a-path" title="Link to this heading">¶</a></h3>
+<p>When a proxy serves the app at <code class="docutils literal notranslate"><span class="pre">https://example.com/inventory/</span></code>, keep the routes as they are and tell the server about the prefix in the form it expects:</p>
+<ul class="simple">
+<li><p>uvicorn (FastAPI, Starlette, Quart, Litestar): have the proxy strip <code class="docutils literal notranslate"><span class="pre">/inventory</span></code> from the path and run <code class="docutils literal notranslate"><span class="pre">uvicorn</span> <span class="pre">app:app</span> <span class="pre">--root-path</span> <span class="pre">/inventory</span></code>.</p></li>
+<li><p>gunicorn (Flask, Falcon): have the proxy pass the full path and run <code class="docutils literal notranslate"><span class="pre">SCRIPT_NAME=/inventory</span> <span class="pre">gunicorn</span> <span class="pre">app:app</span></code>. gunicorn moves the prefix from the path to <code class="docutils literal notranslate"><span class="pre">SCRIPT_NAME</span></code>.</p></li>
+<li><p>Any WSGI server: have the proxy strip the prefix and send <code class="docutils literal notranslate"><span class="pre">X-Forwarded-Prefix:</span> <span class="pre">/inventory</span></code>, and wrap the WSGI app in werkzeug’s <code class="docutils literal notranslate"><span class="pre">ProxyFix</span></code> with <code class="docutils literal notranslate"><span class="pre">x_prefix=1</span></code>, for example <code class="docutils literal notranslate"><span class="pre">app.wsgi_app</span> <span class="pre">=</span> <span class="pre">ProxyFix(app.wsgi_app,</span> <span class="pre">x_prefix=1)</span></code> on Flask.</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">request.root_path</span></code> is then <code class="docutils literal notranslate"><span class="pre">/inventory</span></code>, and <code class="docutils literal notranslate"><span class="pre">request.url</span></code> and <code class="docutils literal notranslate"><span class="pre">request.path</span></code> include it. Use it for links and redirects you build yourself:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">RedirectResponse</span><span class="p">,</span> <span class="n">Request</span>
+
+
+<span class="nd">@router</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/old"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">old</span><span class="p">(</span><span class="n">request</span><span class="p">:</span> <span class="n">Request</span><span class="p">):</span>
+    <span class="k">return</span> <span class="n">RedirectResponse</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">request</span><span class="o">.</span><span class="n">root_path</span><span class="si">}</span><span class="s2">/items"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>baseroute adds the prefix itself to the <code class="docutils literal notranslate"><span class="pre">OAuthLogin</span></code> redirects and callback URL, to the redirect from <code class="docutils literal notranslate"><span class="pre">login.required()</span></code>, and to the Swagger UI and ReDoc pages served for <code class="docutils literal notranslate"><span class="pre">OpenAPI</span></code>, whose document then lists <code class="docutils literal notranslate"><span class="pre">/inventory</span></code> under <code class="docutils literal notranslate"><span class="pre">servers</span></code>. FastAPI’s own docs pages do the same.</p>
+<p>Tornado, aiohttp, and Robyn have no root path setting. For those, have the proxy pass the full path and give the router the prefix, <code class="docutils literal notranslate"><span class="pre">Router(prefix=&quot;/inventory&quot;)</span></code>. Falcon’s ASGI app does not remove the root path before matching routes; see <a class="reference internal" href="reference.html#framework-support"><span class="std std-ref">Framework support</span></a>.</p>
 </section>
 </section>
 <section id="benchmarks">
@@ -1196,6 +1228,9 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#how-to-mount-routes-under-a-prefix">How to mount routes under a prefix</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#how-to-run-behind-a-proxy-that-serves-the-app-under-a-path">How to run behind a proxy that serves the app under a path</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#benchmarks">Benchmarks</a>

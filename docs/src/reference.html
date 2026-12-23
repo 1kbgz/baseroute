@@ -211,8 +211,8 @@
 <p>Everything listed here is importable from the top-level <code class="docutils literal notranslate"><span class="pre">baseroute</span></code> package.</p>
 <section id="router">
 <h2>Router<a class="headerlink" href="#router" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">Router(prefix:</span> <span class="pre">str</span> <span class="pre">=</span> <span class="pre">&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">middleware=(),</span> <span class="pre">tags=())</span></code></p>
-<p>Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until <code class="docutils literal notranslate"><span class="pre">apply</span></code>. <code class="docutils literal notranslate"><span class="pre">middleware</span></code> takes the same values as the <code class="docutils literal notranslate"><span class="pre">middleware</span></code> method. <code class="docutils literal notranslate"><span class="pre">tags</span></code> are added before each route’s own tags, on this router’s routes and those of every router included in it.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Router(prefix:</span> <span class="pre">str</span> <span class="pre">=</span> <span class="pre">&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">middleware=(),</span> <span class="pre">tags=(),</span> <span class="pre">trailing_slash=False)</span></code></p>
+<p>Records routes, websocket routes, middleware, and included routers. Nothing is registered with a framework until <code class="docutils literal notranslate"><span class="pre">apply</span></code>. <code class="docutils literal notranslate"><span class="pre">middleware</span></code> takes the same values as the <code class="docutils literal notranslate"><span class="pre">middleware</span></code> method. <code class="docutils literal notranslate"><span class="pre">tags</span></code> are added before each route’s own tags, on this router’s routes and those of every router included in it. <code class="docutils literal notranslate"><span class="pre">trailing_slash</span></code> sets how this router’s routes with the path <code class="docutils literal notranslate"><span class="pre">/</span></code> are joined to a prefix; see <a class="reference internal" href="#path-templates"><span class="xref myst">Path templates</span></a>.</p>
 <table class="docutils align-default">
 <thead>
 <tr class="row-odd"><th class="head"><p>Method</p></th>
@@ -603,13 +603,13 @@
 <td><p>Scopes requested at login.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">redirect_uri</span></code></p></td>
-<td><p>Callback URL sent to the provider. Defaults to the request’s scheme and host followed by <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/callback</span></code>.</p></td>
+<td><p>Callback URL sent to the provider. Defaults to the request’s scheme, host, and <code class="docutils literal notranslate"><span class="pre">root_path</span></code> followed by <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/callback</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">prefix</span></code></p></td>
 <td><p>Path prefix of the login routes.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">after_logout</span></code></p></td>
-<td><p>Where <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/logout</span></code> redirects.</p></td>
+<td><p>Where <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/logout</span></code> redirects. A path starting with a single <code class="docutils literal notranslate"><span class="pre">/</span></code> is prefixed with the request’s <code class="docutils literal notranslate"><span class="pre">root_path</span></code>.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">token_auth</span></code></p></td>
 <td><p>How the client authenticates to the token endpoint: <code class="docutils literal notranslate"><span class="pre">client_secret_basic</span></code> (HTTP Basic) or <code class="docutils literal notranslate"><span class="pre">client_secret_post</span></code> (form fields).</p></td>
@@ -633,7 +633,7 @@
 <td><p>A <code class="docutils literal notranslate"><span class="pre">Router</span></code> with the routes below. Include it without a prefix in a router that has <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> middleware.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">required()</span></code></p></td>
-<td><p>Middleware setting <code class="docutils literal notranslate"><span class="pre">identity</span></code> from the session. Without a signed-in user: a <code class="docutils literal notranslate"><span class="pre">GET</span></code> or <code class="docutils literal notranslate"><span class="pre">HEAD</span></code> request whose <code class="docutils literal notranslate"><span class="pre">Accept</span></code> header contains <code class="docutils literal notranslate"><span class="pre">text/html</span></code> gets a 303 redirect to <code class="docutils literal notranslate"><span class="pre">&lt;prefix&gt;/login?next=&lt;path</span> <span class="pre">and</span> <span class="pre">query&gt;</span></code>; other requests and websockets get 401.</p></td>
+<td><p>Middleware setting <code class="docutils literal notranslate"><span class="pre">identity</span></code> from the session. Without a signed-in user: a <code class="docutils literal notranslate"><span class="pre">GET</span></code> or <code class="docutils literal notranslate"><span class="pre">HEAD</span></code> request whose <code class="docutils literal notranslate"><span class="pre">Accept</span></code> header contains <code class="docutils literal notranslate"><span class="pre">text/html</span></code> gets a 303 redirect to <code class="docutils literal notranslate"><span class="pre">&lt;root_path&gt;&lt;prefix&gt;/login?next=&lt;path</span> <span class="pre">and</span> <span class="pre">query&gt;</span></code>; other requests and websockets get 401.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">access_token(request)</span></code></p></td>
 <td><p>The user’s access token, or <code class="docutils literal notranslate"><span class="pre">None</span></code> without one. When the token expires within 30 seconds and a refresh token is stored, it is refreshed first and the session updated.</p></td>
@@ -651,7 +651,7 @@
 </thead>
 <tbody>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;/login?next=</span></code></p></td>
-<td><p>Stores a new state, nonce, PKCE verifier, and <code class="docutils literal notranslate"><span class="pre">next</span></code> in the session, then 303-redirects to the authorization endpoint. <code class="docutils literal notranslate"><span class="pre">next</span></code> must be a path on this site; anything else becomes <code class="docutils literal notranslate"><span class="pre">/</span></code>.</p></td>
+<td><p>Stores a new state, nonce, PKCE verifier, and <code class="docutils literal notranslate"><span class="pre">next</span></code> in the session, then 303-redirects to the authorization endpoint. <code class="docutils literal notranslate"><span class="pre">next</span></code> must be a path on this site, including any <code class="docutils literal notranslate"><span class="pre">root_path</span></code>; anything else, or no <code class="docutils literal notranslate"><span class="pre">next</span></code>, becomes <code class="docutils literal notranslate"><span class="pre">&lt;root_path&gt;/</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;prefix&gt;/callback</span></code></p></td>
 <td><p>Consumes the stored login attempt, exchanges the code for tokens, and signs the user in, then 303-redirects to <code class="docutils literal notranslate"><span class="pre">next</span></code>.</p></td>
@@ -729,7 +729,34 @@
 </tbody>
 </table>
 <p>A value that fails conversion produces a 404 response (HTTP) or a close with code 1008 (websocket).</p>
-<p>Prefixes from <code class="docutils literal notranslate"><span class="pre">Router(prefix=...)</span></code> and <code class="docutils literal notranslate"><span class="pre">include(...,</span> <span class="pre">prefix=...)</span></code> are joined with the route path. A trailing <code class="docutils literal notranslate"><span class="pre">/</span></code> on a prefix is ignored, and a route path of <code class="docutils literal notranslate"><span class="pre">/</span></code> resolves to the prefix itself.</p>
+<p>Prefixes from <code class="docutils literal notranslate"><span class="pre">Router(prefix=...)</span></code> and <code class="docutils literal notranslate"><span class="pre">include(...,</span> <span class="pre">prefix=...)</span></code> are joined with the route path. A trailing <code class="docutils literal notranslate"><span class="pre">/</span></code> on a prefix is ignored. A route path of <code class="docutils literal notranslate"><span class="pre">/</span></code> resolves to the prefix itself (<code class="docutils literal notranslate"><span class="pre">/last</span></code>), or, on a router created with <code class="docutils literal notranslate"><span class="pre">trailing_slash=True</span></code>, to the prefix followed by <code class="docutils literal notranslate"><span class="pre">/</span></code> (<code class="docutils literal notranslate"><span class="pre">/last/</span></code>), as in FastAPI. Without a prefix it is <code class="docutils literal notranslate"><span class="pre">/</span></code> either way.</p>
+<p>A request whose path differs from a route’s only by a trailing slash is handled by the framework:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Framework</p></th>
+<th class="head"><p>Route <code class="docutils literal notranslate"><span class="pre">/last/</span></code>, request <code class="docutils literal notranslate"><span class="pre">/last</span></code></p></th>
+<th class="head"><p>Route <code class="docutils literal notranslate"><span class="pre">/last</span></code>, request <code class="docutils literal notranslate"><span class="pre">/last/</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>FastAPI, Starlette</p></td>
+<td><p>307 redirect to <code class="docutils literal notranslate"><span class="pre">/last/</span></code></p></td>
+<td><p>307 redirect to <code class="docutils literal notranslate"><span class="pre">/last</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Flask, Quart</p></td>
+<td><p>308 redirect to <code class="docutils literal notranslate"><span class="pre">/last/</span></code></p></td>
+<td><p>404</p></td>
+</tr>
+<tr class="row-even"><td><p>Robyn, Litestar</p></td>
+<td><p>matches the route</p></td>
+<td><p>matches the route</p></td>
+</tr>
+<tr class="row-odd"><td><p>Tornado, Falcon (WSGI and ASGI), aiohttp</p></td>
+<td><p>404</p></td>
+<td><p>404</p></td>
+</tr>
+</tbody>
+</table>
 <section id="pathpattern">
 <h3>PathPattern<a class="headerlink" href="#pathpattern" title="Link to this heading">¶</a></h3>
 <p><code class="docutils literal notranslate"><span class="pre">PathPattern(template:</span> <span class="pre">str)</span></code>, implemented in Rust.</p>
@@ -873,7 +900,7 @@
 </section>
 <section id="request">
 <h2>Request<a class="headerlink" href="#request" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">Request(method,</span> <span class="pre">url,</span> <span class="pre">*,</span> <span class="pre">path_params=None,</span> <span class="pre">headers=(),</span> <span class="pre">client=None,</span> <span class="pre">body=b&quot;&quot;,</span> <span class="pre">stream=None,</span> <span class="pre">form=None,</span> <span class="pre">native=None)</span></code></p>
+<p><code class="docutils literal notranslate"><span class="pre">Request(method,</span> <span class="pre">url,</span> <span class="pre">*,</span> <span class="pre">path_params=None,</span> <span class="pre">headers=(),</span> <span class="pre">client=None,</span> <span class="pre">body=b&quot;&quot;,</span> <span class="pre">stream=None,</span> <span class="pre">form=None,</span> <span class="pre">root_path=&quot;&quot;,</span> <span class="pre">native=None)</span></code></p>
 <p>Backends construct requests; handlers receive them.</p>
 <table class="docutils align-default">
 <thead>
@@ -889,65 +916,69 @@
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">url</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">URL</span></code></p></td>
-<td><p>Full URL as received.</p></td>
+<td><p>Full URL as received, including <code class="docutils literal notranslate"><span class="pre">root_path</span></code> (see <a class="reference internal" href="#framework-support"><span class="xref myst">Framework support</span></a>).</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">str</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">url.path</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">query</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">root_path</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">str</span></code></p></td>
+<td><p>The path the app is served under, without a trailing <code class="docutils literal notranslate"><span class="pre">/</span></code>; <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code> when there is none. See <a class="reference internal" href="#framework-support"><span class="xref myst">Framework support</span></a>.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">query</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">QueryParams</span></code></p></td>
 <td><p>Parsed from <code class="docutils literal notranslate"><span class="pre">url.query</span></code> on first access.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">path_params</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">path_params</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dict[str,</span> <span class="pre">Any]</span></code></p></td>
 <td><p>Converted path parameters.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">headers</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">headers</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">Headers</span></code></p></td>
 <td><p>Request headers.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cookies</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">cookies</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dict[str,</span> <span class="pre">str]</span></code></p></td>
 <td><p>Parsed from every <code class="docutils literal notranslate"><span class="pre">Cookie</span></code> header on first access.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">client</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">client</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">Address</span> <span class="pre">|</span> <span class="pre">None</span></code></p></td>
 <td><p>Peer address, when the framework reports it.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">state</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">state</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dict[str,</span> <span class="pre">Any]</span></code></p></td>
 <td><p>Per-request storage for middleware and handlers.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">identity</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">identity</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">Identity</span> <span class="pre">|</span> <span class="pre">None</span></code></p></td>
 <td><p>Set by authentication middleware; <code class="docutils literal notranslate"><span class="pre">None</span></code> by default.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">session</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">session</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">dict[str,</span> <span class="pre">Any]</span></code></p></td>
 <td><p>Session data from <code class="docutils literal notranslate"><span class="pre">Sessions</span></code> middleware. Raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> without it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">native</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">native</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">Any</span></code></p></td>
 <td><p>The framework’s own request object.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stream()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">stream()</span></code></p></td>
 <td><p>async iterator of <code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
 <td><p>Body chunks. Raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code> if the body was already streamed.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">body()</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">body()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">bytes</span></code></p></td>
 <td><p>The whole body, cached after the first read.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">text()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">text()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">str</span></code></p></td>
 <td><p>The body decoded as UTF-8.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">json()</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">json()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">Any</span></code></p></td>
 <td><p>The body decoded as JSON; an empty body gives <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">form()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">form()</span></code></p></td>
 <td><p>coroutine → <code class="docutils literal notranslate"><span class="pre">FormData</span></code></p></td>
 <td><p>The parsed form, cached. Raises <code class="docutils literal notranslate"><span class="pre">UnsupportedMediaType</span></code> for other content types and <code class="docutils literal notranslate"><span class="pre">BadRequest</span></code> for malformed multipart bodies.</p></td>
 </tr>
@@ -1057,7 +1088,7 @@
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">query</span></code>, <code class="docutils literal notranslate"><span class="pre">path_params</span></code>, <code class="docutils literal notranslate"><span class="pre">headers</span></code>, <code class="docutils literal notranslate"><span class="pre">cookies</span></code>, <code class="docutils literal notranslate"><span class="pre">client</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">identity</span></code>, <code class="docutils literal notranslate"><span class="pre">native</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">root_path</span></code>, <code class="docutils literal notranslate"><span class="pre">query</span></code>, <code class="docutils literal notranslate"><span class="pre">path_params</span></code>, <code class="docutils literal notranslate"><span class="pre">headers</span></code>, <code class="docutils literal notranslate"><span class="pre">cookies</span></code>, <code class="docutils literal notranslate"><span class="pre">client</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">identity</span></code>, <code class="docutils literal notranslate"><span class="pre">native</span></code></p></td>
 <td><p>As on <code class="docutils literal notranslate"><span class="pre">Request</span></code>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">receive()</span></code></p></td>
@@ -1084,7 +1115,7 @@
 </tbody>
 </table>
 <p>The connection is accepted before the handler is called and closed with 1000 after it returns. Receives and sends after the client has disconnected raise <code class="docutils literal notranslate"><span class="pre">WebSocketDisconnect</span></code>. If the handler raises <code class="docutils literal notranslate"><span class="pre">WebSocketException</span></code>, the connection is closed with its code and reason. A missing required query parameter closes the connection with 1008 before it is accepted.</p>
-<p><code class="docutils literal notranslate"><span class="pre">Request</span></code> and <code class="docutils literal notranslate"><span class="pre">WebSocket</span></code> both subclass <code class="docutils literal notranslate"><span class="pre">Connection</span></code>, which holds the members they share: <code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">query</span></code>, <code class="docutils literal notranslate"><span class="pre">path_params</span></code>, <code class="docutils literal notranslate"><span class="pre">headers</span></code>, <code class="docutils literal notranslate"><span class="pre">cookies</span></code>, <code class="docutils literal notranslate"><span class="pre">client</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">identity</span></code>, and <code class="docutils literal notranslate"><span class="pre">native</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Request</span></code> and <code class="docutils literal notranslate"><span class="pre">WebSocket</span></code> both subclass <code class="docutils literal notranslate"><span class="pre">Connection</span></code>, which holds the members they share: <code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">root_path</span></code>, <code class="docutils literal notranslate"><span class="pre">query</span></code>, <code class="docutils literal notranslate"><span class="pre">path_params</span></code>, <code class="docutils literal notranslate"><span class="pre">headers</span></code>, <code class="docutils literal notranslate"><span class="pre">cookies</span></code>, <code class="docutils literal notranslate"><span class="pre">client</span></code>, <code class="docutils literal notranslate"><span class="pre">state</span></code>, <code class="docutils literal notranslate"><span class="pre">identity</span></code>, and <code class="docutils literal notranslate"><span class="pre">native</span></code>.</p>
 </section>
 <section id="identity">
 <h2>Identity<a class="headerlink" href="#identity" title="Link to this heading">¶</a></h2>
@@ -1226,6 +1257,7 @@
 </tr>
 </tbody>
 </table>
+<p>The served pages load the document from the request’s <code class="docutils literal notranslate"><span class="pre">root_path</span></code> followed by <code class="docutils literal notranslate"><span class="pre">openapi_url</span></code>. When the request has a <code class="docutils literal notranslate"><span class="pre">root_path</span></code> and no entry in <code class="docutils literal notranslate"><span class="pre">servers</span></code> has it as its <code class="docutils literal notranslate"><span class="pre">url</span></code>, the served document lists <code class="docutils literal notranslate"><span class="pre">{&quot;url&quot;:</span> <span class="pre">&lt;root_path&gt;}</span></code> first in <code class="docutils literal notranslate"><span class="pre">servers</span></code>, as FastAPI does. <code class="docutils literal notranslate"><span class="pre">schema()</span></code> returns the document without it.</p>
 <p>When passed to <code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=...)</span></code>, the served routes are added to the app. FastAPI, Robyn, and Litestar apps instead get the routes added to their own OpenAPI document, served at their own URLs, and the <code class="docutils literal notranslate"><span class="pre">OpenAPI</span></code> argument is not used. A Robyn or Litestar app created with OpenAPI disabled is treated like the other frameworks. On Litestar the routes are added to the served document (<code class="docutils literal notranslate"><span class="pre">/schema/openapi.json</span></code> and the docs pages) but not to <code class="docutils literal notranslate"><span class="pre">app.openapi_schema</span></code>, so <code class="docutils literal notranslate"><span class="pre">litestar</span> <span class="pre">schema</span> <span class="pre">openapi</span></code> leaves them out.</p>
 <p>The document contains:</p>
 <ul class="simple">
@@ -1312,6 +1344,27 @@
 <p>Tornado passes the body on as it arrives, up to its <code class="docutils literal notranslate"><span class="pre">max_body_size</span></code> (100 MB by default). Robyn’s Rust server reads the whole body before it calls Python, and Robyn’s <code class="docutils literal notranslate"><span class="pre">Request</span></code> (as of 0.88) exposes only the complete <code class="docutils literal notranslate"><span class="pre">body</span></code>, so <code class="docutils literal notranslate"><span class="pre">request.stream()</span></code> yields it as one chunk.</p>
 <p>Robyn parses multipart bodies itself: <code class="docutils literal notranslate"><span class="pre">FormData</span></code> keys uploaded files by filename instead of field name, with content type <code class="docutils literal notranslate"><span class="pre">application/octet-stream</span></code>.</p>
 <p>Robyn passes path parameters and query strings on without percent-decoding them (<a class="reference external" href="https://github.com/sparckles/Robyn/issues/1438">Robyn issue #1438</a>). baseroute decodes both, so handlers get the same values as on other frameworks.</p>
+<p><code class="docutils literal notranslate"><span class="pre">root_path</span></code> comes from:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>App class</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">root_path</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fastapi.FastAPI</span></code>, <code class="docutils literal notranslate"><span class="pre">starlette.applications.Starlette</span></code>, <code class="docutils literal notranslate"><span class="pre">quart.Quart</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>, <code class="docutils literal notranslate"><span class="pre">litestar.Litestar</span></code></p></td>
+<td><p>the ASGI scope’s <code class="docutils literal notranslate"><span class="pre">root_path</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flask.Flask</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code></p></td>
+<td><p>WSGI <code class="docutils literal notranslate"><span class="pre">SCRIPT_NAME</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tornado.web.Application</span></code>, <code class="docutils literal notranslate"><span class="pre">aiohttp.web.Application</span></code>, <code class="docutils literal notranslate"><span class="pre">robyn.Robyn</span></code></p></td>
+<td><p>always <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>; these frameworks have no equivalent</p></td>
+</tr>
+</tbody>
+</table>
+<p>On FastAPI and Starlette, <code class="docutils literal notranslate"><span class="pre">url</span></code> is built from the ASGI <code class="docutils literal notranslate"><span class="pre">path</span></code> alone, so it includes the root path only when the server puts it there: uvicorn adds the root path to the path it receives, and hypercorn passes the path on as received. Quart and Litestar add the root path to a <code class="docutils literal notranslate"><span class="pre">path</span></code> that does not start with it, and <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> always adds it.</p>
+<p>Routes are matched by the framework against the path after the root path. uvicorn includes the root path in the ASGI <code class="docutils literal notranslate"><span class="pre">path</span></code>, and every ASGI framework above removes it before matching except <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> (as of Falcon 4.4), which matches the whole <code class="docutils literal notranslate"><span class="pre">path</span></code>: under <code class="docutils literal notranslate"><span class="pre">uvicorn</span> <span class="pre">--root-path</span></code> its routes, its own and baseroute’s, answer 404 unless the root path is removed from <code class="docutils literal notranslate"><span class="pre">path</span></code> before the request reaches Falcon.</p>
 <section id="robyn-s-json-encoding">
 <h3>Robyn’s JSON encoding<a class="headerlink" href="#robyn-s-json-encoding" title="Link to this heading">¶</a></h3>
 <p>With <code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">native_json=True)</span></code> on a Robyn app, a route without middleware hands its result to Robyn when the result is a <code class="docutils literal notranslate"><span class="pre">dict</span></code> or <code class="docutils literal notranslate"><span class="pre">list</span></code>, or a value its response model dumps to one, and the route sets no <code class="docutils literal notranslate"><span class="pre">status</span></code> and the handler returns no status or headers. Robyn encodes it with orjson and sends it with <code class="docutils literal notranslate"><span class="pre">content-type:</span> <span class="pre">application/json</span></code>. Other results and routes with middleware use baseroute’s encoding. Other frameworks ignore the option.</p>
