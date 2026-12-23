@@ -13,7 +13,7 @@ authors = [
 description = "Write request handlers, websocket handlers, and middleware once, then apply them to any Python web framework"
 readme = "README.md"
 license = { text = "Apache-2.0" }
-version = "0.1.0"
+version = "0.1.1"
 requires-python = ">=3.11"
 keywords = [
     "aiohttp",
@@ -111,7 +111,7 @@ Repository = "https://github.com/1kbgz/baseroute"
 Homepage = "https://github.com/1kbgz/baseroute"
 
 [tool.bumpversion]
-current_version = "0.1.0"
+current_version = "0.1.1"
 commit = true
 tag = true
 commit_args = "-s"
