@@ -488,6 +488,26 @@ A browser that opens `/account` without being signed in is sent to the provider 
 
 If your app runs behind a proxy that changes the host or scheme, pass `redirect_uri=` with the exact URL registered with the provider. A path prefix given to the server as its root path is added for you; see [How to run behind a proxy that serves the app under a path](#how-to-run-behind-a-proxy-that-serves-the-app-under-a-path).
 
+### How to decide who may sign in, and as whom
+
+Pass `on_login` to `OAuthLogin`. It runs after the provider has vouched for the user, with the request, the provider's claims, and the token response. Return `True` to let the user in as the provider describes them, an `Identity` to sign them in as one of your own users, or `None` to refuse with 403:
+
+```python
+from baseroute import Identity, OAuthLogin
+
+
+async def map_user(request, claims: dict, tokens) -> Identity | None:
+    if "staff" not in claims.get("groups", []):
+        return None
+    user = await users_table.find_or_create(claims["sub"])  # your own storage
+    return Identity(user.id, frozenset(user.roles))
+
+
+login = OAuthLogin(issuer="https://accounts.example.com", client_id="your-client-id", client_secret="your-client-secret", on_login=map_user)
+```
+
+`identity.subject` and `identity.scopes` on protected routes are then your user's id and roles. To serve the login routes at other paths, such as `/login` and `/login/callback`, pass `prefix=""`, `login_path="/login"`, and `callback_path="/login/callback"`, and register the callback URL with the provider.
+
 ### How to log users in with an OAuth provider without OpenID Connect
 
 Some providers, such as GitHub, support OAuth 2.0 but not OpenID Connect discovery or ID tokens. Give the endpoints directly, along with a userinfo URL that returns the signed-in user:

@@ -3,15 +3,17 @@
 import base64
 import hashlib
 import hmac
+import inspect
 import secrets
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 
+from ._threads import call_sync
 from .auth import OAuthBearer, fetch_json
 from .connection import Connection, Identity
-from .exceptions import BadRequest, ServiceUnavailable, Unauthorized
+from .exceptions import BadRequest, Forbidden, ServiceUnavailable, Unauthorized
 from .middleware import Middleware
 from .params import Query
 from .requests import Request
@@ -22,6 +24,8 @@ __all__ = ("OAuthLogin",)
 
 # a token this close to expiry is refreshed before use
 _REFRESH_MARGIN_SECONDS = 30
+
+OnLogin = Callable[[Request, dict[str, Any], Mapping[str, Any]], "Identity | bool | None | Awaitable[Identity | bool | None]"]
 
 
 def _safe_next(target: str, root_path: str = "") -> str:
@@ -57,8 +61,12 @@ class _LoginRequired(Middleware):
 class OAuthLogin:
     """Log users in with the OAuth 2.0 authorization code flow and PKCE, keeping who they are in the session.
 
-    `router` serves `<prefix>/login`, `<prefix>/callback`, and `<prefix>/logout`; include it in a router that has
-    `Sessions` middleware, without an extra prefix. Protect routes with `required()`.
+    `router` serves `<prefix><login_path>`, `<prefix><callback_path>`, and `<prefix><logout_path>`; include it in a router
+    that has `Sessions` middleware, without an extra prefix. Protect routes with `required()`.
+
+    `on_login(request, claims, tokens)`, sync or async, decides who a user is once the provider has vouched for them:
+    it returns an `Identity` to store instead of the provider's subject and claims, `True` to keep them, or a false
+    value to refuse the login with 403.
 
     With `issuer`, endpoints come from the provider's OpenID Connect discovery document and the ID token is checked.
     Providers without OpenID Connect need `authorization_url`, `token_url`, and `userinfo_url`.
@@ -78,6 +86,10 @@ class OAuthLogin:
         scopes: Sequence[str] = ("openid", "profile", "email"),
         redirect_uri: str | None = None,
         prefix: str = "/auth",
+        login_path: str = "/login",
+        callback_path: str = "/callback",
+        logout_path: str = "/logout",
+        on_login: OnLogin | None = None,
         after_logout: str = "/",
         token_auth: Literal["client_secret_basic", "client_secret_post"] = "client_secret_basic",
         algorithms: Sequence[str] = ("RS256",),
@@ -100,7 +112,12 @@ class OAuthLogin:
         self.scopes = list(scopes)
         self.redirect_uri = redirect_uri
         self.prefix = prefix.rstrip("/")
-        self.login_path = f"{self.prefix}/login"
+        self.paths = {"login": login_path, "callback": callback_path, "logout": logout_path}
+        for name, path in self.paths.items():
+            if not path.startswith("/"):
+                raise ValueError(f"{name}_path must start with /, not {path!r}")
+        self.login_path = f"{self.prefix}{login_path}"
+        self.on_login = on_login
         self.after_logout = after_logout
         self.token_auth = token_auth
         self.algorithms = list(algorithms)
@@ -139,7 +156,7 @@ class OAuthLogin:
         return self._endpoints_cache
 
     def _callback_uri(self, request: Request) -> str:
-        return self.redirect_uri or f"{request.url.scheme}://{request.url.netloc}{request.root_path}{self.prefix}/callback"
+        return self.redirect_uri or f"{request.url.scheme}://{request.url.netloc}{request.root_path}{self.prefix}{self.paths['callback']}"
 
     async def _token_request(self, data: dict[str, str]) -> Mapping[str, Any]:
         import httpx2
@@ -190,10 +207,17 @@ class OAuthLogin:
             return claims
         raise Unauthorized("the provider returned no ID token and has no userinfo endpoint")
 
+    async def _decide(self, request: Request, claims: dict[str, Any], tokens: Mapping[str, Any]) -> Any:
+        on_login: Any = self.on_login
+        if inspect.iscoroutinefunction(on_login):
+            return await on_login(request, claims, tokens)
+        result = await call_sync(on_login, request, claims, tokens)
+        return await result if inspect.isawaitable(result) else result
+
     def _router(self) -> Router:
         router = Router(prefix=self.prefix)
 
-        @router.get("/login", include_in_schema=False)
+        @router.get(self.paths["login"], include_in_schema=False)
         async def login(request: Request, next_url: Annotated[str, Query(alias="next")] = ""):
             endpoints = await self._endpoints()
             verifier = secrets.token_urlsafe(48)
@@ -218,7 +242,7 @@ class OAuthLogin:
             url = endpoints["authorization_endpoint"]
             return RedirectResponse(f"{url}{'&' if '?' in url else '?'}{urlencode(params)}", 303)
 
-        @router.get("/callback", include_in_schema=False)
+        @router.get(self.paths["callback"], include_in_schema=False)
         async def callback(request: Request, code: str = "", state: str = "", error: str = "", error_description: str = ""):
             pending = request.session.pop("login", None)
             if error:
@@ -230,15 +254,22 @@ class OAuthLogin:
             )
             claims = await self._claims(tokens, pending["nonce"])
             granted = tokens.get("scope")
-            request.session["user"] = {
+            user = {
                 "sub": str(claims.get("sub", claims.get("id", ""))),
                 "scopes": granted.split() if isinstance(granted, str) else self.scopes,
                 "claims": claims,
             }
+            if self.on_login is not None:
+                decision = await self._decide(request, claims, tokens)
+                if not decision:
+                    raise Forbidden("login refused")
+                if isinstance(decision, Identity):
+                    user = {"sub": decision.subject, "scopes": sorted(decision.scopes), "claims": dict(decision.claims) or claims}
+            request.session["user"] = user
             request.session["tokens"] = self._token_record(tokens)
             return RedirectResponse(pending["next"], 303)
 
-        @router.get("/logout", include_in_schema=False)
+        @router.get(self.paths["logout"], include_in_schema=False)
         def logout(request: Request):
             request.session.clear()
             after = self.after_logout

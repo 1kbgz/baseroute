@@ -235,36 +235,38 @@ The session is a `dict` whose contents must be JSON-serializable. A missing, mal
 
 ### OAuthLogin
 
-`OAuthLogin(*, client_id, client_secret=None, issuer=None, metadata_url=None, authorization_url=None, token_url=None, userinfo_url=None, jwks_url=None, scopes=("openid", "profile", "email"), redirect_uri=None, prefix="/auth", after_logout="/", token_auth="client_secret_basic", algorithms=("RS256",), timeout=5)`
+`OAuthLogin(*, client_id, client_secret=None, issuer=None, metadata_url=None, authorization_url=None, token_url=None, userinfo_url=None, jwks_url=None, scopes=("openid", "profile", "email"), redirect_uri=None, prefix="/auth", login_path="/login", callback_path="/callback", logout_path="/logout", on_login=None, after_logout="/", token_auth="client_secret_basic", algorithms=("RS256",), timeout=5)`
 
 Browser login with the OAuth 2.0 authorization code flow and PKCE (S256). Requires the `oauth` extra. Pass `issuer`, or both `authorization_url` and `token_url`, otherwise `TypeError`.
 
-| Parameter                                                    | Description                                                                                                                   |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `client_id`, `client_secret`                                 | Client credentials. Without a secret, the client is public and sends only `client_id`.                                        |
-| `issuer`                                                     | Provider issuer. Endpoints are read from its discovery document, and ID tokens are checked against it.                        |
-| `metadata_url`                                               | Discovery document URL. Defaults to `<issuer>/.well-known/openid-configuration`.                                              |
-| `authorization_url`, `token_url`, `userinfo_url`, `jwks_url` | Endpoints, overriding the discovery document.                                                                                 |
-| `scopes`                                                     | Scopes requested at login.                                                                                                    |
-| `redirect_uri`                                               | Callback URL sent to the provider. Defaults to the request's scheme, host, and `root_path` followed by `<prefix>/callback`.   |
-| `prefix`                                                     | Path prefix of the login routes.                                                                                              |
-| `after_logout`                                               | Where `<prefix>/logout` redirects. A path starting with a single `/` is prefixed with the request's `root_path`.              |
-| `token_auth`                                                 | How the client authenticates to the token endpoint: `client_secret_basic` (HTTP Basic) or `client_secret_post` (form fields). |
-| `algorithms`                                                 | Accepted ID token signing algorithms.                                                                                         |
-| `timeout`                                                    | Seconds before a request to the provider fails.                                                                               |
+| Parameter                                                    | Description                                                                                                                       |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `client_id`, `client_secret`                                 | Client credentials. Without a secret, the client is public and sends only `client_id`.                                            |
+| `issuer`                                                     | Provider issuer. Endpoints are read from its discovery document, and ID tokens are checked against it.                            |
+| `metadata_url`                                               | Discovery document URL. Defaults to `<issuer>/.well-known/openid-configuration`.                                                  |
+| `authorization_url`, `token_url`, `userinfo_url`, `jwks_url` | Endpoints, overriding the discovery document.                                                                                     |
+| `scopes`                                                     | Scopes requested at login.                                                                                                        |
+| `redirect_uri`                                               | Callback URL sent to the provider. Defaults to the request's scheme, host, and `root_path` followed by `<prefix><callback_path>`. |
+| `prefix`                                                     | Path prefix of the login routes. May be empty.                                                                                    |
+| `login_path`, `callback_path`, `logout_path`                 | Paths of the three routes under `prefix`. Each must start with `/`, otherwise `ValueError`.                                       |
+| `on_login`                                                   | `on_login(request, claims, tokens)`, sync or async, called at the callback once the provider has vouched for the user. See below. |
+| `after_logout`                                               | Where the logout route redirects. A path starting with a single `/` is prefixed with the request's `root_path`.                   |
+| `token_auth`                                                 | How the client authenticates to the token endpoint: `client_secret_basic` (HTTP Basic) or `client_secret_post` (form fields).     |
+| `algorithms`                                                 | Accepted ID token signing algorithms.                                                                                             |
+| `timeout`                                                    | Seconds before a request to the provider fails.                                                                                   |
 
-| Member                        | Description                                                                                                                                                                                                                                                     |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `router`                      | A `Router` with the routes below. Include it without a prefix in a router that has `Sessions` middleware.                                                                                                                                                       |
-| `required()`                  | Middleware setting `identity` from the session. Without a signed-in user: a `GET` or `HEAD` request whose `Accept` header contains `text/html` gets a 303 redirect to `<root_path><prefix>/login?next=<path and query>`; other requests and websockets get 401. |
-| `async access_token(request)` | The user's access token, or `None` without one. When the token expires within 30 seconds and a refresh token is stored, it is refreshed first and the session updated.                                                                                          |
-| `login_path`                  | `<prefix>/login`.                                                                                                                                                                                                                                               |
+| Member                        | Description                                                                                                                                                                                                                                                           |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `router`                      | A `Router` with the routes below. Include it without a prefix in a router that has `Sessions` middleware.                                                                                                                                                             |
+| `required()`                  | Middleware setting `identity` from the session. Without a signed-in user: a `GET` or `HEAD` request whose `Accept` header contains `text/html` gets a 303 redirect to `<root_path><prefix><login_path>?next=<path and query>`; other requests and websockets get 401. |
+| `async access_token(request)` | The user's access token, or `None` without one. When the token expires within 30 seconds and a refresh token is stored, it is refreshed first and the session updated.                                                                                                |
+| `login_path`                  | `<prefix><login_path>`.                                                                                                                                                                                                                                               |
 
-| Route                      | Behavior                                                                                                                                                                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET <prefix>/login?next=` | Stores a new state, nonce, PKCE verifier, and `next` in the session, then 303-redirects to the authorization endpoint. `next` must be a path on this site, including any `root_path`; anything else, or no `next`, becomes `<root_path>/`. |
-| `GET <prefix>/callback`    | Consumes the stored login attempt, exchanges the code for tokens, and signs the user in, then 303-redirects to `next`.                                                                                                                     |
-| `GET <prefix>/logout`      | Clears the session and 303-redirects to `after_logout`.                                                                                                                                                                                    |
+| Route                            | Behavior                                                                                                                                                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET <prefix><login_path>?next=` | Stores a new state, nonce, PKCE verifier, and `next` in the session, then 303-redirects to the authorization endpoint. `next` must be a path on this site, including any `root_path`; anything else, or no `next`, becomes `<root_path>/`. |
+| `GET <prefix><callback_path>`    | Consumes the stored login attempt, exchanges the code for tokens, and signs the user in, then 303-redirects to `next`.                                                                                                                     |
+| `GET <prefix><logout_path>`      | Clears the session and 303-redirects to `after_logout`.                                                                                                                                                                                    |
 
 The callback reads claims from the ID token when `issuer` is set and the token response has an `id_token`: the token is checked as by `OAuthBearer` with the issuer and `client_id` as audience, and its `nonce` must match. Otherwise claims come from the userinfo endpoint, called with the access token.
 
@@ -275,8 +277,17 @@ The callback reads claims from the ID token when `issuer` is set and the token r
 | Token endpoint answers 4xx, or without `access_token`         | 401 `token request failed: <description>` |
 | ID token invalid or nonce mismatch, or userinfo request fails | 401                                       |
 | Provider unreachable or answers 5xx                           | 503                                       |
+| `on_login` returns a false value                              | 403 `login refused`                       |
 
 The stored login attempt is removed on every callback, so a callback URL works at most once.
+
+`on_login` receives the request, the claims (from the ID token or the userinfo endpoint), and the token endpoint's response. A sync `on_login` runs where a sync handler would (see [Handlers](#handlers)). It returns:
+
+- `True` (or another true value that is not an `Identity`) to sign the user in with the provider's subject, granted scopes, and claims;
+- an `Identity` to sign the user in with its `subject`, its `scopes`, and its `claims`, or the provider's claims when it has none. The session must be able to store them as JSON;
+- a false value to refuse the login with 403.
+
+An `HTTPException` it raises becomes the response.
 
 Session keys used: `login` during a login; afterwards `user` (`sub`, `scopes`, `claims`) and `tokens` (`access_token`, `refresh_token`, `expires_at`). The identity set by `required()` has `scheme="session"`, `subject` from the `sub` claim or else `id`, `scopes` from the token response's `scope` or else the requested scopes, and the claims.
 
