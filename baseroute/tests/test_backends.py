@@ -582,8 +582,28 @@ def test_websocket_send_after_client_left(server):
         assert ws.recv(timeout=5) == "ready"
     _until(lambda: client.get("/ws/send-until-closed/error").json()["error"] is not None)
     error = client.get("/ws/send-until-closed/error").json()["error"]
-    # quart cancels the handler when the client leaves
-    assert error == ("asyncio.exceptions.CancelledError" if backend == "quart" else "baseroute.exceptions.WebSocketDisconnect")
+    # quart cancels the handler when it sees the client leave, which can come before the failed send
+    expected = {"baseroute.exceptions.WebSocketDisconnect"} | ({"asyncio.exceptions.CancelledError"} if backend == "quart" else set())
+    assert error in expected
+
+
+def test_quart_send_to_a_client_that_left():
+    pytest.importorskip("quart")
+    from baseroute.backends.quart import QuartWebSocket
+    from baseroute.exceptions import WebSocketDisconnect
+
+    class Native:
+        async def _close(self, code, reason):
+            pass
+
+        async def send(self, data):
+            # what uvicorn raises, and quart before 0.23 lets through
+            raise OSError("client disconnected")
+
+    ws = QuartWebSocket("ws://testserver/ws", native=Native())
+    with pytest.raises(WebSocketDisconnect) as e:
+        asyncio.run(ws.send_text("tick"))
+    assert e.value.code == 1006
 
 
 def _skip_without_mounts(backend):

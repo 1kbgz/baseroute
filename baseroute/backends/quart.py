@@ -5,6 +5,7 @@ import quart
 from werkzeug.datastructures import Headers
 
 from ..datastructures import Address, QueryParams
+from ..exceptions import WebSocketDisconnect
 from ..requests import Request
 from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
@@ -40,7 +41,11 @@ class QuartWebSocket(WebSocket):
         return await self.native.receive()
 
     async def _send(self, data: str | bytes) -> None:
-        await self.native.send(data)
+        try:
+            await self.native.send(data)
+        except OSError:
+            # the server's error for a client that has gone, which quart before 0.23 lets through
+            raise WebSocketDisconnect(1006) from None
 
     async def _close(self, code: int, reason: str) -> None:
         # a cancelled handler means the client is gone, and there is nothing left to close
