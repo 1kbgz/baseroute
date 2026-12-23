@@ -82,6 +82,15 @@ class QuartRequest(Request):
 
 
 async def _respond(response: Response, native) -> quart.Response:
+    if response.background is not None:
+        # quart has no hook after sending; its background tasks start alongside the response
+        background = response.background
+
+        # quart runs a callable that is not a coroutine function in a thread
+        async def run() -> None:
+            await background()
+
+        quart.current_app.add_background_task(run)
     if isinstance(response, FileResponse):
         response = await response._in_memory()
     body = response.body_iterator() if isinstance(response, StreamingResponse) else response.body

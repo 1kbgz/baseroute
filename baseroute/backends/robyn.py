@@ -1,3 +1,4 @@
+import asyncio
 from functools import cached_property
 from typing import Any
 from urllib.parse import unquote, unquote_plus, urlencode
@@ -139,7 +140,15 @@ def _native(response: Response) -> NativeResponse | NativeStreamingResponse:
     return NativeResponse(response.status, headers if len(headers) == len(pairs) else _headers(pairs), description=response.body)
 
 
+_background: set[asyncio.Task] = set()
+
+
 async def _respond(response: Response, native: NativeRequest) -> NativeResponse | NativeStreamingResponse:
+    if response.background is not None:
+        # robyn has no hook after sending; the tasks start alongside the response, on robyn's event loop
+        task = asyncio.ensure_future(response.background())
+        _background.add(task)
+        task.add_done_callback(_background.discard)
     if isinstance(response, FileResponse):
         response = await response._in_memory()
     return _native(response)

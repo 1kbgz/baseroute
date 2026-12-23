@@ -54,6 +54,8 @@ class Response:
     """A complete response body with a status and headers."""
 
     media_type: ClassVar[str | None] = None
+    # a BackgroundTasks (or any no-argument async callable) to run after the response is sent
+    background: Any = None
 
     def __init__(self, content: str | bytes = b"", status: int = 200, headers: HeadersLike = None, media_type: str | None = None):
         self.status = int(status)

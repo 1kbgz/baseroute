@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import contextlib
+import functools
 import gc
 import hashlib
 import io
@@ -24,6 +25,7 @@ from pydantic import BaseModel, Field
 from baseroute import (
     CORS,
     APIKey,
+    BackgroundTasks,
     BasicAuth,
     EventSourceResponse,
     FileResponse,
@@ -37,6 +39,7 @@ from baseroute import (
     OAuthBearer,
     OAuthLogin,
     OpenAPI,
+    PlainTextResponse,
     Query,
     RedirectResponse,
     Request,
@@ -703,6 +706,39 @@ def build_router() -> Router:
     @router.get("/ws/send-until-closed/error")
     def ws_send_error():
         return send_error
+
+    done: dict[str, list[str]] = {}
+
+    def record(key: str, what: str) -> None:
+        done.setdefault(key, []).append(what)
+
+    async def record_async(key: str, what: str) -> None:
+        await asyncio.sleep(0)
+        record(key, what)
+
+    def fail() -> None:
+        raise RuntimeError("background task failed")
+
+    @router.post("/background/{key}")
+    def background_tasks(key: str, tasks: BackgroundTasks):
+        tasks.add_task(record, key, "sync")
+        tasks.add_task(fail)
+        tasks.add_task(record_async, key, "async")
+        return {"queued": key}
+
+    @router.delete("/background/{key}")
+    async def background_no_content(key: str, tasks: BackgroundTasks):
+        tasks.add_task(record, key, "deleted")
+
+    @router.put("/background/{key}")
+    def background_response(key: str):
+        response = PlainTextResponse("put")
+        response.background = functools.partial(record_async, key, "response")
+        return response
+
+    @router.get("/background/{key}")
+    def background_done(key: str):
+        return done.get(key, [])
 
     return router
 

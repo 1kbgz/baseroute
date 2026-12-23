@@ -256,6 +256,34 @@ def progress():
     return EventSourceResponse(events())
 ```
 
+### How to run work after the response is sent
+
+Add a parameter annotated `BackgroundTasks` and queue functions on it. They run once the client has the response, so a slow step such as sending an email does not delay it:
+
+```python
+from baseroute import BackgroundTasks
+
+
+def send_welcome(address: str) -> None:
+    ...  # your own mailer
+
+
+@router.post("/signups")
+def sign_up(email: str, tasks: BackgroundTasks):
+    tasks.add_task(send_welcome, email)
+    return {"status": "pending"}
+```
+
+Queued functions can be sync or async, and run in the order they were added. If one raises, the error is logged to the `baseroute` logger and the next one still runs. To attach work to a response you build yourself, set its `background`:
+
+```python
+response = PlainTextResponse("accepted", status=202)
+response.background = tasks
+return response
+```
+
+On Quart and Robyn the tasks start alongside sending the response, since neither framework has a hook for after it; the [reference](reference.md#background-tasks) lists each framework.
+
 ### How to control what a handler returns
 
 Annotate the return type with a model, or pass `response_model`. The returned value is validated against the model and serialized from it, so fields not in the model are left out:

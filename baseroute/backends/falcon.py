@@ -11,7 +11,7 @@ from ..responses import FileResponse, Response, StreamingResponse, dumps
 from ..router import CompiledMount, CompiledRoute, CompiledWebSocket
 from ..websocket import WebSocket
 from ._asgi import dispatch_mounts
-from ._sync import read_chunks, run_response
+from ._sync import AfterClose, read_chunks, run_response
 
 
 class FalconWebSocket(WebSocket):
@@ -120,8 +120,28 @@ def _wsgi_responder(route: CompiledRoute):
             resp.data = response.body
         else:
             resp.stream = chunks
+        if response.background is not None:
+            req.env[_BACKGROUND] = response.background
 
     return responder
+
+
+_BACKGROUND = "baseroute.background"
+
+
+def _run_background(app: falcon.App) -> None:
+    # falcon drops the body of HEAD, 204 and 304 responses without closing it, so the tasks run when the server
+    # closes the body falcon.App returns, which it does for every response once it is sent
+    base = type(app)
+    if getattr(base, "_baseroute_background", False):
+        return
+
+    def __call__(self, env, start_response):
+        body = base.__call__(self, env, start_response)
+        background = env.get(_BACKGROUND)
+        return body if background is None else AfterClose(body, background)
+
+    app.__class__ = type(base.__name__, (base,), {"__slots__": (), "__call__": __call__, "_baseroute_background": True})
 
 
 def _asgi_request(native) -> Request:
@@ -131,6 +151,8 @@ def _asgi_request(native) -> Request:
 
 async def _asgi_respond(response: Response, native) -> None:
     resp = native[1]
+    if response.background is not None:
+        resp.schedule(response.background)
     if isinstance(response, FileResponse):
         response = await response._in_memory()
     _write(resp, response)
@@ -194,3 +216,5 @@ def apply(app: falcon.App, routes: list[CompiledRoute], sockets: list[CompiledWe
         resources.setdefault(socket.pattern.render("falcon"), {})["on_websocket"] = _websocket_responder(socket)
     for path, methods in resources.items():
         app.add_route(path, type("BaserouteResource", (), methods)())
+    if not is_asgi:
+        _run_background(app)

@@ -336,6 +336,7 @@ Each parameter is filled from the first source that applies:
 | annotated `Annotated[T, marker]` with a [parameter marker](#parameter-markers) | the value from the marker's location, validated as `T`                   |
 | name matches a path parameter                                                  | the converted path value                                                 |
 | annotated `Identity`                                                           | `request.identity`; 401 if it is `None` and the parameter has no default |
+| annotated `BackgroundTasks`                                                    | a new [`BackgroundTasks`](#background-tasks) for this request            |
 | annotated `bytes`                                                              | `await request.body()`                                                   |
 | annotated `FormData`                                                           | `await request.form()`                                                   |
 | annotated `UploadFile`                                                         | the file in the form field of the same name                              |
@@ -420,9 +421,36 @@ Backends construct requests; handlers receive them.
 | `FileResponse(path, status=200, headers=None, media_type=None, filename=None)` | Sends the whole file and sets `content-length`. `filename` sets an attachment `content-disposition`. The media type is guessed from the name when not given. |
 | `EventSourceResponse(content, status=200, headers=None)`                       | `text/event-stream` with `cache-control: no-cache` and `x-accel-buffering: no`. Items are `ServerSentEvent`s or values used as event data.                   |
 
-Every response has `status: int`, `headers: Headers`, and `body: bytes` (empty for streaming responses). Streaming responses also have `body_iterator()`, an async generator of `bytes`.
+Every response has `status: int`, `headers: Headers`, `body: bytes` (empty for streaming responses), and `background`, a no-argument async callable such as a `BackgroundTasks` to run after the response is sent, or `None` (the default). Streaming responses also have `body_iterator()`, an async generator of `bytes`.
 
 A sync `content` iterable other than a list or tuple is advanced with one `next()` call per item in a worker thread (`asyncio.to_thread`), so a blocking iterator does not block the event loop. If the response stops before the iterable is exhausted, for example because the client disconnected, the iterator's `close()` is called in a worker thread after any `next()` in progress returns. On Flask and `falcon.App` the iterable is advanced on the server's request thread.
+
+### Background tasks
+
+`BackgroundTasks()`
+
+| Member                               | Description                                                                                                      |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `add_task(func, /, *args, **kwargs)` | Queue `func(*args, **kwargs)`. `func` is sync or async.                                                          |
+| `tasks`                              | The queued `(func, args, kwargs)` tuples, in order.                                                              |
+| `await tasks()`                      | Call each queued function in order. A sync function runs where a sync handler would (see [Handlers](#handlers)). |
+
+An exception from a task is logged to the `baseroute` logger with its traceback, and the next task still runs.
+
+A handler parameter annotated `BackgroundTasks` receives a new instance. When the handler returns, its tasks become the response's `background`; if the handler returned a response whose `background` is already set to something else, that callable is added as the last task. A handler that raises `HTTPException` has its tasks dropped. A handler with this parameter does not take the faster path for plain `dict` and `list` results.
+
+When `background` runs, by framework:
+
+| Framework                    | `background` runs                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| FastAPI, Starlette, Litestar | after the response is sent, in the same request, as Starlette's background tasks do                                   |
+| Falcon ASGI                  | after the response is sent, with `resp.schedule`                                                                      |
+| Tornado, aiohttp             | after the response is sent, in the handler; on aiohttp the response is written by baseroute instead of returned       |
+| Flask, Falcon WSGI           | when the server closes the response body, which it does once the body is sent; this holds the server's request thread |
+| Quart                        | alongside sending the response, as a Quart background task (`app.add_background_task`)                                |
+| Robyn                        | alongside sending the response, as a task on Robyn's event loop                                                       |
+
+On `falcon.App` (WSGI), `apply` gives the app a subclass whose `__call__` wraps the body Falcon returns, because Falcon drops the body of HEAD, 204, and 304 responses without closing it. A body wrapped this way is not sent with `wsgi.file_wrapper`.
 
 ### JSON encoding
 

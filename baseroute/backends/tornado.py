@@ -128,6 +128,7 @@ def _buffered(handler: _Handler) -> TornadoRequest:
 
 
 async def _respond(response: Response, handler: _Handler) -> None:
+    background = response.background
     if isinstance(response, FileResponse):
         response = await response._in_memory()
     handler.set_status(response.status)
@@ -139,9 +140,12 @@ async def _respond(response: Response, handler: _Handler) -> None:
             async for chunk in chunks:
                 handler.write(chunk)
                 await handler.flush()
-        handler.finish()
+        sent = handler.finish()
     else:
-        handler.finish(response.body or None)
+        sent = handler.finish(response.body or None)
+    if background is not None:
+        await sent
+        await background()
 
 
 def _json(data: dict | list, handler: _Handler) -> None:

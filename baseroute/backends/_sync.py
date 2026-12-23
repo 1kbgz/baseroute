@@ -4,7 +4,7 @@ import asyncio
 import atexit
 import contextvars
 import threading
-from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator
+from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Generator, Iterable
 from typing import IO, Any, TypeVar
 
 from .._threads import sync_inline
@@ -135,3 +135,22 @@ async def _cancel(tasks: set[asyncio.Task]) -> None:
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
+
+
+class AfterClose:
+    """A WSGI body that runs `background()` when the server closes it, which it does once the body is sent."""
+
+    def __init__(self, body: Iterable[bytes], background: Any):
+        self.body = body
+        self.background = background
+
+    def __iter__(self):
+        return iter(self.body)
+
+    def close(self) -> None:
+        try:
+            close = getattr(self.body, "close", None)
+            if close is not None:
+                close()
+        finally:
+            run(self.background())

@@ -1,6 +1,7 @@
 __version__ = "0.1.0"
 
 from .auth import APIKey, BasicAuth, OAuthBearer, requires_scopes
+from .background import BackgroundTasks
 from .baseroute import PathPattern
 from .connection import Connection, Identity
 from .datastructures import URL, Address, FormData, Headers, QueryParams, UploadFile

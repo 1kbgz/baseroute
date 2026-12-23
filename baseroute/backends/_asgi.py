@@ -21,6 +21,16 @@ PATHSEND = "http.response.pathsend"
 ASGIApp = Callable[[Any, Any, Any], Awaitable[None]]
 
 
+def then(app: ASGIApp, background: Any) -> ASGIApp:
+    """`app`, followed by `background()` once it has sent the response."""
+
+    async def run(scope: Any, receive: Any, send: Any) -> None:
+        await app(scope, receive, send)
+        await background()
+
+    return run
+
+
 def pathsend(response: FileResponse) -> ASGIApp:
     """An ASGI app sending `response` with the `http.response.pathsend` extension. Use it only when the scope lists that extension."""
     headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in response.headers.multi_items()]

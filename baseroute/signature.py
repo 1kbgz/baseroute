@@ -8,6 +8,7 @@ from functools import cached_property
 from operator import attrgetter
 from typing import Annotated, Any
 
+from .background import BackgroundTasks
 from .connection import Identity
 from .datastructures import FormData, UploadFile
 from .exceptions import RequestValidationError, Unauthorized
@@ -78,6 +79,8 @@ def _source(name: str, annotation: Any, marker: Param | None, path_names: set[st
         return "path"
     if base is Identity:
         return "identity"
+    if base is BackgroundTasks:
+        return "background"
     if connection is Request:
         if base is bytes:
             return "body"
@@ -110,6 +113,7 @@ class Signature:
         if len(bodies) > 1 and not all(p.source in ("form", "file") for p in bodies):
             raise TypeError(f"{handler!r} reads the request body more than one way: {[p.name for p in bodies]}")
         self.reads_body = bool(bodies)
+        self.uses_background = any(p.source == "background" for p in self.parameters)
         self.returns = hints.get("return", inspect.signature(handler).return_annotation)
 
     def bind_now(self, conn: Any) -> dict[str, Any]:
@@ -159,6 +163,15 @@ class Signature:
 def _connection(p: Parameter) -> Reader:
     def read(conn: Any) -> Any:
         return conn
+
+    return read
+
+
+def _background(p: Parameter) -> Reader:
+    def read(conn: Any) -> Any:
+        # the route attaches these to the response once the handler returns
+        tasks = conn._background_tasks = BackgroundTasks()
+        return tasks
 
     return read
 
@@ -262,6 +275,7 @@ def _file(p: Parameter) -> Reader:
 _READERS: dict[str, Callable[[Parameter], Reader]] = {
     "connection": _connection,
     "identity": _identity,
+    "background": _background,
     "path": _path,
     "query": _query,
     "header": _header,

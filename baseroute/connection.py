@@ -33,6 +33,8 @@ class Connection:
     _client: Address | None = _UNREAD
     _root_path: str | None = None
     identity: Identity | None = None
+    # set when the handler asks for BackgroundTasks
+    _background_tasks: Any = None
     _session: dict[str, Any] | None = None
 
     def __init__(
