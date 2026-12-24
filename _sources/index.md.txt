@@ -10,49 +10,7 @@ docs/src/tutorial.md
 
 docs/src/how-to.md
 
-docs/src/how-to/requests.md
-
-docs/src/how-to/responses.md
-
-docs/src/how-to/errors.md
-
-docs/src/how-to/websockets.md
-
-docs/src/how-to/authentication.md
-
-docs/src/how-to/sessions.md
-
-docs/src/how-to/middleware.md
-
-docs/src/how-to/routing.md
-
-docs/src/how-to/frameworks.md
-
-docs/src/how-to/api-docs.md
-
-docs/src/how-to/benchmarks.md
-
 docs/src/reference.md
-
-docs/src/reference/router.md
-
-docs/src/reference/handlers.md
-
-docs/src/reference/requests.md
-
-docs/src/reference/responses.md
-
-docs/src/reference/websockets.md
-
-docs/src/reference/middleware.md
-
-docs/src/reference/authentication.md
-
-docs/src/reference/errors.md
-
-docs/src/reference/openapi.md
-
-docs/src/reference/frameworks.md
 
 docs/src/explanation.md
 
@@ -144,7 +102,7 @@ Install with the extras for the frameworks you use, plus `pydantic` or `msgspec`
 
 ## Documentation
 
-[Serve one router from FastAPI and Flask](docs/src/tutorial.md) walks through a first app. The [how-to guides](docs/src/how-to.md) cover [reading requests](docs/src/how-to/requests.md), [sending responses](docs/src/how-to/responses.md), [errors](docs/src/how-to/errors.md), [authentication](docs/src/how-to/authentication.md), [sessions and login](docs/src/how-to/sessions.md), [middleware](docs/src/how-to/middleware.md), [websockets](docs/src/how-to/websockets.md), [organizing routes](docs/src/how-to/routing.md), [each framework](docs/src/how-to/frameworks.md), [API docs](docs/src/how-to/api-docs.md), and [benchmarks](docs/src/how-to/benchmarks.md). The [API reference](docs/src/reference.md) lists every type, and [About baseroute](docs/src/explanation.md) explains the design.
+[Serve one router from FastAPI and Flask](docs/src/tutorial.md) walks through a first app. The [how-to guides](docs/src/how-to.md) cover [reading requests](docs/src/how-to/requests.md), [sending responses](docs/src/how-to/responses.md), [errors](docs/src/how-to/errors.md), [authentication](docs/src/how-to/authentication.md), [sessions and login](docs/src/how-to/sessions.md), [middleware](docs/src/how-to/middleware.md), [websockets](docs/src/how-to/websockets.md), [organizing routes](docs/src/how-to/routing.md), [each framework](docs/src/how-to/frameworks.md), and [OpenAPI and docs pages](docs/src/how-to/openapi.md). The [reference](docs/src/reference.md) lists every type and the [benchmark results](docs/src/reference/benchmarks.md), and [About baseroute](docs/src/explanation.md) explains the design.
 
 > [!NOTE]
 > This library was generated using [copier](https://copier.readthedocs.io/en/stable/) from the [Base Python Project Template repository](https://github.com/python-project-templates/base).

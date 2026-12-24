@@ -240,7 +240,7 @@ python app.py
 
 aiohttp freezes the router when the app starts, so apply the router before `web.run_app(app)` or `AppRunner.setup()`.
 
-To serve the router with no framework at all, see [How to run a router without a framework](#how-to-run-a-router-without-a-framework). To add API docs on the frameworks that have none of their own, see [How to serve interactive API docs](api-docs.md#how-to-serve-interactive-api-docs).
+To serve the router with no framework at all, see [How to run a router without a framework](#how-to-run-a-router-without-a-framework). To add API docs on the frameworks that have none of their own, see [How to serve interactive API docs](openapi.md#how-to-serve-interactive-api-docs).
 
 ## How to run a router without a framework
 

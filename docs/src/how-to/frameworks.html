@@ -27,7 +27,7 @@
     <script src="../../../_static/js/custom.js?v=956e5d78"></script>
     <link rel="index" title="Index" href="../../../genindex.html" />
     <link rel="search" title="Search" href="../../../search.html" />
-    <link rel="next" title="API docs" href="api-docs.html" />
+    <link rel="next" title="OpenAPI and docs pages" href="openapi.html" />
     <link rel="prev" title="Organizing routes" href="routing.html" />
     <script>
       (function () {
@@ -83,10 +83,15 @@
     </a>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="../how-to.html">
-      <span class="fd-link-text">How-to guides</span>
-    </a>
-  </li>
+    <details class="fd-folder" open>
+      <summary class="fd-folder-summary" title="Toggle section: How-to guides">
+        <a class="fd-link" href="../how-to.html">
+          <span class="fd-link-text">How-to guides</span>
+        </a>
+        <span class="fd-folder-marker" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg></span>
+      </summary>
+      
+<ul class="fd-tree">
   <li class="fd-tree-item">
     <a class="fd-link" href="requests.html">
       <span class="fd-link-text">Reading requests</span>
@@ -133,20 +138,23 @@
     </a>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="api-docs.html">
-      <span class="fd-link-text">API docs</span>
+    <a class="fd-link" href="openapi.html">
+      <span class="fd-link-text">OpenAPI and docs pages</span>
     </a>
+  </li>
+</ul>
+    </details>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="benchmarks.html">
-      <span class="fd-link-text">Benchmarks</span>
-    </a>
-  </li>
-  <li class="fd-tree-item">
-    <a class="fd-link" href="../reference.html">
-      <span class="fd-link-text">API reference</span>
-    </a>
-  </li>
+    <details class="fd-folder">
+      <summary class="fd-folder-summary" title="Toggle section: Reference">
+        <a class="fd-link" href="../reference.html">
+          <span class="fd-link-text">Reference</span>
+        </a>
+        <span class="fd-folder-marker" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg></span>
+      </summary>
+      
+<ul class="fd-tree">
   <li class="fd-tree-item">
     <a class="fd-link" href="../reference/router.html">
       <span class="fd-link-text">Router</span>
@@ -196,6 +204,14 @@
     <a class="fd-link" href="../reference/frameworks.html">
       <span class="fd-link-text">Framework support</span>
     </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/benchmarks.html">
+      <span class="fd-link-text">Benchmark results</span>
+    </a>
+  </li>
+</ul>
+    </details>
   </li>
   <li class="fd-tree-item">
     <a class="fd-link" href="../explanation.html">
@@ -271,6 +287,15 @@
 
   <main id="fd-main">
     <article class="fd-page">
+<nav class="fd-breadcrumbs" aria-label="Breadcrumbs">
+  <ol>
+    <li>
+      <a href="../how-to.html">How-to guides</a>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m9 18 6-6-6-6"/></svg>
+    </li>
+    <li aria-current="page">Running on each framework</li>
+  </ol>
+</nav>
       <div class="fd-prose">
   <section class="tex2jax_ignore mathjax_ignore" id="running-on-each-framework">
 <h1>Running on each framework<a class="headerlink" href="#running-on-each-framework" title="Link to this heading">¶</a></h1>
@@ -479,7 +504,7 @@
 </pre></div>
 </div>
 <p>aiohttp freezes the router when the app starts, so apply the router before <code class="docutils literal notranslate"><span class="pre">web.run_app(app)</span></code> or <code class="docutils literal notranslate"><span class="pre">AppRunner.setup()</span></code>.</p>
-<p>To serve the router with no framework at all, see <a class="reference internal" href="#how-to-run-a-router-without-a-framework"><span class="xref myst">How to run a router without a framework</span></a>. To add API docs on the frameworks that have none of their own, see <a class="reference internal" href="api-docs.html#how-to-serve-interactive-api-docs"><span class="std std-ref">How to serve interactive API docs</span></a>.</p>
+<p>To serve the router with no framework at all, see <a class="reference internal" href="#how-to-run-a-router-without-a-framework"><span class="xref myst">How to run a router without a framework</span></a>. To add API docs on the frameworks that have none of their own, see <a class="reference internal" href="openapi.html#how-to-serve-interactive-api-docs"><span class="std std-ref">How to serve interactive API docs</span></a>.</p>
 </section>
 </section>
 <section id="how-to-run-a-router-without-a-framework">
@@ -550,10 +575,10 @@
       <span class="fd-pagination-title">Organizing routes</span>
     </span>
   </a>
-  <a class="fd-pagination-card fd-pagination-next" href="api-docs.html" title="Next: API docs">
+  <a class="fd-pagination-card fd-pagination-next" href="openapi.html" title="Next: OpenAPI and docs pages">
     <span class="fd-pagination-text">
       <span class="fd-pagination-label">Next</span>
-      <span class="fd-pagination-title">API docs</span>
+      <span class="fd-pagination-title">OpenAPI and docs pages</span>
     </span>
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m9 18 6-6-6-6"/></svg>
   </a>

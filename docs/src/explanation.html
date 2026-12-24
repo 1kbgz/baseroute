@@ -27,7 +27,7 @@
     <script src="../../_static/js/custom.js?v=956e5d78"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="prev" title="Framework support" href="reference/frameworks.html" />
+    <link rel="prev" title="Benchmark results" href="reference/benchmarks.html" />
     <script>
       (function () {
         var root = document.documentElement;
@@ -82,10 +82,15 @@
     </a>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="how-to.html">
-      <span class="fd-link-text">How-to guides</span>
-    </a>
-  </li>
+    <details class="fd-folder">
+      <summary class="fd-folder-summary" title="Toggle section: How-to guides">
+        <a class="fd-link" href="how-to.html">
+          <span class="fd-link-text">How-to guides</span>
+        </a>
+        <span class="fd-folder-marker" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg></span>
+      </summary>
+      
+<ul class="fd-tree">
   <li class="fd-tree-item">
     <a class="fd-link" href="how-to/requests.html">
       <span class="fd-link-text">Reading requests</span>
@@ -132,20 +137,23 @@
     </a>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="how-to/api-docs.html">
-      <span class="fd-link-text">API docs</span>
+    <a class="fd-link" href="how-to/openapi.html">
+      <span class="fd-link-text">OpenAPI and docs pages</span>
     </a>
+  </li>
+</ul>
+    </details>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="how-to/benchmarks.html">
-      <span class="fd-link-text">Benchmarks</span>
-    </a>
-  </li>
-  <li class="fd-tree-item">
-    <a class="fd-link" href="reference.html">
-      <span class="fd-link-text">API reference</span>
-    </a>
-  </li>
+    <details class="fd-folder">
+      <summary class="fd-folder-summary" title="Toggle section: Reference">
+        <a class="fd-link" href="reference.html">
+          <span class="fd-link-text">Reference</span>
+        </a>
+        <span class="fd-folder-marker" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg></span>
+      </summary>
+      
+<ul class="fd-tree">
   <li class="fd-tree-item">
     <a class="fd-link" href="reference/router.html">
       <span class="fd-link-text">Router</span>
@@ -195,6 +203,14 @@
     <a class="fd-link" href="reference/frameworks.html">
       <span class="fd-link-text">Framework support</span>
     </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/benchmarks.html">
+      <span class="fd-link-text">Benchmark results</span>
+    </a>
+  </li>
+</ul>
+    </details>
   </li>
   <li class="fd-tree-item">
     <a class="fd-link fd-current" href="#">
@@ -248,9 +264,6 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#where-the-time-goes">Where the time goes</a>
-  </li>
-  <li class="fd-toc-item" data-depth="2">
-    <a href="#results-on-one-machine">Results on one machine</a>
   </li>
 </ul>
 </div>
@@ -330,7 +343,7 @@
 </section>
 <section id="performance">
 <h2>Performance<a class="headerlink" href="#performance" title="Link to this heading">¶</a></h2>
-<p>The question most people ask is what baseroute costs compared with writing the same handler in their framework. Two benchmarks in <code class="docutils literal notranslate"><span class="pre">benchmarks/</span></code> answer it: in-process timings of the work baseroute adds to a request, and an HTTP comparison of the same endpoints written natively and with baseroute on each framework. <a class="reference internal" href="how-to.html#how-to-run-the-benchmarks"><span class="std std-ref">How to run the benchmarks</span></a> shows how to run them.</p>
+<p>The question most people ask is what baseroute costs compared with writing the same handler in their framework. Two benchmarks in <code class="docutils literal notranslate"><span class="pre">benchmarks/</span></code> answer it: in-process timings of the work baseroute adds to a request, and an HTTP comparison of the same endpoints written natively and with baseroute on each framework. <a class="reference external" href="https://github.com/1kbgz/baseroute/blob/main/benchmarks/README.md">benchmarks/README.md</a> shows how to run them, and <a class="reference internal" href="reference/benchmarks.html"><span class="std std-doc">benchmark results</span></a> lists the numbers from one machine.</p>
 <section id="where-the-time-goes">
 <h3>Where the time goes<a class="headerlink" href="#where-the-time-goes" title="Link to this heading">¶</a></h3>
 <p>A baseroute route is a native route whose handler converts the framework’s request into a <code class="docutils literal notranslate"><span class="pre">Request</span></code>, awaits the compiled endpoint, and converts the <code class="docutils literal notranslate"><span class="pre">Response</span></code> back. Inside that, every request pays for:</p>
@@ -340,392 +353,13 @@
 <li><p>Binding the handler’s arguments. Reading a query parameter parses the query string in the Rust core, and a JSON body is validated straight from the bytes by pydantic or msgspec. When that fails, the body is parsed again with <code class="docutils literal notranslate"><span class="pre">json.loads</span></code> so that the 422 errors read the same whichever library validated it.</p></li>
 <li><p>Building the <code class="docutils literal notranslate"><span class="pre">Response</span></code>: encoding the result as JSON with xorjson, which falls back to Python’s <code class="docutils literal notranslate"><span class="pre">json</span></code> module for the few values it rejects. The adapter then copies the status, headers, and body into the framework’s response.</p></li>
 </ul>
-<p>On the machine described below, in microseconds per call (medians from <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">benchmark</span></code>):</p>
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>Step</p></th>
-<th class="head text-right"><p>Time</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">PathPattern.convert</span></code>, one <code class="docutils literal notranslate"><span class="pre">int</span></code> and one <code class="docutils literal notranslate"><span class="pre">uuid</span></code> parameter</p></td>
-<td class="text-right"><p>1.3</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Request(...)</span></code> with five headers and a JSON body</p></td>
-<td class="text-right"><p>0.8</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Signature.bind</span></code>, path, query, and pydantic body parameter</p></td>
-<td class="text-right"><p>2.6</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Signature.bind</span></code>, path, query, and msgspec body parameter</p></td>
-<td class="text-right"><p>1.7</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Item.model_validate_json</span></code> alone, for comparison</p></td>
-<td class="text-right"><p>0.8</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">to_response</span></code> for a four-key dict</p></td>
-<td class="text-right"><p>0.9</p></td>
-</tr>
-<tr class="row-even"><td><p>Full dispatch, no parameters</p></td>
-<td class="text-right"><p>2.2</p></td>
-</tr>
-<tr class="row-odd"><td><p>Full dispatch, path, query, and pydantic body parameter</p></td>
-<td class="text-right"><p>5.2</p></td>
-</tr>
-</tbody>
-</table>
-<p>The full dispatch numbers exclude the adapter’s conversion to and from the framework’s types. They also run without an event loop, since none of these coroutines suspend.</p>
-<p>How much 2 to 5 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so in the results below baseroute is within 1% of native or faster on every endpoint. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share. aiohttp stays within 1% of native or faster. Robyn’s rows vary more than any other framework’s, by 10 to 40 points between single runs such as the one below. Robyn passes every request between two threads, its Rust server thread and the thread that runs Python’s event loop, and its speed depends on where the kernel puts those two. With the load generator on other cores, a native Robyn server answered <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code> at about 30,000 requests per second with both threads on one CPU, 28,000 with them on two cores, and 24,000 on the two hardware threads of one core. Native servers move by as much as baseroute ones, so a Robyn deployment sees the same spread. With the two servers of the interleaved check sharing half of the CPUs, about one pair of Robyn servers in three measured baseroute 15 to 30% slower on every endpoint, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code> included, where baseroute adds the least work. So <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">benchmark-check</span></code> runs both servers on the same single CPU. On one CPU, eleven Robyn servers, native and baseroute, with and without a fixed <code class="docutils literal notranslate"><span class="pre">PYTHONHASHSEED</span></code>, measured within 1% of each other on <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code>. On one CPU the check compares the CPU time each request costs. With the two threads on separate cores the event loop thread sets the pace instead, and there baseroute measured 6 to 9% slower than native on <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/large</span></code>, against about even on one CPU.</p>
+<p><a class="reference internal" href="reference/benchmarks.html"><span class="std std-doc">Benchmark results</span></a> lists how long each of these steps takes in process: about 1 to 3 microseconds each, and 2 to 5 for a whole dispatch.</p>
+<p>How much 2 to 5 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so in the <a class="reference internal" href="reference/benchmarks.html"><span class="std std-doc">benchmark results</span></a> baseroute is within 2% of native or faster on every endpoint. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share. aiohttp stays within 1% of native or faster. Robyn’s rows vary more than any other framework’s, by 10 to 40 points between single runs. Robyn passes every request between two threads, its Rust server thread and the thread that runs Python’s event loop, and its speed depends on where the kernel puts those two. With the load generator on other cores, a native Robyn server answered <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code> at about 30,000 requests per second with both threads on one CPU, 28,000 with them on two cores, and 24,000 on the two hardware threads of one core. Native servers move by as much as baseroute ones, so a Robyn deployment sees the same spread. With the two servers of the interleaved check sharing half of the CPUs, about one pair of Robyn servers in three measured baseroute 15 to 30% slower on every endpoint, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code> included, where baseroute adds the least work. So <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">benchmark-check</span></code> runs both servers on the same single CPU. On one CPU, eleven Robyn servers, native and baseroute, with and without a fixed <code class="docutils literal notranslate"><span class="pre">PYTHONHASHSEED</span></code>, measured within 1% of each other on <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code>. On one CPU the check compares the CPU time each request costs. With the two threads on separate cores the event loop thread sets the pace instead, and there baseroute measured 6 to 9% slower than native on <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/large</span></code>, against about even on one CPU.</p>
 <p>Robyn’s native handlers keep one advantage. A handler that returns a dict hands it to Robyn, which encodes the JSON with orjson without creating a Python response object. baseroute builds a Robyn <code class="docutils literal notranslate"><span class="pre">Response</span></code> by default, which costs about 0.6 microseconds, because orjson answers 500 for integers beyond 64 bits and for dicts with keys that are not strings, both of which every other framework encodes. Passing <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code> to <code class="docutils literal notranslate"><span class="pre">apply</span></code> hands plain dicts and lists to Robyn on routes without middleware, for applications whose data stays within what Robyn’s encoder handles. In process, that brings baseroute’s handler for <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code> from 2.2 to 0.9 microseconds, against 0.3 for the native one.</p>
-<p>On large responses the JSON encoder decides. For the 10 KB body of <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/large</span></code>, xorjson takes about 11 microseconds in process, Python’s <code class="docutils literal notranslate"><span class="pre">json</span></code> module about 64, and msgspec, which Litestar uses, about 14. Native Robyn handlers hand the dict to Robyn, which encodes it with orjson. So on that endpoint baseroute is faster than native on the frameworks that encode with <code class="docutils literal notranslate"><span class="pre">json</span></code>, and about even on Litestar and Robyn.</p>
-<p>FastAPI is the exception in the other direction: baseroute routes are faster than FastAPI’s own. <code class="docutils literal notranslate"><span class="pre">apply</span></code> registers them as plain Starlette routes, so they skip FastAPI’s dependency resolution and its response serialization, and baseroute’s binding replaces FastAPI’s validation rather than adding to it. Litestar routes are a few percent faster than native for a similar reason: the adapter sends a complete response through a small ASGI callable instead of Litestar’s response pipeline.</p>
+<p>On large responses the JSON encoder decides. For the 10 KB body of <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/large</span></code>, xorjson takes about 11 microseconds in process, Python’s <code class="docutils literal notranslate"><span class="pre">json</span></code> module about 64, and msgspec, which Litestar uses, about 14. Native Robyn handlers hand the dict to Robyn, which encodes it with orjson. So on that endpoint baseroute is faster than native on the frameworks that encode with <code class="docutils literal notranslate"><span class="pre">json</span></code>, about even on Robyn, and on Litestar faster by about as much as on its other endpoints.</p>
+<p>FastAPI is the exception in the other direction: baseroute routes are faster than FastAPI’s own. <code class="docutils literal notranslate"><span class="pre">apply</span></code> registers them as plain Starlette routes, so they skip FastAPI’s dependency resolution and its response serialization, and baseroute’s binding replaces FastAPI’s validation rather than adding to it. Litestar routes are about 10% faster than native under load for a similar reason: the adapter sends a complete response through a small ASGI callable instead of Litestar’s response pipeline.</p>
 <p>Flask and Falcon WSGI pay one more cost. As described under <a class="reference internal" href="#sync-and-async"><span class="xref myst">sync and async</span></a>, every request runs as a task on an event loop from the pool, which a framework with a loop already running does not need. A request that never waits finishes without running the loop, which costs about 5 microseconds in process, and one that waits costs about twice that. Werkzeug’s development server starts a thread for every connection and closes the connection after one response, so a loop kept per thread would be created and closed for every request, which costs about 100 microseconds more. That is why the pool is shared by all threads. Releasing the loop afterwards is free when the loop never ran, since a task the request started would still be queued. The request body’s input stream is only opened when the handler reads the body, and then it is read in one call, since a WSGI server has already received it. In process on Python 3.12, a whole baseroute route on these frameworks takes 0 to 7 microseconds more than the native one. These frameworks do little work of their own: Falcon spends about 10 microseconds on a native request, and on gunicorn’s sync worker, which the benchmark uses for both, a whole native request takes about 130 microseconds on Falcon and 230 on Flask. So on the three small endpoints baseroute is a few percent slower than native on these two, more than on most other frameworks: on Python 3.12, 3 to 7% on Falcon and 0 to 5% on Flask, within the same 10% limit as the others.</p>
 <p>Python 3.11 costs these two frameworks more. Its tasks cannot start eagerly, so each request’s first step goes through the loop’s queue. In process that adds about 2 microseconds, but under load on gunicorn it adds 6 to 15 microseconds per request, measured against running the request’s coroutine without a task. On Python 3.12 an eagerly started task costs about the same as no task. On Python 3.11 Falcon WSGI is therefore 8 to 13% slower than native on the small endpoints, and Flask, whose own requests take longer, stays within 10%. CI runs the overhead check on Python 3.12. On <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/large</span></code>, where encoding takes most of the time, baseroute is faster. The benchmark runs one sync worker, which handles one request at a time, because on a threaded server, such as Werkzeug’s development server, these rows move by tens of percent between runs. On one sync worker the median of interleaved runs moves by about 10 points.</p>
-</section>
-<section id="results-on-one-machine">
-<h3>Results on one machine<a class="headerlink" href="#results-on-one-machine" title="Link to this heading">¶</a></h3>
-<p>These numbers come from one laptop and are only useful relative to each other. Server and load generator ran on the same machine, so absolute requests per second are lower than on a server.</p>
-<ul class="simple">
-<li><p>Machine: Intel Core i7-1360P (12 cores, 16 threads), Linux 6.8, Python 3.12.3</p></li>
-<li><p>Versions: baseroute 0.1.0 (commit 51c48af), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, gunicorn 27.0.1, xorjson 4.0.0, oha 1.17.0</p></li>
-<li><p>Servers: uvicorn for FastAPI, Starlette, Quart, Falcon ASGI, and Litestar; gunicorn with one sync worker for Flask and Falcon WSGI; Tornado’s, Robyn’s, and aiohttp’s own servers, one process each</p></li>
-<li><p>Command: <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">benchmark-http</span></code>, which is 5 seconds of load per endpoint after a 1 second warm-up, with 64 connections</p></li>
-</ul>
-<p>The endpoints are <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/plain</span></code>, which returns a small JSON object; <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/items/42?q=blue</span></code>, which reads an <code class="docutils literal notranslate"><span class="pre">int</span></code> path parameter and a query parameter; <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/items</span></code>, which validates a two-field pydantic model from the JSON body; and <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/large</span></code>, which returns 100 items of five fields each, about 10 KB of JSON, so that the JSON encoder’s speed shows. Native handlers do the same work with the framework’s own tools and pydantic. Overhead is native requests per second divided by baseroute requests per second, minus one: the extra time per request when the server is saturated. A negative value means baseroute was faster.</p>
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>Framework</p></th>
-<th class="head"><p>Endpoint</p></th>
-<th class="head text-right"><p>Native req/s</p></th>
-<th class="head text-right"><p>baseroute req/s</p></th>
-<th class="head text-right"><p>Overhead</p></th>
-<th class="head text-right"><p>p50 ms (native / baseroute)</p></th>
-<th class="head text-right"><p>p99 ms (native / baseroute)</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>fastapi</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>7,309</p></td>
-<td class="text-right"><p>9,633</p></td>
-<td class="text-right"><p>-24%</p></td>
-<td class="text-right"><p>9.16 / 6.79</p></td>
-<td class="text-right"><p>15.36 / 12.14</p></td>
-</tr>
-<tr class="row-odd"><td><p>fastapi</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>6,084</p></td>
-<td class="text-right"><p>9,292</p></td>
-<td class="text-right"><p>-35%</p></td>
-<td class="text-right"><p>9.49 / 7.16</p></td>
-<td class="text-right"><p>19.50 / 12.10</p></td>
-</tr>
-<tr class="row-even"><td><p>fastapi</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>5,426</p></td>
-<td class="text-right"><p>7,906</p></td>
-<td class="text-right"><p>-31%</p></td>
-<td class="text-right"><p>10.52 / 7.60</p></td>
-<td class="text-right"><p>21.86 / 14.98</p></td>
-</tr>
-<tr class="row-odd"><td><p>fastapi</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>1,111</p></td>
-<td class="text-right"><p>8,461</p></td>
-<td class="text-right"><p>-87%</p></td>
-<td class="text-right"><p>51.16 / 6.95</p></td>
-<td class="text-right"><p>110.34 / 14.21</p></td>
-</tr>
-<tr class="row-even"><td><p>starlette</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>11,036</p></td>
-<td class="text-right"><p>11,245</p></td>
-<td class="text-right"><p>-2%</p></td>
-<td class="text-right"><p>5.32 / 5.32</p></td>
-<td class="text-right"><p>10.84 / 10.35</p></td>
-</tr>
-<tr class="row-odd"><td><p>starlette</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>9,996</p></td>
-<td class="text-right"><p>10,584</p></td>
-<td class="text-right"><p>-6%</p></td>
-<td class="text-right"><p>5.78 / 5.98</p></td>
-<td class="text-right"><p>11.84 / 10.17</p></td>
-</tr>
-<tr class="row-even"><td><p>starlette</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>8,757</p></td>
-<td class="text-right"><p>8,890</p></td>
-<td class="text-right"><p>-1%</p></td>
-<td class="text-right"><p>6.51 / 7.34</p></td>
-<td class="text-right"><p>13.37 / 11.09</p></td>
-</tr>
-<tr class="row-odd"><td><p>starlette</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>5,564</p></td>
-<td class="text-right"><p>9,386</p></td>
-<td class="text-right"><p>-41%</p></td>
-<td class="text-right"><p>10.60 / 6.35</p></td>
-<td class="text-right"><p>21.59 / 12.92</p></td>
-</tr>
-<tr class="row-even"><td><p>flask</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>4,890</p></td>
-<td class="text-right"><p>4,482</p></td>
-<td class="text-right"><p>+9%</p></td>
-<td class="text-right"><p>13.05 / 14.13</p></td>
-<td class="text-right"><p>16.01 / 16.64</p></td>
-</tr>
-<tr class="row-odd"><td><p>flask</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>4,302</p></td>
-<td class="text-right"><p>3,650</p></td>
-<td class="text-right"><p>+18%</p></td>
-<td class="text-right"><p>14.66 / 17.10</p></td>
-<td class="text-right"><p>17.97 / 27.50</p></td>
-</tr>
-<tr class="row-even"><td><p>flask</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>3,772</p></td>
-<td class="text-right"><p>3,748</p></td>
-<td class="text-right"><p>+1%</p></td>
-<td class="text-right"><p>16.59 / 16.75</p></td>
-<td class="text-right"><p>23.35 / 23.98</p></td>
-</tr>
-<tr class="row-odd"><td><p>flask</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>2,932</p></td>
-<td class="text-right"><p>3,917</p></td>
-<td class="text-right"><p>-25%</p></td>
-<td class="text-right"><p>21.39 / 15.86</p></td>
-<td class="text-right"><p>29.22 / 24.94</p></td>
-</tr>
-<tr class="row-even"><td><p>quart</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>5,183</p></td>
-<td class="text-right"><p>5,404</p></td>
-<td class="text-right"><p>-4%</p></td>
-<td class="text-right"><p>12.34 / 11.54</p></td>
-<td class="text-right"><p>26.02 / 22.48</p></td>
-</tr>
-<tr class="row-odd"><td><p>quart</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>4,766</p></td>
-<td class="text-right"><p>5,089</p></td>
-<td class="text-right"><p>-6%</p></td>
-<td class="text-right"><p>13.26 / 12.50</p></td>
-<td class="text-right"><p>27.33 / 23.98</p></td>
-</tr>
-<tr class="row-even"><td><p>quart</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>4,477</p></td>
-<td class="text-right"><p>4,706</p></td>
-<td class="text-right"><p>-5%</p></td>
-<td class="text-right"><p>14.16 / 13.53</p></td>
-<td class="text-right"><p>27.87 / 24.75</p></td>
-</tr>
-<tr class="row-odd"><td><p>quart</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>3,305</p></td>
-<td class="text-right"><p>4,971</p></td>
-<td class="text-right"><p>-34%</p></td>
-<td class="text-right"><p>19.00 / 12.58</p></td>
-<td class="text-right"><p>33.06 / 24.55</p></td>
-</tr>
-<tr class="row-even"><td><p>tornado</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>7,669</p></td>
-<td class="text-right"><p>8,347</p></td>
-<td class="text-right"><p>-8%</p></td>
-<td class="text-right"><p>8.24 / 7.54</p></td>
-<td class="text-right"><p>14.25 / 12.91</p></td>
-</tr>
-<tr class="row-odd"><td><p>tornado</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>7,100</p></td>
-<td class="text-right"><p>7,366</p></td>
-<td class="text-right"><p>-4%</p></td>
-<td class="text-right"><p>8.90 / 8.61</p></td>
-<td class="text-right"><p>14.09 / 9.96</p></td>
-</tr>
-<tr class="row-even"><td><p>tornado</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>7,049</p></td>
-<td class="text-right"><p>7,714</p></td>
-<td class="text-right"><p>-9%</p></td>
-<td class="text-right"><p>8.93 / 8.23</p></td>
-<td class="text-right"><p>14.90 / 9.15</p></td>
-</tr>
-<tr class="row-odd"><td><p>tornado</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>4,673</p></td>
-<td class="text-right"><p>7,605</p></td>
-<td class="text-right"><p>-39%</p></td>
-<td class="text-right"><p>13.54 / 8.39</p></td>
-<td class="text-right"><p>19.16 / 8.99</p></td>
-</tr>
-<tr class="row-even"><td><p>robyn</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>21,114</p></td>
-<td class="text-right"><p>21,992</p></td>
-<td class="text-right"><p>-4%</p></td>
-<td class="text-right"><p>2.68 / 2.67</p></td>
-<td class="text-right"><p>5.88 / 5.36</p></td>
-</tr>
-<tr class="row-odd"><td><p>robyn</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>17,663</p></td>
-<td class="text-right"><p>20,815</p></td>
-<td class="text-right"><p>-15%</p></td>
-<td class="text-right"><p>2.95 / 2.85</p></td>
-<td class="text-right"><p>7.76 / 5.98</p></td>
-</tr>
-<tr class="row-even"><td><p>robyn</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>20,311</p></td>
-<td class="text-right"><p>18,640</p></td>
-<td class="text-right"><p>+9%</p></td>
-<td class="text-right"><p>2.85 / 2.94</p></td>
-<td class="text-right"><p>6.18 / 7.81</p></td>
-</tr>
-<tr class="row-odd"><td><p>robyn</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>17,747</p></td>
-<td class="text-right"><p>13,819</p></td>
-<td class="text-right"><p>+28%</p></td>
-<td class="text-right"><p>3.33 / 3.82</p></td>
-<td class="text-right"><p>6.82 / 9.85</p></td>
-</tr>
-<tr class="row-even"><td><p>falcon</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>8,239</p></td>
-<td class="text-right"><p>7,475</p></td>
-<td class="text-right"><p>+10%</p></td>
-<td class="text-right"><p>7.54 / 8.22</p></td>
-<td class="text-right"><p>11.05 / 14.91</p></td>
-</tr>
-<tr class="row-odd"><td><p>falcon</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>7,886</p></td>
-<td class="text-right"><p>6,356</p></td>
-<td class="text-right"><p>+24%</p></td>
-<td class="text-right"><p>7.77 / 9.57</p></td>
-<td class="text-right"><p>12.73 / 18.62</p></td>
-</tr>
-<tr class="row-even"><td><p>falcon</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>7,051</p></td>
-<td class="text-right"><p>5,888</p></td>
-<td class="text-right"><p>+20%</p></td>
-<td class="text-right"><p>8.86 / 10.68</p></td>
-<td class="text-right"><p>13.96 / 14.50</p></td>
-</tr>
-<tr class="row-odd"><td><p>falcon</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>4,289</p></td>
-<td class="text-right"><p>5,877</p></td>
-<td class="text-right"><p>-27%</p></td>
-<td class="text-right"><p>14.43 / 10.51</p></td>
-<td class="text-right"><p>23.96 / 18.28</p></td>
-</tr>
-<tr class="row-even"><td><p>falcon-asgi</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>11,000</p></td>
-<td class="text-right"><p>11,433</p></td>
-<td class="text-right"><p>-4%</p></td>
-<td class="text-right"><p>5.73 / 5.44</p></td>
-<td class="text-right"><p>10.14 / 9.87</p></td>
-</tr>
-<tr class="row-odd"><td><p>falcon-asgi</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>10,690</p></td>
-<td class="text-right"><p>10,673</p></td>
-<td class="text-right"><p>+0%</p></td>
-<td class="text-right"><p>5.98 / 5.45</p></td>
-<td class="text-right"><p>10.01 / 10.82</p></td>
-</tr>
-<tr class="row-even"><td><p>falcon-asgi</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>9,099</p></td>
-<td class="text-right"><p>9,107</p></td>
-<td class="text-right"><p>-0%</p></td>
-<td class="text-right"><p>7.03 / 7.05</p></td>
-<td class="text-right"><p>11.65 / 12.33</p></td>
-</tr>
-<tr class="row-odd"><td><p>falcon-asgi</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>5,676</p></td>
-<td class="text-right"><p>9,547</p></td>
-<td class="text-right"><p>-41%</p></td>
-<td class="text-right"><p>10.00 / 6.00</p></td>
-<td class="text-right"><p>20.54 / 12.63</p></td>
-</tr>
-<tr class="row-even"><td><p>aiohttp</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>32,586</p></td>
-<td class="text-right"><p>35,630</p></td>
-<td class="text-right"><p>-9%</p></td>
-<td class="text-right"><p>1.94 / 1.79</p></td>
-<td class="text-right"><p>2.28 / 1.96</p></td>
-</tr>
-<tr class="row-odd"><td><p>aiohttp</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>29,624</p></td>
-<td class="text-right"><p>29,242</p></td>
-<td class="text-right"><p>+1%</p></td>
-<td class="text-right"><p>2.14 / 2.16</p></td>
-<td class="text-right"><p>2.33 / 2.79</p></td>
-</tr>
-<tr class="row-even"><td><p>aiohttp</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>22,720</p></td>
-<td class="text-right"><p>23,272</p></td>
-<td class="text-right"><p>-2%</p></td>
-<td class="text-right"><p>2.79 / 2.69</p></td>
-<td class="text-right"><p>3.49 / 4.36</p></td>
-</tr>
-<tr class="row-odd"><td><p>aiohttp</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>9,553</p></td>
-<td class="text-right"><p>23,539</p></td>
-<td class="text-right"><p>-59%</p></td>
-<td class="text-right"><p>6.66 / 2.66</p></td>
-<td class="text-right"><p>7.30 / 4.63</p></td>
-</tr>
-<tr class="row-even"><td><p>litestar</p></td>
-<td><p>GET /plain</p></td>
-<td class="text-right"><p>9,326</p></td>
-<td class="text-right"><p>10,180</p></td>
-<td class="text-right"><p>-8%</p></td>
-<td class="text-right"><p>6.87 / 5.69</p></td>
-<td class="text-right"><p>11.00 / 11.51</p></td>
-</tr>
-<tr class="row-odd"><td><p>litestar</p></td>
-<td><p>GET /items/{id}?q</p></td>
-<td class="text-right"><p>8,617</p></td>
-<td class="text-right"><p>9,741</p></td>
-<td class="text-right"><p>-12%</p></td>
-<td class="text-right"><p>7.44 / 6.51</p></td>
-<td class="text-right"><p>12.65 / 11.53</p></td>
-</tr>
-<tr class="row-even"><td><p>litestar</p></td>
-<td><p>POST /items</p></td>
-<td class="text-right"><p>6,782</p></td>
-<td class="text-right"><p>7,730</p></td>
-<td class="text-right"><p>-12%</p></td>
-<td class="text-right"><p>9.48 / 8.69</p></td>
-<td class="text-right"><p>15.32 / 14.57</p></td>
-</tr>
-<tr class="row-odd"><td><p>litestar</p></td>
-<td><p>GET /large</p></td>
-<td class="text-right"><p>7,970</p></td>
-<td class="text-right"><p>8,921</p></td>
-<td class="text-right"><p>-11%</p></td>
-<td class="text-right"><p>7.53 / 6.52</p></td>
-<td class="text-right"><p>14.61 / 13.05</p></td>
-</tr>
-</tbody>
-</table>
 </section>
 </section>
 </section>
@@ -733,11 +367,11 @@
 
       </div>
 <nav class="fd-pagination" aria-label="Pagination">
-  <a class="fd-pagination-card fd-pagination-prev" href="reference/frameworks.html" title="Previous: Framework support">
+  <a class="fd-pagination-card fd-pagination-prev" href="reference/benchmarks.html" title="Previous: Benchmark results">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m15 18-6-6 6-6"/></svg>
     <span class="fd-pagination-text">
       <span class="fd-pagination-label">Previous</span>
-      <span class="fd-pagination-title">Framework support</span>
+      <span class="fd-pagination-title">Benchmark results</span>
     </span>
   </a>
 </nav>
@@ -782,9 +416,6 @@
   </li>
   <li class="fd-toc-item" data-depth="2">
     <a href="#where-the-time-goes">Where the time goes</a>
-  </li>
-  <li class="fd-toc-item" data-depth="2">
-    <a href="#results-on-one-machine">Results on one machine</a>
   </li>
 </ul>
 

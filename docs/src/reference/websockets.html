@@ -83,10 +83,15 @@
     </a>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="../how-to.html">
-      <span class="fd-link-text">How-to guides</span>
-    </a>
-  </li>
+    <details class="fd-folder">
+      <summary class="fd-folder-summary" title="Toggle section: How-to guides">
+        <a class="fd-link" href="../how-to.html">
+          <span class="fd-link-text">How-to guides</span>
+        </a>
+        <span class="fd-folder-marker" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg></span>
+      </summary>
+      
+<ul class="fd-tree">
   <li class="fd-tree-item">
     <a class="fd-link" href="../how-to/requests.html">
       <span class="fd-link-text">Reading requests</span>
@@ -133,20 +138,23 @@
     </a>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="../how-to/api-docs.html">
-      <span class="fd-link-text">API docs</span>
+    <a class="fd-link" href="../how-to/openapi.html">
+      <span class="fd-link-text">OpenAPI and docs pages</span>
     </a>
+  </li>
+</ul>
+    </details>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="../how-to/benchmarks.html">
-      <span class="fd-link-text">Benchmarks</span>
-    </a>
-  </li>
-  <li class="fd-tree-item">
-    <a class="fd-link" href="../reference.html">
-      <span class="fd-link-text">API reference</span>
-    </a>
-  </li>
+    <details class="fd-folder" open>
+      <summary class="fd-folder-summary" title="Toggle section: Reference">
+        <a class="fd-link" href="../reference.html">
+          <span class="fd-link-text">Reference</span>
+        </a>
+        <span class="fd-folder-marker" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg></span>
+      </summary>
+      
+<ul class="fd-tree">
   <li class="fd-tree-item">
     <a class="fd-link" href="router.html">
       <span class="fd-link-text">Router</span>
@@ -198,6 +206,14 @@
     </a>
   </li>
   <li class="fd-tree-item">
+    <a class="fd-link" href="benchmarks.html">
+      <span class="fd-link-text">Benchmark results</span>
+    </a>
+  </li>
+</ul>
+    </details>
+  </li>
+  <li class="fd-tree-item">
     <a class="fd-link" href="../explanation.html">
       <span class="fd-link-text">About baseroute</span>
     </a>
@@ -232,6 +248,15 @@
 
   <main id="fd-main">
     <article class="fd-page">
+<nav class="fd-breadcrumbs" aria-label="Breadcrumbs">
+  <ol>
+    <li>
+      <a href="../reference.html">Reference</a>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m9 18 6-6-6-6"/></svg>
+    </li>
+    <li aria-current="page">WebSocket</li>
+  </ol>
+</nav>
       <div class="fd-prose">
   <section class="tex2jax_ignore mathjax_ignore" id="websocket">
 <h1>WebSocket<a class="headerlink" href="#websocket" title="Link to this heading">¶</a></h1>

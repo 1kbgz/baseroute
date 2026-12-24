@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>API reference &#8212; baseroute v0.1.1</title>
+    <title>Reference &#8212; baseroute v0.1.1</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=03e43079" />
     <link rel="stylesheet" type="text/css" href="../../_static/fuma.css?v=ca04d621" />
     <link rel="stylesheet" type="text/css" href="../../_static/fuma-code.css?v=a950e949" />
@@ -28,7 +28,7 @@
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
     <link rel="next" title="Router" href="reference/router.html" />
-    <link rel="prev" title="Benchmarks" href="how-to/benchmarks.html" />
+    <link rel="prev" title="OpenAPI and docs pages" href="how-to/openapi.html" />
     <script>
       (function () {
         var root = document.documentElement;
@@ -83,10 +83,15 @@
     </a>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="how-to.html">
-      <span class="fd-link-text">How-to guides</span>
-    </a>
-  </li>
+    <details class="fd-folder">
+      <summary class="fd-folder-summary" title="Toggle section: How-to guides">
+        <a class="fd-link" href="how-to.html">
+          <span class="fd-link-text">How-to guides</span>
+        </a>
+        <span class="fd-folder-marker" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg></span>
+      </summary>
+      
+<ul class="fd-tree">
   <li class="fd-tree-item">
     <a class="fd-link" href="how-to/requests.html">
       <span class="fd-link-text">Reading requests</span>
@@ -133,20 +138,23 @@
     </a>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="how-to/api-docs.html">
-      <span class="fd-link-text">API docs</span>
+    <a class="fd-link" href="how-to/openapi.html">
+      <span class="fd-link-text">OpenAPI and docs pages</span>
     </a>
+  </li>
+</ul>
+    </details>
   </li>
   <li class="fd-tree-item">
-    <a class="fd-link" href="how-to/benchmarks.html">
-      <span class="fd-link-text">Benchmarks</span>
-    </a>
-  </li>
-  <li class="fd-tree-item">
-    <a class="fd-link fd-current" href="#">
-      <span class="fd-link-text">API reference</span>
-    </a>
-  </li>
+    <details class="fd-folder" open>
+      <summary class="fd-folder-summary" title="Toggle section: Reference">
+        <a class="fd-link fd-current" href="#">
+          <span class="fd-link-text">Reference</span>
+        </a>
+        <span class="fd-folder-marker" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg></span>
+      </summary>
+      
+<ul class="fd-tree">
   <li class="fd-tree-item">
     <a class="fd-link" href="reference/router.html">
       <span class="fd-link-text">Router</span>
@@ -198,6 +206,14 @@
     </a>
   </li>
   <li class="fd-tree-item">
+    <a class="fd-link" href="reference/benchmarks.html">
+      <span class="fd-link-text">Benchmark results</span>
+    </a>
+  </li>
+</ul>
+    </details>
+  </li>
+  <li class="fd-tree-item">
     <a class="fd-link" href="explanation.html">
       <span class="fd-link-text">About baseroute</span>
     </a>
@@ -239,8 +255,8 @@
   <main id="fd-main">
     <article class="fd-page">
       <div class="fd-prose">
-  <section class="tex2jax_ignore mathjax_ignore" id="api-reference">
-<h1>API reference<a class="headerlink" href="#api-reference" title="Link to this heading">¶</a></h1>
+  <section class="tex2jax_ignore mathjax_ignore" id="reference">
+<h1>Reference<a class="headerlink" href="#reference" title="Link to this heading">¶</a></h1>
 <p>Everything listed here is importable from the top-level <code class="docutils literal notranslate"><span class="pre">baseroute</span></code> package. The pages describe each type and function, and the <a class="reference internal" href="reference/frameworks.html"><span class="std std-doc">framework support</span></a> page lists where frameworks differ.</p>
 <section id="routes-and-handlers">
 <h2>Routes and handlers<a class="headerlink" href="#routes-and-handlers" title="Link to this heading">¶</a></h2>
@@ -265,18 +281,21 @@
 <ul class="simple">
 <li><p><a class="reference internal" href="reference/openapi.html"><span class="std std-doc">OpenAPI</span></a>: <code class="docutils literal notranslate"><span class="pre">OpenAPI</span></code> and what the generated document contains.</p></li>
 <li><p><a class="reference internal" href="reference/frameworks.html"><span class="std std-doc">Framework support</span></a>: every supported framework, what <code class="docutils literal notranslate"><span class="pre">apply</span></code> accepts, the extra to install, features and limits per framework, and the plain ASGI and WSGI apps.</p></li>
+<li><p><a class="reference internal" href="reference/benchmarks.html"><span class="std std-doc">Benchmark results</span></a>: the time baseroute adds in process, and native against baseroute handlers over HTTP on every framework, measured on one machine.</p></li>
 </ul>
+<div class="toctree-wrapper compound">
+</div>
 </section>
 </section>
 
 
       </div>
 <nav class="fd-pagination" aria-label="Pagination">
-  <a class="fd-pagination-card fd-pagination-prev" href="how-to/benchmarks.html" title="Previous: Benchmarks">
+  <a class="fd-pagination-card fd-pagination-prev" href="how-to/openapi.html" title="Previous: OpenAPI and docs pages">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m15 18-6-6 6-6"/></svg>
     <span class="fd-pagination-text">
       <span class="fd-pagination-label">Previous</span>
-      <span class="fd-pagination-title">Benchmarks</span>
+      <span class="fd-pagination-title">OpenAPI and docs pages</span>
     </span>
   </a>
   <a class="fd-pagination-card fd-pagination-next" href="reference/router.html" title="Next: Router">

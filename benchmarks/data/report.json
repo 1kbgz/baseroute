@@ -1,0 +1,4568 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-24T01:03:04.935001+00:00",
+  "source_run_ids": [
+    "48a11fa0faa247df80c899e3ad9ec2a6"
+  ],
+  "runs": [
+    {
+      "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+      "started_at": "2026-12-24T01:02:05.520094+00:00",
+      "status": "success",
+      "suite": {
+        "name": "baseroute",
+        "repository": "https://github.com/1kbgz/baseroute",
+        "version": "0.1.1",
+        "revision": "b30a7fa4c206664b12832aae2242e94ced92d11e",
+        "branch": "benched-report",
+        "dirty": false,
+        "labels": {}
+      },
+      "subject": {
+        "name": "baseroute",
+        "repository": "https://github.com/1kbgz/baseroute",
+        "version": "0.1.1",
+        "revision": "b30a7fa4c206664b12832aae2242e94ced92d11e",
+        "branch": "benched-report",
+        "dirty": false,
+        "labels": {}
+      },
+      "machine": {
+        "id": "i7-1360p",
+        "fingerprint": "cdbb1e2098f73e536e1bb5a947ae4d959b5287657cb192ae38ecb7b08bd91135",
+        "metadata": {
+          "architecture": "x86_64",
+          "cpu_count": 16,
+          "memory_gib": 62.5,
+          "processor": "x86_64",
+          "release": "6.8.0-151-generic",
+          "system": "Linux"
+        },
+        "labels": {}
+      },
+      "environment": {
+        "fingerprint": "880dfcdf1be66f014482e7fb3761ae71fe3cf335dcc69fd45f3cf833a37d8ce8",
+        "python_implementation": "CPython",
+        "python_version": "3.12.3",
+        "platform": "Linux",
+        "architecture": "x86_64",
+        "labels": {}
+      }
+    }
+  ],
+  "benchmarks": [
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_bind",
+      "nodeid": "benchmarks/test_hot_paths.py::test_bind",
+      "name": "test_bind",
+      "group": null,
+      "parameters": {},
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 2.618180587887764e-06,
+            "mean": 2.6285130996257067e-06,
+            "min": 2.1117739379405975e-06,
+            "max": 4.490511491894722e-05,
+            "ops": 380443.2247807315,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_bind:peak-memory",
+      "nodeid": "benchmarks/test_hot_paths.py::test_bind",
+      "name": "test_bind peak memory",
+      "group": null,
+      "parameters": {},
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_bind_msgspec",
+      "nodeid": "benchmarks/test_hot_paths.py::test_bind_msgspec",
+      "name": "test_bind_msgspec",
+      "group": null,
+      "parameters": {},
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 1.7327256500720978e-06,
+            "mean": 1.7702635144814849e-06,
+            "min": 1.4188699424266815e-06,
+            "max": 1.7540063709020615e-05,
+            "ops": 564887.6519340697,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_bind_msgspec:peak-memory",
+      "nodeid": "benchmarks/test_hot_paths.py::test_bind_msgspec",
+      "name": "test_bind_msgspec peak memory",
+      "group": null,
+      "parameters": {},
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_dispatch_params_and_body",
+      "nodeid": "benchmarks/test_hot_paths.py::test_dispatch_params_and_body",
+      "name": "test_dispatch_params_and_body",
+      "group": null,
+      "parameters": {},
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 5.222391337156296e-06,
+            "mean": 5.253824060793458e-06,
+            "min": 4.481058567762375e-06,
+            "max": 1.5344005078077316e-05,
+            "ops": 190337.55002617562,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_dispatch_params_and_body:peak-memory",
+      "nodeid": "benchmarks/test_hot_paths.py::test_dispatch_params_and_body",
+      "name": "test_dispatch_params_and_body peak memory",
+      "group": null,
+      "parameters": {},
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_dispatch_plain",
+      "nodeid": "benchmarks/test_hot_paths.py::test_dispatch_plain",
+      "name": "test_dispatch_plain",
+      "group": null,
+      "parameters": {},
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 2.214685082435608e-06,
+            "mean": 2.2738708688800996e-06,
+            "min": 1.9720755517482758e-06,
+            "max": 1.4469027519226074e-05,
+            "ops": 439778.7111334552,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_dispatch_plain:peak-memory",
+      "nodeid": "benchmarks/test_hot_paths.py::test_dispatch_plain",
+      "name": "test_dispatch_plain peak memory",
+      "group": null,
+      "parameters": {},
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_path_convert",
+      "nodeid": "benchmarks/test_hot_paths.py::test_path_convert",
+      "name": "test_path_convert",
+      "group": null,
+      "parameters": {},
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 1.3099052011966705e-06,
+            "mean": 1.4034213658675588e-06,
+            "min": 1.2307427823543549e-06,
+            "max": 0.00026237405836582184,
+            "ops": 712544.3749973308,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_path_convert:peak-memory",
+      "nodeid": "benchmarks/test_hot_paths.py::test_path_convert",
+      "name": "test_path_convert peak memory",
+      "group": null,
+      "parameters": {},
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_pydantic_alone",
+      "nodeid": "benchmarks/test_hot_paths.py::test_pydantic_alone",
+      "name": "test_pydantic_alone",
+      "group": null,
+      "parameters": {},
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 7.897615432739258e-07,
+            "mean": 8.034675653101377e-07,
+            "min": 7.203780114650726e-07,
+            "max": 7.0659443736076355e-06,
+            "ops": 1244605.312243066,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_pydantic_alone:peak-memory",
+      "nodeid": "benchmarks/test_hot_paths.py::test_pydantic_alone",
+      "name": "test_pydantic_alone peak memory",
+      "group": null,
+      "parameters": {},
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_request",
+      "nodeid": "benchmarks/test_hot_paths.py::test_request",
+      "name": "test_request",
+      "group": null,
+      "parameters": {},
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 8.149072527885437e-07,
+            "mean": 8.262132731968286e-07,
+            "min": 7.580965757369995e-07,
+            "max": 1.2957025319337845e-05,
+            "ops": 1210341.242922359,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_request:peak-memory",
+      "nodeid": "benchmarks/test_hot_paths.py::test_request",
+      "name": "test_request peak memory",
+      "group": null,
+      "parameters": {},
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_response",
+      "nodeid": "benchmarks/test_hot_paths.py::test_response",
+      "name": "test_response",
+      "group": null,
+      "parameters": {},
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 7.613562047481537e-07,
+            "mean": 7.686407790134843e-07,
+            "min": 7.175840437412262e-07,
+            "max": 1.2554693967103958e-05,
+            "ops": 1300997.8488045544,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_hot_paths.py::test_response:peak-memory",
+      "nodeid": "benchmarks/test_hot_paths.py::test_response",
+      "name": "test_response peak memory",
+      "group": null,
+      "parameters": {},
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22aiohttp%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[aiohttp-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 8.32974910736084e-05,
+            "mean": 0.00010491823512153613,
+            "min": 7.882993668317795e-05,
+            "max": 0.0005017397925257683,
+            "ops": 9531.231618999414,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22aiohttp%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[aiohttp-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22aiohttp%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /items/{id}?q-native]",
+      "name": "test_round_trip[aiohttp-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 8.198386058211327e-05,
+            "mean": 8.363495068650615e-05,
+            "min": 7.846811786293983e-05,
+            "max": 0.0003361152485013008,
+            "ops": 11956.723735610956,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22aiohttp%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /items/{id}?q-native]",
+      "name": "test_round_trip[aiohttp-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22falcon%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[falcon-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00017139664851129055,
+            "mean": 0.00018528212538716275,
+            "min": 0.00016232673078775406,
+            "max": 0.0007063290104269981,
+            "ops": 5397.174702688751,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22falcon%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[falcon-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22falcon%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /items/{id}?q-native]",
+      "name": "test_round_trip[falcon-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001643206924200058,
+            "mean": 0.00021373283403414872,
+            "min": 0.00015501165762543678,
+            "max": 0.0007107867859303951,
+            "ops": 4678.738316080285,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22falcon%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /items/{id}?q-native]",
+      "name": "test_round_trip[falcon-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22falcon-asgi%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[falcon-asgi-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00014203786849975586,
+            "mean": 0.00015813616182665192,
+            "min": 0.00013590790331363678,
+            "max": 0.0006132698617875576,
+            "ops": 6323.664293156395,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22falcon-asgi%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[falcon-asgi-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22falcon-asgi%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /items/{id}?q-native]",
+      "name": "test_round_trip[falcon-asgi-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00014060502871870995,
+            "mean": 0.0001675716323587552,
+            "min": 0.0001359148882329464,
+            "max": 0.0008632154203951359,
+            "ops": 5967.5971757504485,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22falcon-asgi%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /items/{id}?q-native]",
+      "name": "test_round_trip[falcon-asgi-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22fastapi%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[fastapi-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00016321754083037376,
+            "mean": 0.00025420917728142774,
+            "min": 0.00014831870794296265,
+            "max": 0.0014995168894529343,
+            "ops": 3933.7682875741675,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22fastapi%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[fastapi-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22fastapi%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /items/{id}?q-native]",
+      "name": "test_round_trip[fastapi-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00023046927526593208,
+            "mean": 0.0003499338120936417,
+            "min": 0.00020672613754868507,
+            "max": 0.0009455392137169838,
+            "ops": 2857.6832687788446,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22fastapi%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /items/{id}?q-native]",
+      "name": "test_round_trip[fastapi-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22flask%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[flask-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00025619356893002987,
+            "mean": 0.0002762552423542291,
+            "min": 0.00023487117141485214,
+            "max": 0.0009805778972804546,
+            "ops": 3619.8408090940297,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22flask%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[flask-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22flask%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /items/{id}?q-native]",
+      "name": "test_round_trip[flask-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002637328580021858,
+            "mean": 0.00031425606434086245,
+            "min": 0.00023884139955043793,
+            "max": 0.0008803308010101318,
+            "ops": 3182.118385201106,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22flask%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /items/{id}?q-native]",
+      "name": "test_round_trip[flask-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22litestar%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[litestar-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00015384284779429436,
+            "mean": 0.00020624795959132616,
+            "min": 0.00014505209401249886,
+            "max": 0.0007195621728897095,
+            "ops": 4848.532814489261,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22litestar%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[litestar-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22litestar%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /items/{id}?q-native]",
+      "name": "test_round_trip[litestar-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00016808160580694675,
+            "mean": 0.00021803183409541704,
+            "min": 0.00015899306163191795,
+            "max": 0.000837394967675209,
+            "ops": 4586.4862080753355,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22litestar%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /items/{id}?q-native]",
+      "name": "test_round_trip[litestar-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22quart%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[quart-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002586010377854109,
+            "mean": 0.00028323928458072115,
+            "min": 0.00023751938715577126,
+            "max": 0.0008690869435667992,
+            "ops": 3530.583695267763,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22quart%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[quart-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22quart%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /items/{id}?q-native]",
+      "name": "test_round_trip[quart-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002772989682853222,
+            "mean": 0.0003065972227308758,
+            "min": 0.0002530040219426155,
+            "max": 0.0009467876516282558,
+            "ops": 3261.6081486092835,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22quart%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /items/{id}?q-native]",
+      "name": "test_round_trip[quart-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22robyn%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[robyn-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00011160294525325298,
+            "mean": 0.00013689033838223345,
+            "min": 8.749496191740036e-05,
+            "max": 0.0004894249141216278,
+            "ops": 7305.117452538832,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22robyn%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[robyn-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22robyn%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /items/{id}?q-native]",
+      "name": "test_round_trip[robyn-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00013623246923089027,
+            "mean": 0.00013398028624950973,
+            "min": 8.389912545681e-05,
+            "max": 0.0003131176345050335,
+            "ops": 7463.784620803937,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22robyn%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /items/{id}?q-native]",
+      "name": "test_round_trip[robyn-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22starlette%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[starlette-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001478823833167553,
+            "mean": 0.0001944400309108153,
+            "min": 0.00013577891513705254,
+            "max": 0.0006120968610048294,
+            "ops": 5142.973878967725,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22starlette%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[starlette-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22starlette%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /items/{id}?q-native]",
+      "name": "test_round_trip[starlette-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001451382413506508,
+            "mean": 0.00015009502152044826,
+            "min": 0.00014080898836255074,
+            "max": 0.0006355587393045425,
+            "ops": 6662.446161572152,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22starlette%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /items/{id}?q-native]",
+      "name": "test_round_trip[starlette-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22tornado%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[tornado-GET /items/{id}?q-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.000168731901794672,
+            "mean": 0.00021572114819544926,
+            "min": 0.00015473179519176483,
+            "max": 0.0007394040003418922,
+            "ops": 4635.614117415937,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22tornado%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /items/{id}?q-baseroute]",
+      "name": "test_round_trip[tornado-GET /items/{id}?q-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22tornado%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /items/{id}?q-native]",
+      "name": "test_round_trip[tornado-GET /items/{id}?q-native]",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001875767484307289,
+            "mean": 0.00027760324732537764,
+            "min": 0.00015788571909070015,
+            "max": 0.0007100156508386135,
+            "ops": 3602.263336739372,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fitems%2F%7Bid%7D%3Fq%22&framework=%22tornado%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /items/{id}?q-native]",
+      "name": "test_round_trip[tornado-GET /items/{id}?q-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /items/{id}?q",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22aiohttp%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /large-baseroute]",
+      "name": "test_round_trip[aiohttp-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 9.114295244216919e-05,
+            "mean": 9.231033940424062e-05,
+            "min": 8.715596050024033e-05,
+            "max": 0.00023484695702791214,
+            "ops": 10833.022676049886,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22aiohttp%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /large-baseroute]",
+      "name": "test_round_trip[aiohttp-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22aiohttp%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /large-native]",
+      "name": "test_round_trip[aiohttp-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00015621655620634556,
+            "mean": 0.00017429747363454956,
+            "min": 0.00015024514868855476,
+            "max": 0.0006021140143275261,
+            "ops": 5737.317811597804,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22aiohttp%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /large-native]",
+      "name": "test_round_trip[aiohttp-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22falcon%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /large-baseroute]",
+      "name": "test_round_trip[falcon-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00018545589409768581,
+            "mean": 0.00025909092398765295,
+            "min": 0.00017174379900097847,
+            "max": 0.0007874481379985809,
+            "ops": 3859.6489008918556,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22falcon%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /large-baseroute]",
+      "name": "test_round_trip[falcon-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22falcon%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /large-native]",
+      "name": "test_round_trip[falcon-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00025026057846844196,
+            "mean": 0.00028450202110152646,
+            "min": 0.00023746304214000702,
+            "max": 0.0009775320068001747,
+            "ops": 3514.9135184636993,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22falcon%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /large-native]",
+      "name": "test_round_trip[falcon-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22falcon-asgi%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /large-baseroute]",
+      "name": "test_round_trip[falcon-asgi-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00015177298337221146,
+            "mean": 0.0001664333069346599,
+            "min": 0.00014593685045838356,
+            "max": 0.0007212520577013493,
+            "ops": 6008.412729506062,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22falcon-asgi%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /large-baseroute]",
+      "name": "test_round_trip[falcon-asgi-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22falcon-asgi%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /large-native]",
+      "name": "test_round_trip[falcon-asgi-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002276422455906868,
+            "mean": 0.00024468717775679973,
+            "min": 0.00021905917674303055,
+            "max": 0.0008221776224672794,
+            "ops": 4086.850848367393,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22falcon-asgi%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /large-native]",
+      "name": "test_round_trip[falcon-asgi-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22fastapi%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /large-baseroute]",
+      "name": "test_round_trip[fastapi-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001690625213086605,
+            "mean": 0.00023564743791683606,
+            "min": 0.00015940377488732338,
+            "max": 0.000719885341823101,
+            "ops": 4243.627721311856,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22fastapi%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /large-baseroute]",
+      "name": "test_round_trip[fastapi-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22fastapi%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /large-native]",
+      "name": "test_round_trip[fastapi-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0012648697011172771,
+            "mean": 0.0012854498237243929,
+            "min": 0.000960376113653183,
+            "max": 0.002110489644110203,
+            "ops": 777.9377938709845,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22fastapi%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /large-native]",
+      "name": "test_round_trip[fastapi-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22flask%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /large-baseroute]",
+      "name": "test_round_trip[flask-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002594590187072754,
+            "mean": 0.0003000235217426946,
+            "min": 0.00023759528994560242,
+            "max": 0.001030724961310625,
+            "ops": 3333.0720011266903,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22flask%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /large-baseroute]",
+      "name": "test_round_trip[flask-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22flask%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /large-native]",
+      "name": "test_round_trip[flask-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0003796778619289398,
+            "mean": 0.0004404234264186375,
+            "min": 0.0003324379213154316,
+            "max": 0.0027805548161268234,
+            "ops": 2270.5422555099644,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22flask%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /large-native]",
+      "name": "test_round_trip[flask-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22litestar%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /large-baseroute]",
+      "name": "test_round_trip[litestar-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.000164771918207407,
+            "mean": 0.00017093317251664535,
+            "min": 0.00015737023204565048,
+            "max": 0.0004594787023961544,
+            "ops": 5850.239513354967,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22litestar%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /large-baseroute]",
+      "name": "test_round_trip[litestar-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22litestar%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /large-native]",
+      "name": "test_round_trip[litestar-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00018120603635907173,
+            "mean": 0.0002259040650512491,
+            "min": 0.00017268909141421318,
+            "max": 0.0006216438487172127,
+            "ops": 4426.657837136033,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22litestar%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /large-native]",
+      "name": "test_round_trip[litestar-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22quart%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /large-baseroute]",
+      "name": "test_round_trip[quart-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002793041057884693,
+            "mean": 0.0003523409162703853,
+            "min": 0.0002454342320561409,
+            "max": 0.003487905953079462,
+            "ops": 2838.1602982283307,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22quart%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /large-baseroute]",
+      "name": "test_round_trip[quart-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22quart%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /large-native]",
+      "name": "test_round_trip[quart-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0006743087433278561,
+            "mean": 0.0006415584232434734,
+            "min": 0.00036423979327082634,
+            "max": 0.0011910442262887955,
+            "ops": 1558.704497938603,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22quart%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /large-native]",
+      "name": "test_round_trip[quart-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22robyn%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /large-baseroute]",
+      "name": "test_round_trip[robyn-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00010802363976836205,
+            "mean": 0.00012473636948746847,
+            "min": 9.962683543562889e-05,
+            "max": 0.00040100468322634697,
+            "ops": 8016.908012546125,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22robyn%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /large-baseroute]",
+      "name": "test_round_trip[robyn-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22robyn%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /large-native]",
+      "name": "test_round_trip[robyn-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00011359946802258492,
+            "mean": 0.00011867575834723376,
+            "min": 9.659817442297935e-05,
+            "max": 0.0003231116570532322,
+            "ops": 8426.320707166638,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22robyn%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /large-native]",
+      "name": "test_round_trip[robyn-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22starlette%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /large-baseroute]",
+      "name": "test_round_trip[starlette-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00015748385339975357,
+            "mean": 0.00023619163230128353,
+            "min": 0.0001485808752477169,
+            "max": 0.000735752284526825,
+            "ops": 4233.850243790223,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22starlette%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /large-baseroute]",
+      "name": "test_round_trip[starlette-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22starlette%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /large-native]",
+      "name": "test_round_trip[starlette-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00023002969101071358,
+            "mean": 0.00030479777817348506,
+            "min": 0.00021819304674863815,
+            "max": 0.001114589162170887,
+            "ops": 3280.863810729024,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22starlette%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /large-native]",
+      "name": "test_round_trip[starlette-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22tornado%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /large-baseroute]",
+      "name": "test_round_trip[tornado-GET /large-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001658545807003975,
+            "mean": 0.00022027674355510487,
+            "min": 0.00015671877190470695,
+            "max": 0.0009250761941075325,
+            "ops": 4539.743886988405,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22tornado%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /large-baseroute]",
+      "name": "test_round_trip[tornado-GET /large-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /large",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22tornado%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /large-native]",
+      "name": "test_round_trip[tornado-GET /large-native]",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002425729762762785,
+            "mean": 0.0002771013975909953,
+            "min": 0.0002296091988682747,
+            "max": 0.0008759349584579468,
+            "ops": 3608.787283981912,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Flarge%22&framework=%22tornado%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /large-native]",
+      "name": "test_round_trip[tornado-GET /large-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /large",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22aiohttp%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /plain-baseroute]",
+      "name": "test_round_trip[aiohttp-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 7.585296407341957e-05,
+            "mean": 7.867495474247575e-05,
+            "min": 7.236376404762268e-05,
+            "max": 0.00029155006632208824,
+            "ops": 12710.525265292728,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22aiohttp%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /plain-baseroute]",
+      "name": "test_round_trip[aiohttp-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22aiohttp%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /plain-native]",
+      "name": "test_round_trip[aiohttp-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 7.834890857338905e-05,
+            "mean": 8.264215654546252e-05,
+            "min": 7.475307211279869e-05,
+            "max": 0.0022774175740778446,
+            "ops": 12100.361871000876,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22aiohttp%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-GET /plain-native]",
+      "name": "test_round_trip[aiohttp-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22falcon%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /plain-baseroute]",
+      "name": "test_round_trip[falcon-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00017265928909182549,
+            "mean": 0.00024442639004266105,
+            "min": 0.00015860795974731445,
+            "max": 0.0008252873085439205,
+            "ops": 4091.21126333971,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22falcon%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /plain-baseroute]",
+      "name": "test_round_trip[falcon-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22falcon%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /plain-native]",
+      "name": "test_round_trip[falcon-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00016450602561235428,
+            "mean": 0.0002190874836476851,
+            "min": 0.00015229498967528343,
+            "max": 0.0007329159416258335,
+            "ops": 4564.386715984659,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22falcon%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-GET /plain-native]",
+      "name": "test_round_trip[falcon-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22falcon-asgi%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /plain-baseroute]",
+      "name": "test_round_trip[falcon-asgi-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001366552896797657,
+            "mean": 0.00016366537299460987,
+            "min": 0.00013102777302265167,
+            "max": 0.0006919112056493759,
+            "ops": 6110.027928955588,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22falcon-asgi%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /plain-baseroute]",
+      "name": "test_round_trip[falcon-asgi-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22falcon-asgi%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /plain-native]",
+      "name": "test_round_trip[falcon-asgi-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00013693980872631073,
+            "mean": 0.00015238252523827855,
+            "min": 0.00013197492808103561,
+            "max": 0.0007288171909749508,
+            "ops": 6562.432263386587,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22falcon-asgi%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-GET /plain-native]",
+      "name": "test_round_trip[falcon-asgi-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22fastapi%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /plain-baseroute]",
+      "name": "test_round_trip[fastapi-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00015140092000365257,
+            "mean": 0.0002069346108880006,
+            "min": 0.0001430930569767952,
+            "max": 0.0008314191363751888,
+            "ops": 4832.444392500542,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22fastapi%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /plain-baseroute]",
+      "name": "test_round_trip[fastapi-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22fastapi%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /plain-native]",
+      "name": "test_round_trip[fastapi-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00018924381583929062,
+            "mean": 0.00021502505787996212,
+            "min": 0.00017857691273093224,
+            "max": 0.0008880896493792534,
+            "ops": 4650.620768851279,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22fastapi%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-GET /plain-native]",
+      "name": "test_round_trip[fastapi-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22flask%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /plain-baseroute]",
+      "name": "test_round_trip[flask-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00024754973128437996,
+            "mean": 0.0003230455226861359,
+            "min": 0.00022342056035995483,
+            "max": 0.0009663882665336132,
+            "ops": 3095.538955887584,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22flask%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /plain-baseroute]",
+      "name": "test_round_trip[flask-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22flask%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /plain-native]",
+      "name": "test_round_trip[flask-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002458011731505394,
+            "mean": 0.00030984913868191616,
+            "min": 0.00021705776453018188,
+            "max": 0.00096867885440588,
+            "ops": 3227.37705276172,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22flask%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-GET /plain-native]",
+      "name": "test_round_trip[flask-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22litestar%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /plain-baseroute]",
+      "name": "test_round_trip[litestar-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00014672684483230114,
+            "mean": 0.00016997332029320574,
+            "min": 0.0001410362310707569,
+            "max": 0.0007089311257004738,
+            "ops": 5883.276259326991,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22litestar%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /plain-baseroute]",
+      "name": "test_round_trip[litestar-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22litestar%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /plain-native]",
+      "name": "test_round_trip[litestar-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00015742890536785126,
+            "mean": 0.00016027574425047438,
+            "min": 0.00015091011300683022,
+            "max": 0.00036868173629045486,
+            "ops": 6239.247271485,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22litestar%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-GET /plain-native]",
+      "name": "test_round_trip[litestar-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22quart%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /plain-baseroute]",
+      "name": "test_round_trip[quart-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002394057810306549,
+            "mean": 0.00025939907183225456,
+            "min": 0.00022088224068284035,
+            "max": 0.0008749160915613174,
+            "ops": 3855.063909583568,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22quart%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /plain-baseroute]",
+      "name": "test_round_trip[quart-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22quart%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /plain-native]",
+      "name": "test_round_trip[quart-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00025384407490491867,
+            "mean": 0.00029716577573872364,
+            "min": 0.00022941641509532928,
+            "max": 0.0009204628877341747,
+            "ops": 3365.1250636588366,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22quart%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-GET /plain-native]",
+      "name": "test_round_trip[quart-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22robyn%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /plain-baseroute]",
+      "name": "test_round_trip[robyn-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001235990785062313,
+            "mean": 0.00013684403876461487,
+            "min": 8.346699178218842e-05,
+            "max": 0.00040512531995773315,
+            "ops": 7307.5890555970645,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22robyn%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /plain-baseroute]",
+      "name": "test_round_trip[robyn-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22robyn%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /plain-native]",
+      "name": "test_round_trip[robyn-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001495049800723791,
+            "mean": 0.0001474269011896348,
+            "min": 8.588191121816635e-05,
+            "max": 0.0004072771407663822,
+            "ops": 6783.0225822470675,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22robyn%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-GET /plain-native]",
+      "name": "test_round_trip[robyn-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22starlette%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /plain-baseroute]",
+      "name": "test_round_trip[starlette-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00013659149408340454,
+            "mean": 0.00015020531974255886,
+            "min": 0.00013055792078375816,
+            "max": 0.000675540417432785,
+            "ops": 6657.553818426193,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22starlette%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /plain-baseroute]",
+      "name": "test_round_trip[starlette-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22starlette%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /plain-native]",
+      "name": "test_round_trip[starlette-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001374608837068081,
+            "mean": 0.00013869382227985657,
+            "min": 0.000132119283080101,
+            "max": 0.0003123371861875057,
+            "ops": 7210.12647544026,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22starlette%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-GET /plain-native]",
+      "name": "test_round_trip[starlette-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22tornado%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /plain-baseroute]",
+      "name": "test_round_trip[tornado-GET /plain-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00014965422451496124,
+            "mean": 0.000165175914605924,
+            "min": 0.00014189304783940315,
+            "max": 0.001120973378419876,
+            "ops": 6054.15143234288,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22tornado%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /plain-baseroute]",
+      "name": "test_round_trip[tornado-GET /plain-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /plain",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22tornado%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /plain-native]",
+      "name": "test_round_trip[tornado-GET /plain-native]",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00015065399929881096,
+            "mean": 0.00017956134299440782,
+            "min": 0.000141914002597332,
+            "max": 0.000715550035238266,
+            "ops": 5569.127426448039,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22GET%20%2Fplain%22&framework=%22tornado%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-GET /plain-native]",
+      "name": "test_round_trip[tornado-GET /plain-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "GET /plain",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22aiohttp%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-POST /items-baseroute]",
+      "name": "test_round_trip[aiohttp-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 9.824195876717567e-05,
+            "mean": 0.00010534560379500572,
+            "min": 9.367289021611214e-05,
+            "max": 0.0005212440155446529,
+            "ops": 9492.5650807975,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22aiohttp%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-POST /items-baseroute]",
+      "name": "test_round_trip[aiohttp-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22aiohttp%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-POST /items-native]",
+      "name": "test_round_trip[aiohttp-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00010165292769670486,
+            "mean": 0.00012970108311123843,
+            "min": 9.621493518352509e-05,
+            "max": 0.0005435547791421413,
+            "ops": 7710.035845593886,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22aiohttp%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[aiohttp-POST /items-native]",
+      "name": "test_round_trip[aiohttp-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "aiohttp",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22falcon%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-POST /items-baseroute]",
+      "name": "test_round_trip[falcon-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00019070878624916077,
+            "mean": 0.00020098589837794732,
+            "min": 0.0001784786581993103,
+            "max": 0.0007763807661831379,
+            "ops": 4975.473444010152,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22falcon%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-POST /items-baseroute]",
+      "name": "test_round_trip[falcon-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22falcon%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-POST /items-native]",
+      "name": "test_round_trip[falcon-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00019023381173610687,
+            "mean": 0.0002460972755552717,
+            "min": 0.00017372379079461098,
+            "max": 0.0025834799744188786,
+            "ops": 4063.4338504710795,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22falcon%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-POST /items-native]",
+      "name": "test_round_trip[falcon-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22falcon-asgi%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-POST /items-baseroute]",
+      "name": "test_round_trip[falcon-asgi-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00017508771270513535,
+            "mean": 0.00020559519869337676,
+            "min": 0.00016723992303013802,
+            "max": 0.0006867777556180954,
+            "ops": 4863.926815194712,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22falcon-asgi%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-POST /items-baseroute]",
+      "name": "test_round_trip[falcon-asgi-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22falcon-asgi%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-POST /items-native]",
+      "name": "test_round_trip[falcon-asgi-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001722872257232666,
+            "mean": 0.00019635318887684447,
+            "min": 0.00016513001173734665,
+            "max": 0.0006746258586645126,
+            "ops": 5092.863557348255,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22falcon-asgi%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[falcon-asgi-POST /items-native]",
+      "name": "test_round_trip[falcon-asgi-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "falcon-asgi",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22fastapi%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-POST /items-baseroute]",
+      "name": "test_round_trip[fastapi-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001938571222126484,
+            "mean": 0.000263526781897816,
+            "min": 0.0001845192164182663,
+            "max": 0.0008040932007133961,
+            "ops": 3794.680725800976,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22fastapi%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-POST /items-baseroute]",
+      "name": "test_round_trip[fastapi-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22fastapi%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-POST /items-native]",
+      "name": "test_round_trip[fastapi-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002975091338157654,
+            "mean": 0.000452207202048206,
+            "min": 0.00024934811517596245,
+            "max": 0.0009551490657031536,
+            "ops": 2211.3756602518647,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22fastapi%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[fastapi-POST /items-native]",
+      "name": "test_round_trip[fastapi-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "fastapi",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22flask%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-POST /items-baseroute]",
+      "name": "test_round_trip[flask-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00028299354016780853,
+            "mean": 0.00031220914568496114,
+            "min": 0.0002610357478260994,
+            "max": 0.0009087868966162205,
+            "ops": 3202.9811228177905,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22flask%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-POST /items-baseroute]",
+      "name": "test_round_trip[flask-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22flask%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-POST /items-native]",
+      "name": "test_round_trip[flask-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0002803802490234375,
+            "mean": 0.00033151588571692987,
+            "min": 0.00025621894747018814,
+            "max": 0.000995325855910778,
+            "ops": 3016.4467016035123,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22flask%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[flask-POST /items-native]",
+      "name": "test_round_trip[flask-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "flask",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22litestar%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-POST /items-baseroute]",
+      "name": "test_round_trip[litestar-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00019869115203619003,
+            "mean": 0.0002483892760639865,
+            "min": 0.00018905196338891983,
+            "max": 0.000806095078587532,
+            "ops": 4025.9387033375556,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22litestar%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-POST /items-baseroute]",
+      "name": "test_round_trip[litestar-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22litestar%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-POST /items-native]",
+      "name": "test_round_trip[litestar-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00022596120834350586,
+            "mean": 0.0003009873879695865,
+            "min": 0.00020816083997488022,
+            "max": 0.0008579459972679615,
+            "ops": 3322.398346142815,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22litestar%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[litestar-POST /items-native]",
+      "name": "test_round_trip[litestar-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "litestar",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22quart%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-POST /items-baseroute]",
+      "name": "test_round_trip[quart-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00031895702704787254,
+            "mean": 0.0004637426879352251,
+            "min": 0.0002762819640338421,
+            "max": 0.001063068863004446,
+            "ops": 2156.368231814964,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22quart%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-POST /items-baseroute]",
+      "name": "test_round_trip[quart-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22quart%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-POST /items-native]",
+      "name": "test_round_trip[quart-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00033815763890743256,
+            "mean": 0.0004846344539812702,
+            "min": 0.0002817809581756592,
+            "max": 0.001055654138326645,
+            "ops": 2063.41086933668,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22quart%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[quart-POST /items-native]",
+      "name": "test_round_trip[quart-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "quart",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22robyn%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-POST /items-baseroute]",
+      "name": "test_round_trip[robyn-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00015181442722678185,
+            "mean": 0.00016377442465026807,
+            "min": 0.00010410510003566742,
+            "max": 0.0005126968026161194,
+            "ops": 6105.959475268797,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22robyn%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-POST /items-baseroute]",
+      "name": "test_round_trip[robyn-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22robyn%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-POST /items-native]",
+      "name": "test_round_trip[robyn-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.0001580449752509594,
+            "mean": 0.00017150307391897892,
+            "min": 9.609386324882507e-05,
+            "max": 0.00041653309017419815,
+            "ops": 5830.799280439823,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22robyn%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[robyn-POST /items-native]",
+      "name": "test_round_trip[robyn-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "robyn",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22starlette%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-POST /items-baseroute]",
+      "name": "test_round_trip[starlette-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00017629005014896393,
+            "mean": 0.0001836384466757186,
+            "min": 0.0001697903499007225,
+            "max": 0.0007084067910909653,
+            "ops": 5445.482784799791,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22starlette%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-POST /items-baseroute]",
+      "name": "test_round_trip[starlette-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22starlette%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-POST /items-native]",
+      "name": "test_round_trip[starlette-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00018045026808977127,
+            "mean": 0.00021738540526460113,
+            "min": 0.00017287861555814743,
+            "max": 0.00080894585698843,
+            "ops": 4600.124827988345,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22starlette%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[starlette-POST /items-native]",
+      "name": "test_round_trip[starlette-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "starlette",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22tornado%22&implementation=%22baseroute%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-POST /items-baseroute]",
+      "name": "test_round_trip[tornado-POST /items-baseroute]",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00019536633044481277,
+            "mean": 0.0002190309672779034,
+            "min": 0.0001831590197980404,
+            "max": 0.0007167342118918896,
+            "ops": 4565.5644607148815,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22tornado%22&implementation=%22baseroute%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-POST /items-baseroute]",
+      "name": "test_round_trip[tornado-POST /items-baseroute] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "POST /items",
+        "implementation": "baseroute"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22tornado%22&implementation=%22native%22",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-POST /items-native]",
+      "name": "test_round_trip[tornado-POST /items-native]",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "seconds",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": 0.00019911699928343296,
+            "mean": 0.00028866007494392443,
+            "min": 0.00017722183838486671,
+            "max": 0.0008626882918179035,
+            "ops": 3464.2823403765196,
+            "peak_memory": null,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "benchmark_id": "benchmarks/test_http_latency.py::test_round_trip|endpoint=%22POST%20%2Fitems%22&framework=%22tornado%22&implementation=%22native%22:peak-memory",
+      "nodeid": "benchmarks/test_http_latency.py::test_round_trip[tornado-POST /items-native]",
+      "name": "test_round_trip[tornado-POST /items-native] peak memory",
+      "group": null,
+      "parameters": {
+        "framework": "tornado",
+        "endpoint": "POST /items",
+        "implementation": "native"
+      },
+      "unit": "bytes",
+      "series": [
+        {
+          "run_id": "48a11fa0faa247df80c899e3ad9ec2a6",
+          "metrics": {
+            "median": null,
+            "mean": null,
+            "min": null,
+            "max": null,
+            "ops": null,
+            "peak_memory": 164040704.0,
+            "value": null
+          }
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}
