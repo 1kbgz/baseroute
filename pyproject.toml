@@ -66,6 +66,7 @@ msgspec = ["msgspec"]
 oauth = ["httpx2", "pyjwt[crypto]>=2.8"]
 develop = [
     "aiohttp",
+    "benched",
     "build",
     "bump-my-version",
     "check-dist",
@@ -109,6 +110,10 @@ develop = [
 [project.urls]
 Repository = "https://github.com/1kbgz/baseroute"
 Homepage = "https://github.com/1kbgz/baseroute"
+
+[tool.benched]
+benchmark_paths = ["benchmarks"]
+results_dir = "benchmarks/results"
 
 [tool.bumpversion]
 current_version = "0.1.1"
@@ -227,6 +232,10 @@ exclude = [
 addopts = [
     "-vvv",
     "--junitxml=junit.xml",
+]
+markers = [
+    "ci: benchmark cases small enough to run on every change",
+    "full: benchmark cases that only run in a full benchmark sweep",
 ]
 testpaths = "baseroute/tests"
 
