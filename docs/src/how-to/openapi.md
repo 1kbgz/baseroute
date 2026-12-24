@@ -1,4 +1,4 @@
-# API docs
+# OpenAPI and docs pages
 
 These guides show how to publish an OpenAPI document for your routes, serve Swagger UI and ReDoc pages, and control what each route shows there. [OpenAPI](../reference/openapi.md) lists every option and what the document contains.
 

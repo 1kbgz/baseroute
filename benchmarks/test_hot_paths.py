@@ -1,12 +1,15 @@
 """In-process timings of the work baseroute adds to every request. Run with `make benchmark`."""
 
 import msgspec
+import pytest
 from pydantic import BaseModel
 
 from baseroute import Request, Router
 from baseroute.baseroute import PathPattern
 from baseroute.responses import to_response
 from baseroute.signature import Signature
+
+pytestmark = pytest.mark.ci
 
 BODY = b'{"name":"widget","price":9.5}'
 HEADERS = [("host", "127.0.0.1:8000"), ("user-agent", "bench"), ("accept", "*/*"), ("content-type", "application/json"), ("content-length", "29")]

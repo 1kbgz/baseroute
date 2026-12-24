@@ -119,10 +119,23 @@ tests: test
 ##############
 # BENCHMARKS #
 ##############
-.PHONY: benchmark benchmark-http benchmark-check
+.PHONY: benchmark benchmark-ci benchmark-list benchmark-publish benchmark-view benchmark-http benchmark-check
 
-benchmark:  ## time baseroute's per-request work in process
-	python -m pytest -p no:cacheprovider benchmarks/test_hot_paths.py
+benchmark:  ## run the full benchmark suite and record the results in benchmarks/results
+	python -m benched run
+
+benchmark-ci:  ## run the quick benchmark subset without timing it
+	python -m pytest -p no:cacheprovider benchmarks --benchmark-disable -m "ci"
+
+benchmark-list:  ## list collected benchmarks
+	python -m benched list
+
+benchmark-publish:  ## generate website of benchmark results
+	python -m benched report --format html --output build/benchmarks
+	python -m benched report latest --baseline implementation=native --metric min --format html --output build/benchmarks/comparison
+
+benchmark-view: benchmark-publish  ## view website of benchmark results
+	python -m benched serve build/benchmarks --port 8000 --open
 
 benchmark-http:  ## compare native and baseroute handlers over HTTP on each framework
 	python -m benchmarks.http
