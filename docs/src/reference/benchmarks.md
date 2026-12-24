@@ -7,7 +7,7 @@ The same runs are published as interactive reports: [all benchmarks](https://1kb
 ## Machine and versions
 
 - Machine: Intel Core i7-1360P (12 cores, 16 threads), Linux 6.8, Python 3.12.3
-- Versions: baseroute 0.1.1 (commit 4dc67f5), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, msgspec 0.23.0, uvicorn 0.58.0 with uvloop 0.22.1, gunicorn 27.0.1, xorjson 4.0.0, oha 1.17.0
+- Versions: baseroute 0.1.1 (commit b30a7fa), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, msgspec 0.23.0, uvicorn 0.58.0 with uvloop 0.22.1, gunicorn 27.0.1, xorjson 4.0.0, oha 1.17.0
 - Servers: uvicorn for FastAPI, Starlette, Quart, Falcon ASGI, and Litestar; gunicorn with one sync worker for Flask and Falcon WSGI; Tornado's, Robyn's, and aiohttp's own servers, one process each
 
 ## Endpoints
@@ -26,7 +26,7 @@ Medians of the work baseroute does for each request, in microseconds, timed insi
 | Step                                                       | Time (µs) |
 | ---------------------------------------------------------- | --------: |
 | `PathPattern.convert`, one `int` and one `uuid` parameter  |       1.3 |
-| `Request(...)` with five headers and a JSON body           |       0.9 |
+| `Request(...)` with five headers and a JSON body           |       0.8 |
 | `Signature.bind`, path, query, and pydantic body parameter |       2.6 |
 | `Signature.bind`, path, query, and msgspec body parameter  |       1.7 |
 | `Item.model_validate_json` alone, for comparison           |       0.8 |
@@ -40,46 +40,46 @@ The fastest round trip, in microseconds, of one request at a time over one keep-
 
 | Framework   | Endpoint           | Native (µs) | baseroute (µs) | Difference |
 | ----------- | ------------------ | ----------: | -------------: | ---------: |
-| fastapi     | GET /plain         |         179 |            144 |       -20% |
-| fastapi     | GET /items/\{id}?q |         207 |            148 |       -29% |
-| fastapi     | POST /items        |         250 |            185 |       -26% |
-| fastapi     | GET /large         |        1023 |            167 |       -84% |
-| starlette   | GET /plain         |         134 |            133 |        -1% |
-| starlette   | GET /items/\{id}?q |         142 |            136 |        -4% |
-| starlette   | POST /items        |         173 |            173 |        -0% |
-| starlette   | GET /large         |         221 |            150 |       -32% |
-| flask       | GET /plain         |         219 |            224 |        +2% |
-| flask       | GET /items/\{id}?q |         238 |            238 |        -0% |
-| flask       | POST /items        |         257 |            255 |        -1% |
-| flask       | GET /large         |         329 |            239 |       -27% |
-| quart       | GET /plain         |         233 |            226 |        -3% |
-| quart       | GET /items/\{id}?q |         248 |            238 |        -4% |
-| quart       | POST /items        |         279 |            272 |        -3% |
-| quart       | GET /large         |         353 |            246 |       -31% |
-| tornado     | GET /plain         |         140 |            141 |        +1% |
-| tornado     | GET /items/\{id}?q |         154 |            153 |        -1% |
-| tornado     | POST /items        |         176 |            184 |        +5% |
-| tornado     | GET /large         |         229 |            157 |       -31% |
-| robyn       | GET /plain         |          81 |             83 |        +3% |
-| robyn       | GET /items/\{id}?q |          83 |            104 |       +25% |
-| robyn       | POST /items        |          93 |             99 |        +6% |
-| robyn       | GET /large         |         102 |             98 |        -4% |
-| falcon      | GET /plain         |         152 |            156 |        +3% |
-| falcon      | GET /items/\{id}?q |         155 |            162 |        +4% |
-| falcon      | POST /items        |         172 |            179 |        +5% |
-| falcon      | GET /large         |         240 |            174 |       -27% |
+| fastapi     | GET /plain         |         179 |            143 |       -20% |
+| fastapi     | GET /items/\{id}?q |         207 |            148 |       -28% |
+| fastapi     | POST /items        |         249 |            185 |       -26% |
+| fastapi     | GET /large         |         960 |            159 |       -83% |
+| starlette   | GET /plain         |         132 |            131 |        -1% |
+| starlette   | GET /items/\{id}?q |         141 |            136 |        -4% |
+| starlette   | POST /items        |         173 |            170 |        -2% |
+| starlette   | GET /large         |         218 |            149 |       -32% |
+| flask       | GET /plain         |         217 |            223 |        +3% |
+| flask       | GET /items/\{id}?q |         239 |            235 |        -2% |
+| flask       | POST /items        |         256 |            261 |        +2% |
+| flask       | GET /large         |         332 |            238 |       -29% |
+| quart       | GET /plain         |         229 |            221 |        -4% |
+| quart       | GET /items/\{id}?q |         253 |            238 |        -6% |
+| quart       | POST /items        |         282 |            276 |        -2% |
+| quart       | GET /large         |         364 |            245 |       -33% |
+| tornado     | GET /plain         |         142 |            142 |         0% |
+| tornado     | GET /items/\{id}?q |         158 |            155 |        -2% |
+| tornado     | POST /items        |         177 |            183 |        +3% |
+| tornado     | GET /large         |         230 |            157 |       -32% |
+| robyn       | GET /plain         |          86 |             83 |        -3% |
+| robyn       | GET /items/\{id}?q |          84 |             87 |        +4% |
+| robyn       | POST /items        |          96 |            104 |        +8% |
+| robyn       | GET /large         |          97 |            100 |        +3% |
+| falcon      | GET /plain         |         152 |            159 |        +4% |
+| falcon      | GET /items/\{id}?q |         155 |            162 |        +5% |
+| falcon      | POST /items        |         174 |            178 |        +3% |
+| falcon      | GET /large         |         237 |            172 |       -28% |
 | falcon-asgi | GET /plain         |         132 |            131 |        -1% |
-| falcon-asgi | GET /items/\{id}?q |         136 |            137 |        +1% |
-| falcon-asgi | POST /items        |         166 |            169 |        +2% |
-| falcon-asgi | GET /large         |         220 |            148 |       -33% |
-| aiohttp     | GET /plain         |          75 |             74 |        -2% |
-| aiohttp     | GET /items/\{id}?q |          79 |             79 |        +0% |
-| aiohttp     | POST /items        |          96 |             95 |        -1% |
-| aiohttp     | GET /large         |         148 |             88 |       -40% |
-| litestar    | GET /plain         |         150 |            143 |        -5% |
-| litestar    | GET /items/\{id}?q |         157 |            146 |        -7% |
-| litestar    | POST /items        |         210 |            191 |        -9% |
-| litestar    | GET /large         |         170 |            158 |        -7% |
+| falcon-asgi | GET /items/\{id}?q |         136 |            136 |         0% |
+| falcon-asgi | POST /items        |         165 |            167 |        +1% |
+| falcon-asgi | GET /large         |         219 |            146 |       -33% |
+| aiohttp     | GET /plain         |          75 |             72 |        -3% |
+| aiohttp     | GET /items/\{id}?q |          78 |             79 |         0% |
+| aiohttp     | POST /items        |          96 |             94 |        -3% |
+| aiohttp     | GET /large         |         150 |             87 |       -42% |
+| litestar    | GET /plain         |         151 |            141 |        -7% |
+| litestar    | GET /items/\{id}?q |         159 |            145 |        -9% |
+| litestar    | POST /items        |         208 |            189 |        -9% |
+| litestar    | GET /large         |         173 |            157 |        -9% |
 
 ## Throughput under load
 
@@ -91,7 +91,7 @@ Requests per second and latency with 64 connections, from 5 seconds of load per 
 | fastapi     | GET /items/\{id}?q |        6,109 |           9,405 |     -35% |                11.10 / 6.68 |               17.82 / 11.94 |
 | fastapi     | POST /items        |        5,518 |           7,957 |     -31% |                11.98 / 7.50 |               18.65 / 14.30 |
 | fastapi     | GET /large         |        1,121 |           8,561 |     -87% |                50.30 / 6.70 |              103.31 / 13.82 |
-| starlette   | GET /plain         |       10,977 |          11,016 |      -0% |                 5.36 / 5.66 |               10.47 / 10.45 |
+| starlette   | GET /plain         |       10,977 |          11,016 |       0% |                 5.36 / 5.66 |               10.47 / 10.45 |
 | starlette   | GET /items/\{id}?q |       10,124 |          10,331 |      -2% |                 6.34 / 6.11 |               10.71 / 11.00 |
 | starlette   | POST /items        |        8,843 |           8,667 |      +2% |                 7.37 / 7.69 |               11.67 / 12.52 |
 | starlette   | GET /large         |        5,551 |           9,087 |     -39% |                10.71 / 6.61 |               21.64 / 13.43 |
@@ -117,10 +117,10 @@ Requests per second and latency with 64 connections, from 5 seconds of load per 
 | falcon      | GET /large         |        4,161 |           7,066 |     -41% |                15.00 / 8.66 |               25.65 / 14.65 |
 | falcon-asgi | GET /plain         |       11,130 |          11,405 |      -2% |                 5.72 / 5.60 |                10.06 / 9.51 |
 | falcon-asgi | GET /items/\{id}?q |       10,697 |          10,818 |      -1% |                 5.79 / 5.98 |                11.12 / 9.42 |
-| falcon-asgi | POST /items        |        9,100 |           9,059 |      +0% |                 7.24 / 6.77 |               12.51 / 12.66 |
+| falcon-asgi | POST /items        |        9,100 |           9,059 |       0% |                 7.24 / 6.77 |               12.51 / 12.66 |
 | falcon-asgi | GET /large         |        5,648 |           9,722 |     -42% |                10.04 / 6.02 |               21.00 / 12.29 |
 | aiohttp     | GET /plain         |       33,592 |          35,222 |      -5% |                 1.90 / 1.78 |                 2.07 / 2.54 |
-| aiohttp     | GET /items/\{id}?q |       29,433 |          29,497 |      -0% |                 2.13 / 2.15 |                 2.95 / 2.49 |
+| aiohttp     | GET /items/\{id}?q |       29,433 |          29,497 |       0% |                 2.13 / 2.15 |                 2.95 / 2.49 |
 | aiohttp     | POST /items        |       22,985 |          23,673 |      -3% |                 2.75 / 2.66 |                 3.26 / 3.22 |
 | aiohttp     | GET /large         |        9,196 |          24,004 |     -62% |                 6.81 / 2.63 |                11.59 / 3.40 |
 | litestar    | GET /plain         |        9,213 |          10,241 |     -10% |                 6.66 / 6.12 |               12.88 / 11.00 |
