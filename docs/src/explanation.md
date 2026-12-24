@@ -84,7 +84,7 @@ baseroute hides most differences, but it cannot add capabilities a framework doe
 - Tornado and Robyn complete the websocket handshake before any Python code runs, so a route with `accept=False` cannot delay or refuse it there; a refusal closes the open connection. Robyn also gives no error for a send to a client that has left.
 - Mounted ASGI apps need a framework that speaks ASGI. Flask and Falcon WSGI speak WSGI, and Tornado, Robyn, and aiohttp run their own servers, so they cannot pass a request to an ASGI app.
 
-The [reference](reference.md#framework-support) lists these per framework. When a difference matters for one route, `request.native` and `ws.native` give access to the framework's own objects.
+[Framework support](reference/frameworks.md#per-framework-notes) lists these per framework. When a difference matters for one route, `request.native` and `ws.native` give access to the framework's own objects.
 
 ## Performance
 
