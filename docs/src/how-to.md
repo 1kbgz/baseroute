@@ -8,7 +8,7 @@ from baseroute import Router
 router = Router()
 ```
 
-For every class and parameter mentioned in the guides, see the [API reference](reference.md).
+For every class and parameter mentioned in the guides, see the [reference](reference.md).
 
 ## Handling requests
 
@@ -27,5 +27,21 @@ For every class and parameter mentioned in the guides, see the [API reference](r
 
 - [Organizing routes](how-to/routing.md): prefixes, one router in several apps, and mounting other ASGI apps behind your middleware.
 - [Running on each framework](how-to/frameworks.md): a complete example for every supported framework, running without a framework, Robyn's JSON encoding, and serving under a proxy path.
-- [API docs](how-to/api-docs.md): Swagger UI and ReDoc pages, and describing routes and authentication in the OpenAPI document.
-- [Benchmarks](how-to/benchmarks.md): measuring what baseroute adds to each request.
+- [OpenAPI and docs pages](how-to/openapi.md): Swagger UI and ReDoc pages, and describing routes and authentication in the OpenAPI document.
+
+```{toctree}
+---
+hidden: true
+maxdepth: 1
+---
+how-to/requests
+how-to/responses
+how-to/errors
+how-to/websockets
+how-to/authentication
+how-to/sessions
+how-to/middleware
+how-to/routing
+how-to/frameworks
+how-to/openapi
+```

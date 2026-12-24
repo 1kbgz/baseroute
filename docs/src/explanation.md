@@ -88,7 +88,7 @@ baseroute hides most differences, but it cannot add capabilities a framework doe
 
 ## Performance
 
-The question most people ask is what baseroute costs compared with writing the same handler in their framework. Two benchmarks in `benchmarks/` answer it: in-process timings of the work baseroute adds to a request, and an HTTP comparison of the same endpoints written natively and with baseroute on each framework. [How to run the benchmarks](how-to.md#how-to-run-the-benchmarks) shows how to run them.
+The question most people ask is what baseroute costs compared with writing the same handler in their framework. Two benchmarks in `benchmarks/` answer it: in-process timings of the work baseroute adds to a request, and an HTTP comparison of the same endpoints written natively and with baseroute on each framework. [benchmarks/README.md](https://github.com/1kbgz/baseroute/blob/main/benchmarks/README.md) shows how to run them, and [benchmark results](reference/benchmarks.md) lists the numbers from one machine.
 
 ### Where the time goes
 
@@ -99,83 +99,16 @@ A baseroute route is a native route whose handler converts the framework's reque
 - Binding the handler's arguments. Reading a query parameter parses the query string in the Rust core, and a JSON body is validated straight from the bytes by pydantic or msgspec. When that fails, the body is parsed again with `json.loads` so that the 422 errors read the same whichever library validated it.
 - Building the `Response`: encoding the result as JSON with xorjson, which falls back to Python's `json` module for the few values it rejects. The adapter then copies the status, headers, and body into the framework's response.
 
-On the machine described below, in microseconds per call (medians from `make benchmark`):
+[Benchmark results](reference/benchmarks.md) lists how long each of these steps takes in process: about 1 to 3 microseconds each, and 2 to 5 for a whole dispatch.
 
-| Step                                                       | Time |
-| ---------------------------------------------------------- | ---: |
-| `PathPattern.convert`, one `int` and one `uuid` parameter  |  1.3 |
-| `Request(...)` with five headers and a JSON body           |  0.8 |
-| `Signature.bind`, path, query, and pydantic body parameter |  2.6 |
-| `Signature.bind`, path, query, and msgspec body parameter  |  1.7 |
-| `Item.model_validate_json` alone, for comparison           |  0.8 |
-| `to_response` for a four-key dict                          |  0.9 |
-| Full dispatch, no parameters                               |  2.2 |
-| Full dispatch, path, query, and pydantic body parameter    |  5.2 |
-
-The full dispatch numbers exclude the adapter's conversion to and from the framework's types. They also run without an event loop, since none of these coroutines suspend.
-
-How much 2 to 5 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so in the results below baseroute is within 1% of native or faster on every endpoint. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share. aiohttp stays within 1% of native or faster. Robyn's rows vary more than any other framework's, by 10 to 40 points between single runs such as the one below. Robyn passes every request between two threads, its Rust server thread and the thread that runs Python's event loop, and its speed depends on where the kernel puts those two. With the load generator on other cores, a native Robyn server answered `GET /plain` at about 30,000 requests per second with both threads on one CPU, 28,000 with them on two cores, and 24,000 on the two hardware threads of one core. Native servers move by as much as baseroute ones, so a Robyn deployment sees the same spread. With the two servers of the interleaved check sharing half of the CPUs, about one pair of Robyn servers in three measured baseroute 15 to 30% slower on every endpoint, `GET /plain` included, where baseroute adds the least work. So `make benchmark-check` runs both servers on the same single CPU. On one CPU, eleven Robyn servers, native and baseroute, with and without a fixed `PYTHONHASHSEED`, measured within 1% of each other on `GET /plain`. On one CPU the check compares the CPU time each request costs. With the two threads on separate cores the event loop thread sets the pace instead, and there baseroute measured 6 to 9% slower than native on `GET /large`, against about even on one CPU.
+How much 2 to 5 microseconds matters depends on how much the framework spends per request on its own. On uvicorn and Tornado a native request costs about 100 to 150 microseconds end to end, so in the [benchmark results](reference/benchmarks.md) baseroute is within 2% of native or faster on every endpoint. Robyn and aiohttp handle a native request in about 50 and 30 microseconds, so the same Python work is a larger share. aiohttp stays within 1% of native or faster. Robyn's rows vary more than any other framework's, by 10 to 40 points between single runs. Robyn passes every request between two threads, its Rust server thread and the thread that runs Python's event loop, and its speed depends on where the kernel puts those two. With the load generator on other cores, a native Robyn server answered `GET /plain` at about 30,000 requests per second with both threads on one CPU, 28,000 with them on two cores, and 24,000 on the two hardware threads of one core. Native servers move by as much as baseroute ones, so a Robyn deployment sees the same spread. With the two servers of the interleaved check sharing half of the CPUs, about one pair of Robyn servers in three measured baseroute 15 to 30% slower on every endpoint, `GET /plain` included, where baseroute adds the least work. So `make benchmark-check` runs both servers on the same single CPU. On one CPU, eleven Robyn servers, native and baseroute, with and without a fixed `PYTHONHASHSEED`, measured within 1% of each other on `GET /plain`. On one CPU the check compares the CPU time each request costs. With the two threads on separate cores the event loop thread sets the pace instead, and there baseroute measured 6 to 9% slower than native on `GET /large`, against about even on one CPU.
 
 Robyn's native handlers keep one advantage. A handler that returns a dict hands it to Robyn, which encodes the JSON with orjson without creating a Python response object. baseroute builds a Robyn `Response` by default, which costs about 0.6 microseconds, because orjson answers 500 for integers beyond 64 bits and for dicts with keys that are not strings, both of which every other framework encodes. Passing `native_json=True` to `apply` hands plain dicts and lists to Robyn on routes without middleware, for applications whose data stays within what Robyn's encoder handles. In process, that brings baseroute's handler for `GET /plain` from 2.2 to 0.9 microseconds, against 0.3 for the native one.
 
-On large responses the JSON encoder decides. For the 10 KB body of `GET /large`, xorjson takes about 11 microseconds in process, Python's `json` module about 64, and msgspec, which Litestar uses, about 14. Native Robyn handlers hand the dict to Robyn, which encodes it with orjson. So on that endpoint baseroute is faster than native on the frameworks that encode with `json`, and about even on Litestar and Robyn.
+On large responses the JSON encoder decides. For the 10 KB body of `GET /large`, xorjson takes about 11 microseconds in process, Python's `json` module about 64, and msgspec, which Litestar uses, about 14. Native Robyn handlers hand the dict to Robyn, which encodes it with orjson. So on that endpoint baseroute is faster than native on the frameworks that encode with `json`, about even on Robyn, and on Litestar faster by about as much as on its other endpoints.
 
-FastAPI is the exception in the other direction: baseroute routes are faster than FastAPI's own. `apply` registers them as plain Starlette routes, so they skip FastAPI's dependency resolution and its response serialization, and baseroute's binding replaces FastAPI's validation rather than adding to it. Litestar routes are a few percent faster than native for a similar reason: the adapter sends a complete response through a small ASGI callable instead of Litestar's response pipeline.
+FastAPI is the exception in the other direction: baseroute routes are faster than FastAPI's own. `apply` registers them as plain Starlette routes, so they skip FastAPI's dependency resolution and its response serialization, and baseroute's binding replaces FastAPI's validation rather than adding to it. Litestar routes are about 10% faster than native under load for a similar reason: the adapter sends a complete response through a small ASGI callable instead of Litestar's response pipeline.
 
 Flask and Falcon WSGI pay one more cost. As described under [sync and async](#sync-and-async), every request runs as a task on an event loop from the pool, which a framework with a loop already running does not need. A request that never waits finishes without running the loop, which costs about 5 microseconds in process, and one that waits costs about twice that. Werkzeug's development server starts a thread for every connection and closes the connection after one response, so a loop kept per thread would be created and closed for every request, which costs about 100 microseconds more. That is why the pool is shared by all threads. Releasing the loop afterwards is free when the loop never ran, since a task the request started would still be queued. The request body's input stream is only opened when the handler reads the body, and then it is read in one call, since a WSGI server has already received it. In process on Python 3.12, a whole baseroute route on these frameworks takes 0 to 7 microseconds more than the native one. These frameworks do little work of their own: Falcon spends about 10 microseconds on a native request, and on gunicorn's sync worker, which the benchmark uses for both, a whole native request takes about 130 microseconds on Falcon and 230 on Flask. So on the three small endpoints baseroute is a few percent slower than native on these two, more than on most other frameworks: on Python 3.12, 3 to 7% on Falcon and 0 to 5% on Flask, within the same 10% limit as the others.
 
 Python 3.11 costs these two frameworks more. Its tasks cannot start eagerly, so each request's first step goes through the loop's queue. In process that adds about 2 microseconds, but under load on gunicorn it adds 6 to 15 microseconds per request, measured against running the request's coroutine without a task. On Python 3.12 an eagerly started task costs about the same as no task. On Python 3.11 Falcon WSGI is therefore 8 to 13% slower than native on the small endpoints, and Flask, whose own requests take longer, stays within 10%. CI runs the overhead check on Python 3.12. On `GET /large`, where encoding takes most of the time, baseroute is faster. The benchmark runs one sync worker, which handles one request at a time, because on a threaded server, such as Werkzeug's development server, these rows move by tens of percent between runs. On one sync worker the median of interleaved runs moves by about 10 points.
-
-### Results on one machine
-
-These numbers come from one laptop and are only useful relative to each other. Server and load generator ran on the same machine, so absolute requests per second are lower than on a server.
-
-- Machine: Intel Core i7-1360P (12 cores, 16 threads), Linux 6.8, Python 3.12.3
-- Versions: baseroute 0.1.0 (commit 51c48af), FastAPI 0.168.3, Starlette 1.11.2, Flask 3.1.3, Werkzeug 3.1.9, Quart 0.22.0, Tornado 6.6.2, Robyn 0.88.0, Falcon 4.4.0, aiohttp 3.14.5, Litestar 2.25.0, pydantic 2.14.4, uvicorn 0.58.0 with uvloop 0.22.1, gunicorn 27.0.1, xorjson 4.0.0, oha 1.17.0
-- Servers: uvicorn for FastAPI, Starlette, Quart, Falcon ASGI, and Litestar; gunicorn with one sync worker for Flask and Falcon WSGI; Tornado's, Robyn's, and aiohttp's own servers, one process each
-- Command: `make benchmark-http`, which is 5 seconds of load per endpoint after a 1 second warm-up, with 64 connections
-
-The endpoints are `GET /plain`, which returns a small JSON object; `GET /items/42?q=blue`, which reads an `int` path parameter and a query parameter; `POST /items`, which validates a two-field pydantic model from the JSON body; and `GET /large`, which returns 100 items of five fields each, about 10 KB of JSON, so that the JSON encoder's speed shows. Native handlers do the same work with the framework's own tools and pydantic. Overhead is native requests per second divided by baseroute requests per second, minus one: the extra time per request when the server is saturated. A negative value means baseroute was faster.
-
-| Framework   | Endpoint           | Native req/s | baseroute req/s | Overhead | p50 ms (native / baseroute) | p99 ms (native / baseroute) |
-| ----------- | ------------------ | -----------: | --------------: | -------: | --------------------------: | --------------------------: |
-| fastapi     | GET /plain         |        7,309 |           9,633 |     -24% |                 9.16 / 6.79 |               15.36 / 12.14 |
-| fastapi     | GET /items/\{id}?q |        6,084 |           9,292 |     -35% |                 9.49 / 7.16 |               19.50 / 12.10 |
-| fastapi     | POST /items        |        5,426 |           7,906 |     -31% |                10.52 / 7.60 |               21.86 / 14.98 |
-| fastapi     | GET /large         |        1,111 |           8,461 |     -87% |                51.16 / 6.95 |              110.34 / 14.21 |
-| starlette   | GET /plain         |       11,036 |          11,245 |      -2% |                 5.32 / 5.32 |               10.84 / 10.35 |
-| starlette   | GET /items/\{id}?q |        9,996 |          10,584 |      -6% |                 5.78 / 5.98 |               11.84 / 10.17 |
-| starlette   | POST /items        |        8,757 |           8,890 |      -1% |                 6.51 / 7.34 |               13.37 / 11.09 |
-| starlette   | GET /large         |        5,564 |           9,386 |     -41% |                10.60 / 6.35 |               21.59 / 12.92 |
-| flask       | GET /plain         |        4,890 |           4,482 |      +9% |               13.05 / 14.13 |               16.01 / 16.64 |
-| flask       | GET /items/\{id}?q |        4,302 |           3,650 |     +18% |               14.66 / 17.10 |               17.97 / 27.50 |
-| flask       | POST /items        |        3,772 |           3,748 |      +1% |               16.59 / 16.75 |               23.35 / 23.98 |
-| flask       | GET /large         |        2,932 |           3,917 |     -25% |               21.39 / 15.86 |               29.22 / 24.94 |
-| quart       | GET /plain         |        5,183 |           5,404 |      -4% |               12.34 / 11.54 |               26.02 / 22.48 |
-| quart       | GET /items/\{id}?q |        4,766 |           5,089 |      -6% |               13.26 / 12.50 |               27.33 / 23.98 |
-| quart       | POST /items        |        4,477 |           4,706 |      -5% |               14.16 / 13.53 |               27.87 / 24.75 |
-| quart       | GET /large         |        3,305 |           4,971 |     -34% |               19.00 / 12.58 |               33.06 / 24.55 |
-| tornado     | GET /plain         |        7,669 |           8,347 |      -8% |                 8.24 / 7.54 |               14.25 / 12.91 |
-| tornado     | GET /items/\{id}?q |        7,100 |           7,366 |      -4% |                 8.90 / 8.61 |                14.09 / 9.96 |
-| tornado     | POST /items        |        7,049 |           7,714 |      -9% |                 8.93 / 8.23 |                14.90 / 9.15 |
-| tornado     | GET /large         |        4,673 |           7,605 |     -39% |                13.54 / 8.39 |                19.16 / 8.99 |
-| robyn       | GET /plain         |       21,114 |          21,992 |      -4% |                 2.68 / 2.67 |                 5.88 / 5.36 |
-| robyn       | GET /items/\{id}?q |       17,663 |          20,815 |     -15% |                 2.95 / 2.85 |                 7.76 / 5.98 |
-| robyn       | POST /items        |       20,311 |          18,640 |      +9% |                 2.85 / 2.94 |                 6.18 / 7.81 |
-| robyn       | GET /large         |       17,747 |          13,819 |     +28% |                 3.33 / 3.82 |                 6.82 / 9.85 |
-| falcon      | GET /plain         |        8,239 |           7,475 |     +10% |                 7.54 / 8.22 |               11.05 / 14.91 |
-| falcon      | GET /items/\{id}?q |        7,886 |           6,356 |     +24% |                 7.77 / 9.57 |               12.73 / 18.62 |
-| falcon      | POST /items        |        7,051 |           5,888 |     +20% |                8.86 / 10.68 |               13.96 / 14.50 |
-| falcon      | GET /large         |        4,289 |           5,877 |     -27% |               14.43 / 10.51 |               23.96 / 18.28 |
-| falcon-asgi | GET /plain         |       11,000 |          11,433 |      -4% |                 5.73 / 5.44 |                10.14 / 9.87 |
-| falcon-asgi | GET /items/\{id}?q |       10,690 |          10,673 |      +0% |                 5.98 / 5.45 |               10.01 / 10.82 |
-| falcon-asgi | POST /items        |        9,099 |           9,107 |      -0% |                 7.03 / 7.05 |               11.65 / 12.33 |
-| falcon-asgi | GET /large         |        5,676 |           9,547 |     -41% |                10.00 / 6.00 |               20.54 / 12.63 |
-| aiohttp     | GET /plain         |       32,586 |          35,630 |      -9% |                 1.94 / 1.79 |                 2.28 / 1.96 |
-| aiohttp     | GET /items/\{id}?q |       29,624 |          29,242 |      +1% |                 2.14 / 2.16 |                 2.33 / 2.79 |
-| aiohttp     | POST /items        |       22,720 |          23,272 |      -2% |                 2.79 / 2.69 |                 3.49 / 4.36 |
-| aiohttp     | GET /large         |        9,553 |          23,539 |     -59% |                 6.66 / 2.66 |                 7.30 / 4.63 |
-| litestar    | GET /plain         |        9,326 |          10,180 |      -8% |                 6.87 / 5.69 |               11.00 / 11.51 |
-| litestar    | GET /items/\{id}?q |        8,617 |           9,741 |     -12% |                 7.44 / 6.51 |               12.65 / 11.53 |
-| litestar    | POST /items        |        6,782 |           7,730 |     -12% |                 9.48 / 8.69 |               15.32 / 14.57 |
-| litestar    | GET /large         |        7,970 |           8,921 |     -11% |                 7.53 / 6.52 |               14.61 / 13.05 |

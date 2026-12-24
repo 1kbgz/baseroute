@@ -132,7 +132,7 @@ benchmark-list:  ## list collected benchmarks
 
 benchmark-publish:  ## generate website of benchmark results
 	python -m benched report --format html --output build/benchmarks
-	python -m benched report latest --baseline implementation=native --format html --output build/benchmarks/comparison
+	python -m benched report latest --baseline implementation=native --metric min --format html --output build/benchmarks/comparison
 
 benchmark-view: benchmark-publish  ## view website of benchmark results
 	python -m benched serve build/benchmarks --port 8000 --open

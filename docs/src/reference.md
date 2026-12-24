@@ -1,4 +1,4 @@
-# API reference
+# Reference
 
 Everything listed here is importable from the top-level `baseroute` package. The pages describe each type and function, and the [framework support](reference/frameworks.md) page lists where frameworks differ.
 
@@ -20,3 +20,22 @@ Everything listed here is importable from the top-level `baseroute` package. The
 
 - [OpenAPI](reference/openapi.md): `OpenAPI` and what the generated document contains.
 - [Framework support](reference/frameworks.md): every supported framework, what `apply` accepts, the extra to install, features and limits per framework, and the plain ASGI and WSGI apps.
+- [Benchmark results](reference/benchmarks.md): the time baseroute adds in process, and native against baseroute handlers over HTTP on every framework, measured on one machine.
+
+```{toctree}
+---
+hidden: true
+maxdepth: 1
+---
+reference/router
+reference/handlers
+reference/requests
+reference/responses
+reference/websockets
+reference/middleware
+reference/authentication
+reference/errors
+reference/openapi
+reference/frameworks
+reference/benchmarks
+```

@@ -273,29 +273,9 @@ root = "README.md"
 pages = [
     "docs/src/tutorial.md",
     "docs/src/how-to.md",
-    "docs/src/how-to/requests.md",
-    "docs/src/how-to/responses.md",
-    "docs/src/how-to/errors.md",
-    "docs/src/how-to/websockets.md",
-    "docs/src/how-to/authentication.md",
-    "docs/src/how-to/sessions.md",
-    "docs/src/how-to/middleware.md",
-    "docs/src/how-to/routing.md",
-    "docs/src/how-to/frameworks.md",
-    "docs/src/how-to/api-docs.md",
-    "docs/src/how-to/benchmarks.md",
     "docs/src/reference.md",
-    "docs/src/reference/router.md",
-    "docs/src/reference/handlers.md",
-    "docs/src/reference/requests.md",
-    "docs/src/reference/responses.md",
-    "docs/src/reference/websockets.md",
-    "docs/src/reference/middleware.md",
-    "docs/src/reference/authentication.md",
-    "docs/src/reference/errors.md",
-    "docs/src/reference/openapi.md",
-    "docs/src/reference/frameworks.md",
     "docs/src/explanation.md",
 ]
 use-autoapi = false
+exclude-patterns = ["benchmarks"]
 

@@ -57,7 +57,7 @@ jobs:
         run: |
           uv pip install benched
           python -m benched report --format html --output docs/html/benchmarks
-          python -m benched report latest --baseline implementation=native --format html --output docs/html/benchmarks/comparison
+          python -m benched report latest --baseline implementation=native --metric min --format html --output docs/html/benchmarks/comparison
 
       - name: Publish documentation
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453  # v4.1.0
