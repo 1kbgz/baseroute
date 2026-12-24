@@ -27,7 +27,7 @@
     <script src="../../_static/js/custom.js?v=956e5d78"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
-    <link rel="prev" title="API reference" href="reference.html" />
+    <link rel="prev" title="Framework support" href="reference/frameworks.html" />
     <script>
       (function () {
         var root = document.documentElement;
@@ -87,8 +87,113 @@
     </a>
   </li>
   <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/requests.html">
+      <span class="fd-link-text">Reading requests</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/responses.html">
+      <span class="fd-link-text">Sending responses</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/errors.html">
+      <span class="fd-link-text">Handling errors</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/websockets.html">
+      <span class="fd-link-text">Websockets</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/authentication.html">
+      <span class="fd-link-text">Authentication</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/sessions.html">
+      <span class="fd-link-text">Sessions and browser login</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/middleware.html">
+      <span class="fd-link-text">Middleware</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/routing.html">
+      <span class="fd-link-text">Organizing routes</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/frameworks.html">
+      <span class="fd-link-text">Running on each framework</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/api-docs.html">
+      <span class="fd-link-text">API docs</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/benchmarks.html">
+      <span class="fd-link-text">Benchmarks</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
     <a class="fd-link" href="reference.html">
       <span class="fd-link-text">API reference</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/router.html">
+      <span class="fd-link-text">Router</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/handlers.html">
+      <span class="fd-link-text">Handlers</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/requests.html">
+      <span class="fd-link-text">Request</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/responses.html">
+      <span class="fd-link-text">Responses</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/websockets.html">
+      <span class="fd-link-text">WebSocket</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/middleware.html">
+      <span class="fd-link-text">Middleware</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/authentication.html">
+      <span class="fd-link-text">Authentication</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/errors.html">
+      <span class="fd-link-text">Exceptions</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/openapi.html">
+      <span class="fd-link-text">OpenAPI</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="reference/frameworks.html">
+      <span class="fd-link-text">Framework support</span>
     </a>
   </li>
   <li class="fd-tree-item">
@@ -221,7 +326,7 @@
 <li><p>Tornado and Robyn complete the websocket handshake before any Python code runs, so a route with <code class="docutils literal notranslate"><span class="pre">accept=False</span></code> cannot delay or refuse it there; a refusal closes the open connection. Robyn also gives no error for a send to a client that has left.</p></li>
 <li><p>Mounted ASGI apps need a framework that speaks ASGI. Flask and Falcon WSGI speak WSGI, and Tornado, Robyn, and aiohttp run their own servers, so they cannot pass a request to an ASGI app.</p></li>
 </ul>
-<p>The <a class="reference internal" href="reference.html#framework-support"><span class="std std-ref">reference</span></a> lists these per framework. When a difference matters for one route, <code class="docutils literal notranslate"><span class="pre">request.native</span></code> and <code class="docutils literal notranslate"><span class="pre">ws.native</span></code> give access to the framework’s own objects.</p>
+<p><a class="reference internal" href="reference/frameworks.html#per-framework-notes"><span class="std std-ref">Framework support</span></a> lists these per framework. When a difference matters for one route, <code class="docutils literal notranslate"><span class="pre">request.native</span></code> and <code class="docutils literal notranslate"><span class="pre">ws.native</span></code> give access to the framework’s own objects.</p>
 </section>
 <section id="performance">
 <h2>Performance<a class="headerlink" href="#performance" title="Link to this heading">¶</a></h2>
@@ -628,11 +733,11 @@
 
       </div>
 <nav class="fd-pagination" aria-label="Pagination">
-  <a class="fd-pagination-card fd-pagination-prev" href="reference.html" title="Previous: API reference">
+  <a class="fd-pagination-card fd-pagination-prev" href="reference/frameworks.html" title="Previous: Framework support">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m15 18-6-6 6-6"/></svg>
     <span class="fd-pagination-text">
       <span class="fd-pagination-label">Previous</span>
-      <span class="fd-pagination-title">API reference</span>
+      <span class="fd-pagination-title">Framework support</span>
     </span>
   </a>
 </nav>

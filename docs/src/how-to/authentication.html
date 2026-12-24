@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Authentication &#8212; baseroute v0.1.1</title>
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/fuma.css?v=ca04d621" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/fuma-code.css?v=a950e949" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/autodoc_pydantic.css" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=6a604523" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/fonts/fuma-fonts.css?v=c2892c73" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/styles/custom.css?v=88c24c6a" />
+    <script src="../../../_static/documentation_options.js?v=a58bc63e"></script>
+    <script src="../../../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../../_static/copybutton.js?v=f281be69"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../../_static/design-tabs.js?v=fcb327ea"></script>
+    <script data-searchlite-index="searchlite-index.json" defer="defer" src="../../../_static/searchlite.js?v=a5320898"></script>
+    <script defer="defer" src="../../../_static/fuma.js?v=9c325f6c"></script>
+    <script src="../../../_static/js/custom.js?v=956e5d78"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" />
+    <link rel="next" title="Sessions and browser login" href="sessions.html" />
+    <link rel="prev" title="Websockets" href="websockets.html" />
+    <script>
+      (function () {
+        var root = document.documentElement;
+        try {
+          var stored = localStorage.getItem("fuma-theme");
+          if (stored) {
+            root.classList.add(stored === "dark" ? "dark" : "light");
+            root.style.colorScheme = stored === "dark" ? "dark" : "light";
+          }
+          if (localStorage.getItem("fuma-sidebar") === "collapsed") root.dataset.sidebarCollapsed = "true";
+          if (localStorage.getItem("fuma-toc") === "collapsed") root.dataset.tocCollapsed = "true";
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+<body class="fd-body" data-layout="docs" data-toc-style="normal" data-open-level="0">
+<div id="fd-layout"><header id="fd-subnav">
+  <div class="fd-subnav-inner">
+    <button type="button" class="fd-icon-button fd-sidebar-toggle" aria-controls="fd-sidebar" aria-expanded="false" aria-label="Toggle navigation" title="Toggle navigation">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+    </button><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">baseroute v0.1.1</span>
+</a>
+
+    <div class="fd-nav-actions">
+      <button type="button" class="fd-icon-button" data-fd-search-open aria-label="Search" title="Search"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+      <a class="fd-icon-button" href="https://github.com/1kbgz/baseroute" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg></a>
+      <button type="button" class="fd-icon-button fd-theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon fd-icon-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon fd-icon-dark"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<aside id="fd-sidebar" aria-label="Documentation">
+  <div class="fd-sidebar-header">
+    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">baseroute v0.1.1</span>
+</a>
+      <button type="button" class="fd-icon-button fd-sidebar-collapse" aria-label="Collapse sidebar" title="Collapse sidebar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
+    </div>
+    <button type="button" class="fd-search-trigger" data-fd-search-open title="Search">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search</span><kbd class="fd-kbd">/</kbd>
+    </button>
+  </div>
+
+  <nav class="fd-sidebar-nav">
+    <div class="fd-sidebar-group">
+      
+<ul class="fd-tree">
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../tutorial.html">
+      <span class="fd-link-text">Tutorial: serve one router from FastAPI and Flask</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to.html">
+      <span class="fd-link-text">How-to guides</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="requests.html">
+      <span class="fd-link-text">Reading requests</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="responses.html">
+      <span class="fd-link-text">Sending responses</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="errors.html">
+      <span class="fd-link-text">Handling errors</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="websockets.html">
+      <span class="fd-link-text">Websockets</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link fd-current" href="#">
+      <span class="fd-link-text">Authentication</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="sessions.html">
+      <span class="fd-link-text">Sessions and browser login</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="middleware.html">
+      <span class="fd-link-text">Middleware</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="routing.html">
+      <span class="fd-link-text">Organizing routes</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="frameworks.html">
+      <span class="fd-link-text">Running on each framework</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="api-docs.html">
+      <span class="fd-link-text">API docs</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="benchmarks.html">
+      <span class="fd-link-text">Benchmarks</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference.html">
+      <span class="fd-link-text">API reference</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/router.html">
+      <span class="fd-link-text">Router</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/handlers.html">
+      <span class="fd-link-text">Handlers</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/requests.html">
+      <span class="fd-link-text">Request</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/responses.html">
+      <span class="fd-link-text">Responses</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/websockets.html">
+      <span class="fd-link-text">WebSocket</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/middleware.html">
+      <span class="fd-link-text">Middleware</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/authentication.html">
+      <span class="fd-link-text">Authentication</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/errors.html">
+      <span class="fd-link-text">Exceptions</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/openapi.html">
+      <span class="fd-link-text">OpenAPI</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference/frameworks.html">
+      <span class="fd-link-text">Framework support</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../explanation.html">
+      <span class="fd-link-text">About baseroute</span>
+    </a>
+  </li>
+</ul>
+    </div>
+  </nav>
+
+  <div class="fd-sidebar-footer">
+    <div class="fd-toolbar">
+      <a class="fd-toolbar-item" href="https://github.com/1kbgz/baseroute" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg></a>
+      <div class="fd-theme-switch" role="group" aria-label="Theme">
+        <button type="button" class="fd-theme-option" data-fd-theme="light" aria-label="Light theme" title="Light theme"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
+        <button type="button" class="fd-theme-option" data-fd-theme="dark" aria-label="Dark theme" title="Dark theme"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9"/></svg></button>
+      </div>
+    </div>
+  </div>
+</aside>
+<button type="button" id="fd-sidebar-restore" class="fd-icon-button" aria-label="Expand sidebar" title="Expand sidebar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
+<div class="fd-sidebar-scrim" hidden></div>
+  <div id="fd-toc-popover">
+    <button type="button" class="fd-toc-trigger" aria-expanded="false" aria-controls="fd-toc-mobile" title="On this page">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg><span>On this page</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div id="fd-toc-mobile" hidden><ul class="fd-toc-list">
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-require-an-api-key">How to require an API key</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-require-a-user-name-and-password">How to require a user name and password</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-accept-oauth-2-0-access-tokens">How to accept OAuth 2.0 access tokens</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-check-opaque-tokens-with-token-introspection">How to check opaque tokens with token introspection</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-require-scopes-on-a-route">How to require scopes on a route</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-authenticate-websockets-with-a-token">How to authenticate websockets with a token</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-write-your-own-authentication-middleware">How to write your own authentication middleware</a>
+  </li>
+</ul>
+</div>
+  </div>
+
+  <main id="fd-main">
+    <article class="fd-page">
+      <div class="fd-prose">
+  <section class="tex2jax_ignore mathjax_ignore" id="authentication">
+<h1>Authentication<a class="headerlink" href="#authentication" title="Link to this heading">¶</a></h1>
+<p>These guides show how to protect routes with API keys, passwords, OAuth 2.0 access tokens, or your own check, and how to read who made the request. <a class="reference internal" href="../reference/authentication.html"><span class="std std-doc">Authentication</span></a> lists every parameter and response. For sessions and signing users in from a browser, see <a class="reference internal" href="sessions.html"><span class="std std-doc">Sessions and browser login</span></a>.</p>
+<section id="how-to-require-an-api-key">
+<h2>How to require an API key<a class="headerlink" href="#how-to-require-an-api-key" title="Link to this heading">¶</a></h2>
+<p>Add <code class="docutils literal notranslate"><span class="pre">APIKey</span></code> to the router that holds the protected routes. Map each key to the subject it identifies:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">APIKey</span><span class="p">,</span> <span class="n">Identity</span>
+
+<span class="n">service</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/service"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">APIKey</span><span class="p">({</span><span class="s2">"k3y-for-billing"</span><span class="p">:</span> <span class="s2">"billing"</span><span class="p">,</span> <span class="s2">"k3y-for-search"</span><span class="p">:</span> <span class="s2">"search"</span><span class="p">})])</span>
+
+
+<span class="nd">@service</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/whoami"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">service_whoami</span><span class="p">(</span><span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"caller"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">}</span>
+
+
+<span class="n">router</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">service</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>Clients send the key as <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">ApiKey</span> <span class="pre">&lt;key&gt;</span></code>, in the <code class="docutils literal notranslate"><span class="pre">x-api-key</span></code> header, or in the <code class="docutils literal notranslate"><span class="pre">api_key</span></code> query parameter. Requests without a valid key get 401. To change where the key is read, pass <code class="docutils literal notranslate"><span class="pre">header=</span></code>, <code class="docutils literal notranslate"><span class="pre">query=</span></code>, <code class="docutils literal notranslate"><span class="pre">cookie=</span></code>, or <code class="docutils literal notranslate"><span class="pre">authorization=</span></code> with the new name, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to stop reading from that place.</p>
+<p>To look keys up somewhere else, such as a database, pass <code class="docutils literal notranslate"><span class="pre">verify</span></code> instead of a key list. It receives the key and returns the subject, an <code class="docutils literal notranslate"><span class="pre">Identity</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for an unknown key, and it may be async:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">lookup_key</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Identity</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="n">record</span> <span class="o">=</span> <span class="k">await</span> <span class="n">keys_table</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>  <span class="c1"># your own storage</span>
+    <span class="k">return</span> <span class="n">Identity</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">owner</span><span class="p">,</span> <span class="nb">frozenset</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">scopes</span><span class="p">))</span> <span class="k">if</span> <span class="n">record</span> <span class="k">else</span> <span class="kc">None</span>
+
+
+<span class="n">partners</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/partners"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">APIKey</span><span class="p">(</span><span class="n">verify</span><span class="o">=</span><span class="n">lookup_key</span><span class="p">)])</span>
+</pre></div>
+</div>
+</section>
+<section id="how-to-require-a-user-name-and-password">
+<h2>How to require a user name and password<a class="headerlink" href="#how-to-require-a-user-name-and-password" title="Link to this heading">¶</a></h2>
+<p>Add <code class="docutils literal notranslate"><span class="pre">BasicAuth</span></code> with a mapping of user name to password:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">BasicAuth</span><span class="p">,</span> <span class="n">Identity</span>
+
+<span class="n">admin</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/admin"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">BasicAuth</span><span class="p">({</span><span class="s2">"ops"</span><span class="p">:</span> <span class="s2">"correct horse battery staple"</span><span class="p">},</span> <span class="n">realm</span><span class="o">=</span><span class="s2">"admin"</span><span class="p">)])</span>
+
+
+<span class="nd">@admin</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/whoami"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">admin_whoami</span><span class="p">(</span><span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"user"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">}</span>
+
+
+<span class="n">router</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">admin</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>A browser that opens <code class="docutils literal notranslate"><span class="pre">/admin/whoami</span></code> asks for a user name and password. Other clients send <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Basic</span> <span class="pre">&lt;base64</span> <span class="pre">of</span> <span class="pre">name:password&gt;</span></code>, for example <code class="docutils literal notranslate"><span class="pre">curl</span> <span class="pre">-u</span> <span class="pre">ops:'correct</span> <span class="pre">horse</span> <span class="pre">battery</span> <span class="pre">staple'</span></code>. Basic credentials are not encrypted, so serve these routes over HTTPS.</p>
+<p>To check passwords against your own store, pass <code class="docutils literal notranslate"><span class="pre">verify</span></code>. It receives the user name and password and returns <code class="docutils literal notranslate"><span class="pre">True</span></code>, a subject, an <code class="docutils literal notranslate"><span class="pre">Identity</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> to refuse them, and it may be async:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">check_password</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">password</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+    <span class="n">record</span> <span class="o">=</span> <span class="k">await</span> <span class="n">users_table</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>  <span class="c1"># your own storage</span>
+    <span class="k">return</span> <span class="n">record</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">record</span><span class="o">.</span><span class="n">password_matches</span><span class="p">(</span><span class="n">password</span><span class="p">)</span>
+
+
+<span class="n">staff</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/staff"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">BasicAuth</span><span class="p">(</span><span class="n">verify</span><span class="o">=</span><span class="n">check_password</span><span class="p">)])</span>
+</pre></div>
+</div>
+</section>
+<section id="how-to-accept-oauth-2-0-access-tokens">
+<h2>How to accept OAuth 2.0 access tokens<a class="headerlink" href="#how-to-accept-oauth-2-0-access-tokens" title="Link to this heading">¶</a></h2>
+<p>Install the <code class="docutils literal notranslate"><span class="pre">oauth</span></code> extra (<code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;baseroute[oauth]&quot;</span></code>), then add <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> with your authorization server’s issuer URL and the audience your API expects:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">OAuthBearer</span>
+
+<span class="n">oauth</span> <span class="o">=</span> <span class="n">OAuthBearer</span><span class="p">(</span><span class="n">issuer</span><span class="o">=</span><span class="s2">"https://login.example.com"</span><span class="p">,</span> <span class="n">audience</span><span class="o">=</span><span class="s2">"https://api.example.com"</span><span class="p">)</span>
+<span class="n">api</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/v1"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">oauth</span><span class="p">])</span>
+
+
+<span class="nd">@api</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/profile"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">profile</span><span class="p">(</span><span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"user"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">,</span> <span class="s2">"email"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">claims</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"email"</span><span class="p">)}</span>
+</pre></div>
+</div>
+<p>Clients send <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">&lt;token&gt;</span></code>. The middleware reads the issuer’s OpenID Connect discovery document to find its signing keys, then checks each token’s signature, expiry, issuer, and audience. A missing token gets 401 with <code class="docutils literal notranslate"><span class="pre">WWW-Authenticate:</span> <span class="pre">Bearer</span></code>, and a token that fails a check gets 401 with <code class="docutils literal notranslate"><span class="pre">error=&quot;invalid_token&quot;</span></code>.</p>
+<p>If your server does not publish discovery metadata, pass <code class="docutils literal notranslate"><span class="pre">jwks_url=</span></code> instead. For tokens signed with a shared secret, pass <code class="docutils literal notranslate"><span class="pre">key=</span></code> and <code class="docutils literal notranslate"><span class="pre">algorithms=[&quot;HS256&quot;]</span></code>.</p>
+</section>
+<section id="how-to-check-opaque-tokens-with-token-introspection">
+<h2>How to check opaque tokens with token introspection<a class="headerlink" href="#how-to-check-opaque-tokens-with-token-introspection" title="Link to this heading">¶</a></h2>
+<p>If your authorization server issues tokens that are not JWTs, give <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> its introspection endpoint and the credentials your API uses to call it:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">oauth</span> <span class="o">=</span> <span class="n">OAuthBearer</span><span class="p">(</span>
+    <span class="n">introspection_url</span><span class="o">=</span><span class="s2">"https://login.example.com/oauth2/introspect"</span><span class="p">,</span>
+    <span class="n">client_id</span><span class="o">=</span><span class="s2">"inventory-api"</span><span class="p">,</span>
+    <span class="n">client_secret</span><span class="o">=</span><span class="s2">"from-your-secret-store"</span><span class="p">,</span>
+    <span class="n">audience</span><span class="o">=</span><span class="s2">"https://api.example.com"</span><span class="p">,</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>Each new token is sent to the endpoint once. The answer is cached until the token expires, or for <code class="docutils literal notranslate"><span class="pre">cache_seconds</span></code> (300 by default) if that is sooner.</p>
+</section>
+<section id="how-to-require-scopes-on-a-route">
+<h2>How to require scopes on a route<a class="headerlink" href="#how-to-require-scopes-on-a-route" title="Link to this heading">¶</a></h2>
+<p>Add <code class="docutils literal notranslate"><span class="pre">oauth.requires(...)</span></code> as route middleware, after <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> has run on the router:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">oauth</span> <span class="o">=</span> <span class="n">OAuthBearer</span><span class="p">(</span><span class="n">issuer</span><span class="o">=</span><span class="s2">"https://login.example.com"</span><span class="p">,</span> <span class="n">audience</span><span class="o">=</span><span class="s2">"https://api.example.com"</span><span class="p">)</span>
+<span class="n">orders</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/orders"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">oauth</span><span class="p">])</span>
+
+
+<span class="nd">@orders</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">list_orders</span><span class="p">():</span>
+    <span class="k">return</span> <span class="p">[]</span>
+
+
+<span class="nd">@orders</span><span class="o">.</span><span class="n">delete</span><span class="p">(</span><span class="s2">"/{order_id:int}"</span><span class="p">,</span> <span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">oauth</span><span class="o">.</span><span class="n">requires</span><span class="p">(</span><span class="s2">"orders:write"</span><span class="p">)])</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">cancel_order</span><span class="p">(</span><span class="n">order_id</span><span class="p">:</span> <span class="nb">int</span><span class="p">):</span>
+    <span class="k">return</span> <span class="kc">None</span>
+</pre></div>
+</div>
+<p>A token without every listed scope gets 403 with <code class="docutils literal notranslate"><span class="pre">error=&quot;insufficient_scope&quot;</span></code>, and the API docs list the scope on that route. With API keys or your own middleware, use <code class="docutils literal notranslate"><span class="pre">requires_scopes(&quot;orders:write&quot;)</span></code> instead; it checks <code class="docutils literal notranslate"><span class="pre">identity.scopes</span></code> whatever set them.</p>
+</section>
+<section id="how-to-authenticate-websockets-with-a-token">
+<h2>How to authenticate websockets with a token<a class="headerlink" href="#how-to-authenticate-websockets-with-a-token" title="Link to this heading">¶</a></h2>
+<p>Browsers cannot set headers when opening a websocket, so both middleware also read a query parameter on websockets: <code class="docutils literal notranslate"><span class="pre">?access_token=&lt;token&gt;</span></code> for <code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code> and <code class="docutils literal notranslate"><span class="pre">?api_key=&lt;key&gt;</span></code> for <code class="docutils literal notranslate"><span class="pre">APIKey</span></code>. Put the websocket route behind the same middleware as your HTTP routes:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="nd">@api</span><span class="o">.</span><span class="n">websocket</span><span class="p">(</span><span class="s2">"/notifications"</span><span class="p">)</span>
+<span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">notifications</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span> <span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">await</span> <span class="n">ws</span><span class="o">.</span><span class="n">send_json</span><span class="p">({</span><span class="s2">"hello"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">})</span>
+</pre></div>
+</div>
+<p>A connection that fails the check is closed with code 1008 before it is accepted. Query strings are often written to access logs, so prefer short-lived tokens here.</p>
+</section>
+<section id="how-to-write-your-own-authentication-middleware">
+<h2>How to write your own authentication middleware<a class="headerlink" href="#how-to-write-your-own-authentication-middleware" title="Link to this heading">¶</a></h2>
+<p>When neither API keys nor OAuth fits, subclass <code class="docutils literal notranslate"><span class="pre">Middleware</span></code> so one class checks both HTTP requests and websockets. Set <code class="docutils literal notranslate"><span class="pre">identity</span></code> on the connection, then put the routes on their own router with the middleware:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">baseroute</span><span class="w"> </span><span class="kn">import</span> <span class="n">Identity</span><span class="p">,</span> <span class="n">Middleware</span><span class="p">,</span> <span class="n">Unauthorized</span>
+
+
+<span class="k">class</span><span class="w"> </span><span class="nc">TokenAuth</span><span class="p">(</span><span class="n">Middleware</span><span class="p">):</span>
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">http</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">call_next</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">authenticate</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">request</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"authorization"</span><span class="p">))</span>
+        <span class="k">return</span> <span class="k">await</span> <span class="n">call_next</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+
+    <span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">websocket</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">ws</span><span class="p">,</span> <span class="n">call_next</span><span class="p">):</span>
+        <span class="c1"># browsers cannot set headers on websockets, so accept a query parameter too</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">authenticate</span><span class="p">(</span><span class="n">ws</span><span class="p">,</span> <span class="n">ws</span><span class="o">.</span><span class="n">headers</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"authorization"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">ws</span><span class="o">.</span><span class="n">query</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"token"</span><span class="p">))</span>
+        <span class="k">await</span> <span class="n">call_next</span><span class="p">(</span><span class="n">ws</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">authenticate</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">conn</span><span class="p">,</span> <span class="n">token</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">token</span> <span class="o">!=</span> <span class="s2">"Bearer secret"</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Unauthorized</span><span class="p">()</span>
+        <span class="n">conn</span><span class="o">.</span><span class="n">identity</span> <span class="o">=</span> <span class="n">Identity</span><span class="p">(</span><span class="n">subject</span><span class="o">=</span><span class="s2">"admin"</span><span class="p">,</span> <span class="n">scopes</span><span class="o">=</span><span class="nb">frozenset</span><span class="p">({</span><span class="s2">"stats:read"</span><span class="p">}),</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"token"</span><span class="p">)</span>
+
+
+<span class="n">admin</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">middleware</span><span class="o">=</span><span class="p">[</span><span class="n">TokenAuth</span><span class="p">()])</span>
+
+
+<span class="nd">@admin</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"/stats"</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">stats</span><span class="p">(</span><span class="n">identity</span><span class="p">:</span> <span class="n">Identity</span><span class="p">):</span>
+    <span class="k">return</span> <span class="p">{</span><span class="s2">"user"</span><span class="p">:</span> <span class="n">identity</span><span class="o">.</span><span class="n">subject</span><span class="p">}</span>
+
+
+<span class="n">router</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">admin</span><span class="p">,</span> <span class="n">prefix</span><span class="o">=</span><span class="s2">"/admin"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>A handler parameter annotated <code class="docutils literal notranslate"><span class="pre">Identity</span></code> receives <code class="docutils literal notranslate"><span class="pre">conn.identity</span></code>, and the request gets 401 if no middleware set one. Annotate it <code class="docutils literal notranslate"><span class="pre">Identity</span> <span class="pre">|</span> <span class="pre">None</span> <span class="pre">=</span> <span class="pre">None</span></code> to allow anonymous requests. A websocket middleware runs before the connection is accepted, so raising there rejects the handshake.</p>
+</section>
+</section>
+
+
+      </div>
+<nav class="fd-pagination" aria-label="Pagination">
+  <a class="fd-pagination-card fd-pagination-prev" href="websockets.html" title="Previous: Websockets">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m15 18-6-6 6-6"/></svg>
+    <span class="fd-pagination-text">
+      <span class="fd-pagination-label">Previous</span>
+      <span class="fd-pagination-title">Websockets</span>
+    </span>
+  </a>
+  <a class="fd-pagination-card fd-pagination-next" href="sessions.html" title="Next: Sessions and browser login">
+    <span class="fd-pagination-text">
+      <span class="fd-pagination-label">Next</span>
+      <span class="fd-pagination-title">Sessions and browser login</span>
+    </span>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m9 18 6-6-6-6"/></svg>
+  </a>
+</nav>
+<footer id="fd-footer">
+  <p class="fd-footer-meta"><span>&#169; the baseroute authors</span><span>Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 8.2.3.</span>
+  </p>
+</footer>
+    </article>
+  </main>
+<nav id="fd-toc" aria-label="On this page">
+  <div class="fd-toc-header">
+    <p class="fd-toc-title"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>On this page</p>
+    <button type="button" class="fd-icon-button fd-toc-collapse" aria-label="Collapse page navigation" title="Collapse page navigation" aria-controls="fd-toc" aria-expanded="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
+  </div>
+  <div class="fd-toc-body"><svg class="fd-toc-rail" aria-hidden="true" preserveAspectRatio="none">
+      <path class="fd-toc-track" fill="none" />
+      <path class="fd-toc-thumb" fill="none" />
+    </svg><ul class="fd-toc-list">
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-require-an-api-key">How to require an API key</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-require-a-user-name-and-password">How to require a user name and password</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-accept-oauth-2-0-access-tokens">How to accept OAuth 2.0 access tokens</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-check-opaque-tokens-with-token-introspection">How to check opaque tokens with token introspection</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-require-scopes-on-a-route">How to require scopes on a route</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-authenticate-websockets-with-a-token">How to authenticate websockets with a token</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#how-to-write-your-own-authentication-middleware">How to write your own authentication middleware</a>
+  </li>
+</ul>
+
+  </div>
+  <div class="fd-toc-actions">
+    <a class="fd-toc-action" href="https://github.com/1kbgz/baseroute/edit/HEAD/docs/src/how-to/authentication.md" target="_blank" rel="noopener" title="Edit this page"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg><span>Edit this page</span></a>
+    <a class="fd-toc-action" href="../../../_sources/docs/src/how-to/authentication.md.txt" rel="nofollow" title="View source"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg><span>View source</span></a>
+  </div>
+</nav>
+<button type="button" id="fd-toc-restore" class="fd-icon-button" aria-label="Expand page navigation" title="Expand page navigation" aria-controls="fd-toc" aria-expanded="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
+</div>
+<dialog id="fd-search-dialog" aria-label="Search">
+  <form class="fd-search-panel" method="dialog" role="search">
+    <div class="fd-search-field">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="search" id="fd-search-input" autocomplete="off" spellcheck="false" placeholder="Search documentation..." aria-label="Search" />
+      <kbd class="fd-kbd">Esc</kbd>
+    </div>
+    <div id="fd-search-results" role="listbox" aria-label="Search results"></div>
+    <p id="fd-search-empty" class="fd-search-empty" hidden>No results found.</p>
+  </form>
+</dialog>
+  </body>
+</html>

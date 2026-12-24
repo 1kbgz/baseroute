@@ -87,8 +87,113 @@
     </a>
   </li>
   <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/requests.html">
+      <span class="fd-link-text">Reading requests</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/responses.html">
+      <span class="fd-link-text">Sending responses</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/errors.html">
+      <span class="fd-link-text">Handling errors</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/websockets.html">
+      <span class="fd-link-text">Websockets</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/authentication.html">
+      <span class="fd-link-text">Authentication</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/sessions.html">
+      <span class="fd-link-text">Sessions and browser login</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/middleware.html">
+      <span class="fd-link-text">Middleware</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/routing.html">
+      <span class="fd-link-text">Organizing routes</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/frameworks.html">
+      <span class="fd-link-text">Running on each framework</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/api-docs.html">
+      <span class="fd-link-text">API docs</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/benchmarks.html">
+      <span class="fd-link-text">Benchmarks</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
     <a class="fd-link" href="docs/src/reference.html">
       <span class="fd-link-text">API reference</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/router.html">
+      <span class="fd-link-text">Router</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/handlers.html">
+      <span class="fd-link-text">Handlers</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/requests.html">
+      <span class="fd-link-text">Request</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/responses.html">
+      <span class="fd-link-text">Responses</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/websockets.html">
+      <span class="fd-link-text">WebSocket</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/middleware.html">
+      <span class="fd-link-text">Middleware</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/authentication.html">
+      <span class="fd-link-text">Authentication</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/errors.html">
+      <span class="fd-link-text">Exceptions</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/openapi.html">
+      <span class="fd-link-text">OpenAPI</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/frameworks.html">
+      <span class="fd-link-text">Framework support</span>
     </a>
   </li>
   <li class="fd-tree-item">
@@ -119,6 +224,9 @@
     <div id="fd-toc-mobile" hidden><ul class="fd-toc-list">
   <li class="fd-toc-item" data-depth="1">
     <a href="#overview">Overview</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#supported-frameworks">Supported frameworks</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#documentation">Documentation</a>
@@ -187,12 +295,70 @@
 <span class="n">flask_app</span> <span class="o">=</span> <span class="n">router</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="n">Flask</span><span class="p">(</span><span class="vm">__name__</span><span class="p">),</span> <span class="n">openapi</span><span class="o">=</span><span class="n">OpenAPI</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Items"</span><span class="p">))</span>
 </pre></div>
 </div>
-<p>FastAPI lists the routes in its own <code class="docutils literal notranslate"><span class="pre">/docs</span></code>, and Litestar in its own <code class="docutils literal notranslate"><span class="pre">/schema</span></code> pages; on Flask, <code class="docutils literal notranslate"><span class="pre">openapi=</span></code> serves <code class="docutils literal notranslate"><span class="pre">/openapi.json</span></code>, <code class="docutils literal notranslate"><span class="pre">/docs</span></code>, and <code class="docutils literal notranslate"><span class="pre">/redoc</span></code>.</p>
+<p>FastAPI and Robyn list the routes in their own <code class="docutils literal notranslate"><span class="pre">/docs</span></code>, and Litestar in its own <code class="docutils literal notranslate"><span class="pre">/schema</span></code> pages; on Flask, <code class="docutils literal notranslate"><span class="pre">openapi=</span></code> serves <code class="docutils literal notranslate"><span class="pre">/openapi.json</span></code>, <code class="docutils literal notranslate"><span class="pre">/docs</span></code>, and <code class="docutils literal notranslate"><span class="pre">/redoc</span></code>.</p>
 <p>Install with the extras for the frameworks you use, plus <code class="docutils literal notranslate"><span class="pre">pydantic</span></code> or <code class="docutils literal notranslate"><span class="pre">msgspec</span></code> for model validation, for example <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;baseroute[fastapi,flask,pydantic]&quot;</span></code>.</p>
+</section>
+<section id="supported-frameworks">
+<h2>Supported frameworks<a class="headerlink" href="#supported-frameworks" title="Link to this heading">¶</a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Framework</p></th>
+<th class="head"><p>App passed to <code class="docutils literal notranslate"><span class="pre">apply</span></code></p></th>
+<th class="head"><p>Extra</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>FastAPI</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fastapi.FastAPI</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fastapi</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Starlette</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">starlette.applications.Starlette</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">starlette</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Litestar</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">litestar.Litestar</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">litestar</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Flask (websockets with flask-sock)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">flask.Flask</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">flask</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Quart</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">quart.Quart</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">quart</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Tornado</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">tornado.web.Application</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">tornado</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Robyn</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">robyn.Robyn</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">robyn</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Falcon (WSGI)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">falcon.App</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">falcon</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Falcon (ASGI)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">falcon</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>aiohttp</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">aiohttp.web.Application</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">aiohttp</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>No framework (ASGI or WSGI)</p></td>
+<td><p>none: <code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code> or <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code></p></td>
+<td><p>none</p></td>
+</tr>
+</tbody>
+</table>
+<p><a class="reference internal" href="docs/src/how-to/frameworks.html"><span class="std std-doc">Running on each framework</span></a> has a complete example for each one, and <a class="reference internal" href="docs/src/reference/frameworks.html"><span class="std std-doc">Framework support</span></a> lists what each supports and where they differ.</p>
 </section>
 <section id="documentation">
 <h2>Documentation<a class="headerlink" href="#documentation" title="Link to this heading">¶</a></h2>
-<p><a class="reference internal" href="docs/src/tutorial.html"><span class="std std-doc">Serve one router from FastAPI and Flask</span></a> walks through a first app. The <a class="reference internal" href="docs/src/how-to.html"><span class="std std-doc">how-to guides</span></a> cover parameters, headers, validated JSON and form bodies, uploads, cookies, files, streaming, server-sent events, errors, authentication, sessions and login, middleware, API docs, websockets, and each framework. The <a class="reference internal" href="docs/src/reference.html"><span class="std std-doc">API reference</span></a> lists every type and the differences between frameworks, and <a class="reference internal" href="docs/src/explanation.html"><span class="std std-doc">About baseroute</span></a> explains the design.</p>
+<p><a class="reference internal" href="docs/src/tutorial.html"><span class="std std-doc">Serve one router from FastAPI and Flask</span></a> walks through a first app. The <a class="reference internal" href="docs/src/how-to.html"><span class="std std-doc">how-to guides</span></a> cover <a class="reference internal" href="docs/src/how-to/requests.html"><span class="std std-doc">reading requests</span></a>, <a class="reference internal" href="docs/src/how-to/responses.html"><span class="std std-doc">sending responses</span></a>, <a class="reference internal" href="docs/src/how-to/errors.html"><span class="std std-doc">errors</span></a>, <a class="reference internal" href="docs/src/how-to/authentication.html"><span class="std std-doc">authentication</span></a>, <a class="reference internal" href="docs/src/how-to/sessions.html"><span class="std std-doc">sessions and login</span></a>, <a class="reference internal" href="docs/src/how-to/middleware.html"><span class="std std-doc">middleware</span></a>, <a class="reference internal" href="docs/src/how-to/websockets.html"><span class="std std-doc">websockets</span></a>, <a class="reference internal" href="docs/src/how-to/routing.html"><span class="std std-doc">organizing routes</span></a>, <a class="reference internal" href="docs/src/how-to/frameworks.html"><span class="std std-doc">each framework</span></a>, <a class="reference internal" href="docs/src/how-to/api-docs.html"><span class="std std-doc">API docs</span></a>, and <a class="reference internal" href="docs/src/how-to/benchmarks.html"><span class="std std-doc">benchmarks</span></a>. The <a class="reference internal" href="docs/src/reference.html"><span class="std std-doc">API reference</span></a> lists every type, and <a class="reference internal" href="docs/src/explanation.html"><span class="std std-doc">About baseroute</span></a> explains the design.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>This library was generated using <a class="reference external" href="https://copier.readthedocs.io/en/stable/">copier</a> from the <a class="reference external" href="https://github.com/python-project-templates/base">Base Python Project Template repository</a>.</p>
@@ -228,6 +394,9 @@
     </svg><ul class="fd-toc-list">
   <li class="fd-toc-item" data-depth="1">
     <a href="#overview">Overview</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#supported-frameworks">Supported frameworks</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#documentation">Documentation</a>

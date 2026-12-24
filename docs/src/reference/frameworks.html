@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Framework support &#8212; baseroute v0.1.1</title>
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/fuma.css?v=ca04d621" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/fuma-code.css?v=a950e949" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/autodoc_pydantic.css" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=6a604523" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/fonts/fuma-fonts.css?v=c2892c73" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/styles/custom.css?v=88c24c6a" />
+    <script src="../../../_static/documentation_options.js?v=a58bc63e"></script>
+    <script src="../../../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../../../_static/copybutton.js?v=f281be69"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../../../_static/design-tabs.js?v=fcb327ea"></script>
+    <script data-searchlite-index="searchlite-index.json" defer="defer" src="../../../_static/searchlite.js?v=a5320898"></script>
+    <script defer="defer" src="../../../_static/fuma.js?v=9c325f6c"></script>
+    <script src="../../../_static/js/custom.js?v=956e5d78"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" />
+    <link rel="next" title="About baseroute" href="../explanation.html" />
+    <link rel="prev" title="OpenAPI" href="openapi.html" />
+    <script>
+      (function () {
+        var root = document.documentElement;
+        try {
+          var stored = localStorage.getItem("fuma-theme");
+          if (stored) {
+            root.classList.add(stored === "dark" ? "dark" : "light");
+            root.style.colorScheme = stored === "dark" ? "dark" : "light";
+          }
+          if (localStorage.getItem("fuma-sidebar") === "collapsed") root.dataset.sidebarCollapsed = "true";
+          if (localStorage.getItem("fuma-toc") === "collapsed") root.dataset.tocCollapsed = "true";
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+<body class="fd-body" data-layout="docs" data-toc-style="normal" data-open-level="0">
+<div id="fd-layout"><header id="fd-subnav">
+  <div class="fd-subnav-inner">
+    <button type="button" class="fd-icon-button fd-sidebar-toggle" aria-controls="fd-sidebar" aria-expanded="false" aria-label="Toggle navigation" title="Toggle navigation">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>
+    </button><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">baseroute v0.1.1</span>
+</a>
+
+    <div class="fd-nav-actions">
+      <button type="button" class="fd-icon-button" data-fd-search-open aria-label="Search" title="Search"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></button>
+      <a class="fd-icon-button" href="https://github.com/1kbgz/baseroute" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg></a>
+      <button type="button" class="fd-icon-button fd-theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon fd-icon-light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon fd-icon-dark"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<aside id="fd-sidebar" aria-label="Documentation">
+  <div class="fd-sidebar-header">
+    <div class="fd-sidebar-brand-row"><a class="fd-brand" href="../../../index.html"><span class="fd-brand-name">baseroute v0.1.1</span>
+</a>
+      <button type="button" class="fd-icon-button fd-sidebar-collapse" aria-label="Collapse sidebar" title="Collapse sidebar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
+    </div>
+    <button type="button" class="fd-search-trigger" data-fd-search-open title="Search">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><span>Search</span><kbd class="fd-kbd">/</kbd>
+    </button>
+  </div>
+
+  <nav class="fd-sidebar-nav">
+    <div class="fd-sidebar-group">
+      
+<ul class="fd-tree">
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../tutorial.html">
+      <span class="fd-link-text">Tutorial: serve one router from FastAPI and Flask</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to.html">
+      <span class="fd-link-text">How-to guides</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/requests.html">
+      <span class="fd-link-text">Reading requests</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/responses.html">
+      <span class="fd-link-text">Sending responses</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/errors.html">
+      <span class="fd-link-text">Handling errors</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/websockets.html">
+      <span class="fd-link-text">Websockets</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/authentication.html">
+      <span class="fd-link-text">Authentication</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/sessions.html">
+      <span class="fd-link-text">Sessions and browser login</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/middleware.html">
+      <span class="fd-link-text">Middleware</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/routing.html">
+      <span class="fd-link-text">Organizing routes</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/frameworks.html">
+      <span class="fd-link-text">Running on each framework</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/api-docs.html">
+      <span class="fd-link-text">API docs</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/benchmarks.html">
+      <span class="fd-link-text">Benchmarks</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../reference.html">
+      <span class="fd-link-text">API reference</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="router.html">
+      <span class="fd-link-text">Router</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="handlers.html">
+      <span class="fd-link-text">Handlers</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="requests.html">
+      <span class="fd-link-text">Request</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="responses.html">
+      <span class="fd-link-text">Responses</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="websockets.html">
+      <span class="fd-link-text">WebSocket</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="middleware.html">
+      <span class="fd-link-text">Middleware</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="authentication.html">
+      <span class="fd-link-text">Authentication</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="errors.html">
+      <span class="fd-link-text">Exceptions</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="openapi.html">
+      <span class="fd-link-text">OpenAPI</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link fd-current" href="#">
+      <span class="fd-link-text">Framework support</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="../explanation.html">
+      <span class="fd-link-text">About baseroute</span>
+    </a>
+  </li>
+</ul>
+    </div>
+  </nav>
+
+  <div class="fd-sidebar-footer">
+    <div class="fd-toolbar">
+      <a class="fd-toolbar-item" href="https://github.com/1kbgz/baseroute" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg></a>
+      <div class="fd-theme-switch" role="group" aria-label="Theme">
+        <button type="button" class="fd-theme-option" data-fd-theme="light" aria-label="Light theme" title="Light theme"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg></button>
+        <button type="button" class="fd-theme-option" data-fd-theme="dark" aria-label="Dark theme" title="Dark theme"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9"/></svg></button>
+      </div>
+    </div>
+  </div>
+</aside>
+<button type="button" id="fd-sidebar-restore" class="fd-icon-button" aria-label="Expand sidebar" title="Expand sidebar"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg></button>
+<div class="fd-sidebar-scrim" hidden></div>
+  <div id="fd-toc-popover">
+    <button type="button" class="fd-toc-trigger" aria-expanded="false" aria-controls="fd-toc-mobile" title="On this page">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg><span>On this page</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div id="fd-toc-mobile" hidden><ul class="fd-toc-list">
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#supported-frameworks">Supported frameworks</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#features">Features</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#routing">Routing</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#root-path">Root path</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#websocket-handshakes">Websocket handshakes</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#per-framework-notes">Per-framework notes</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#flask">Flask</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#quart">Quart</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#tornado">Tornado</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#robyn">Robyn</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#falcon-asgi">Falcon (ASGI)</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#aiohttp">aiohttp</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#plain-asgi-and-wsgi-apps">Plain ASGI and WSGI apps</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#robyn-json-encoding">Robyn JSON encoding</a>
+  </li>
+</ul>
+</div>
+  </div>
+
+  <main id="fd-main">
+    <article class="fd-page">
+      <div class="fd-prose">
+  <section class="tex2jax_ignore mathjax_ignore" id="framework-support">
+<h1>Framework support<a class="headerlink" href="#framework-support" title="Link to this heading">¶</a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">apply</span></code> chooses a backend from the app’s class or its base classes, and raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for an app of any other class. <a class="reference internal" href="../how-to/frameworks.html#how-to-apply-a-router-to-each-framework"><span class="std std-ref">How to apply a router to each framework</span></a> has a runnable example for each one.</p>
+<section id="supported-frameworks">
+<h2>Supported frameworks<a class="headerlink" href="#supported-frameworks" title="Link to this heading">¶</a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Framework</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">apply</span></code> accepts</p></th>
+<th class="head"><p>Extra to install</p></th>
+<th class="head"><p>Served by</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>FastAPI</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">fastapi.FastAPI</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[fastapi]</span></code></p></td>
+<td><p>an ASGI server</p></td>
+</tr>
+<tr class="row-odd"><td><p>Starlette</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">starlette.applications.Starlette</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[starlette]</span></code></p></td>
+<td><p>an ASGI server</p></td>
+</tr>
+<tr class="row-even"><td><p>Flask</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">flask.Flask</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[flask]</span></code>, which installs <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code></p></td>
+<td><p>a WSGI server</p></td>
+</tr>
+<tr class="row-odd"><td><p>Quart</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">quart.Quart</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[quart]</span></code></p></td>
+<td><p>an ASGI server</p></td>
+</tr>
+<tr class="row-even"><td><p>Tornado</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">tornado.web.Application</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[tornado]</span></code></p></td>
+<td><p>Tornado</p></td>
+</tr>
+<tr class="row-odd"><td><p>Robyn</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">robyn.Robyn</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[robyn]</span></code></p></td>
+<td><p>Robyn</p></td>
+</tr>
+<tr class="row-even"><td><p>Falcon (WSGI)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">falcon.App</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[falcon]</span></code></p></td>
+<td><p>a WSGI server</p></td>
+</tr>
+<tr class="row-odd"><td><p>Falcon (ASGI)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[falcon]</span></code></p></td>
+<td><p>an ASGI server</p></td>
+</tr>
+<tr class="row-even"><td><p>aiohttp</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">aiohttp.web.Application</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[aiohttp]</span></code></p></td>
+<td><p>aiohttp</p></td>
+</tr>
+<tr class="row-odd"><td><p>Litestar</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">litestar.Litestar</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">baseroute[litestar]</span></code></p></td>
+<td><p>an ASGI server</p></td>
+</tr>
+<tr class="row-even"><td><p>No framework (ASGI)</p></td>
+<td><p>not used: <code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code></p></td>
+<td><p>none</p></td>
+<td><p>an ASGI server</p></td>
+</tr>
+<tr class="row-odd"><td><p>No framework (WSGI)</p></td>
+<td><p>not used: <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code></p></td>
+<td><p>none</p></td>
+<td><p>a WSGI server</p></td>
+</tr>
+</tbody>
+</table>
+<p>The <code class="docutils literal notranslate"><span class="pre">pydantic</span></code>, <code class="docutils literal notranslate"><span class="pre">msgspec</span></code>, and <code class="docutils literal notranslate"><span class="pre">oauth</span></code> extras work with every framework: <code class="docutils literal notranslate"><span class="pre">pydantic</span></code> and <code class="docutils literal notranslate"><span class="pre">msgspec</span></code> for <a class="reference internal" href="handlers.html"><span class="std std-doc">validation</span></a>, and <code class="docutils literal notranslate"><span class="pre">oauth</span></code> for <a class="reference internal" href="authentication.html#oauthbearer"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code></span></a> and <a class="reference internal" href="authentication.html#oauthlogin"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">OAuthLogin</span></code></span></a>.</p>
+</section>
+<section id="features">
+<h2>Features<a class="headerlink" href="#features" title="Link to this heading">¶</a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>App</p></th>
+<th class="head"><p>Websockets</p></th>
+<th class="head"><p>Request body</p></th>
+<th class="head"><p>Client port</p></th>
+<th class="head"><p>Mounted ASGI apps</p></th>
+<th class="head"><p>API docs</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fastapi.FastAPI</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>FastAPI’s own, at <code class="docutils literal notranslate"><span class="pre">/docs</span></code> and <code class="docutils literal notranslate"><span class="pre">/openapi.json</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">starlette.applications.Starlette</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=OpenAPI(...))</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flask.Flask</span></code></p></td>
+<td><p>with <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code></p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>no</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=OpenAPI(...))</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">quart.Quart</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=OpenAPI(...))</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tornado.web.Application</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>streamed</p></td>
+<td><p>no</p></td>
+<td><p>no</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=OpenAPI(...))</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">robyn.Robyn</span></code></p></td>
+<td><p>without path parameters, close codes, or headers</p></td>
+<td><p><a class="reference internal" href="#robyn"><span class="xref myst">buffered</span></a></p></td>
+<td><p>no</p></td>
+<td><p>no</p></td>
+<td><p>Robyn’s own, at <code class="docutils literal notranslate"><span class="pre">/docs</span></code> and <code class="docutils literal notranslate"><span class="pre">/openapi.json</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">falcon.App</span></code></p></td>
+<td><p>no</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>no</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=OpenAPI(...))</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=OpenAPI(...))</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">aiohttp.web.Application</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>no</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">openapi=OpenAPI(...))</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">litestar.Litestar</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p>Litestar’s own, at <code class="docutils literal notranslate"><span class="pre">/schema</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code></p></td>
+<td><p>yes</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>yes</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">router.asgi(openapi=OpenAPI(...))</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code></p></td>
+<td><p>no</p></td>
+<td><p>streamed</p></td>
+<td><p>yes</p></td>
+<td><p>no</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">router.wsgi(openapi=OpenAPI(...))</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>On FastAPI, Robyn, and Litestar, <code class="docutils literal notranslate"><span class="pre">apply</span></code> adds the routes to the framework’s own OpenAPI document and ignores <code class="docutils literal notranslate"><span class="pre">openapi</span></code>. A Robyn or Litestar app created with OpenAPI disabled is treated like the other frameworks. See <a class="reference internal" href="openapi.html"><span class="std std-doc">OpenAPI</span></a>.</p>
+<p>Applying a router with websocket routes to <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, and applying a router with mounts to an app without mounted ASGI apps raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code>. <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code> raises <code class="docutils literal notranslate"><span class="pre">TypeError</span></code> for a router with websocket routes or mounts.</p>
+<p>Other differences are listed with the feature they affect:</p>
+<ul class="simple">
+<li><p>trailing slashes: <a class="reference internal" href="router.html#path-templates"><span class="std std-ref">Path templates</span></a>;</p></li>
+<li><p>where sync handlers run: <a class="reference internal" href="handlers.html"><span class="std std-doc">Handlers</span></a>;</p></li>
+<li><p>when background tasks run: <a class="reference internal" href="responses.html#background-tasks"><span class="std std-ref">Background tasks</span></a>;</p></li>
+<li><p>how files are sent: <a class="reference internal" href="responses.html#file-responses"><span class="std std-ref">File responses</span></a>;</p></li>
+<li><p>the frameworks’ own body size limits: <a class="reference internal" href="middleware.html#maxbodysize"><span class="std std-ref">MaxBodySize</span></a>;</p></li>
+<li><p>how mounted apps are attached: <a class="reference internal" href="router.html#mounted-asgi-apps"><span class="std std-ref">Mounted ASGI apps</span></a>.</p></li>
+</ul>
+</section>
+<section id="routing">
+<h2>Routing<a class="headerlink" href="#routing" title="Link to this heading">¶</a></h2>
+<p>Each route path becomes one native route that dispatches by method. HEAD requests use the GET handler when no HEAD handler is registered. The framework rejects methods not registered on a path, usually with 405. Litestar answers <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> itself, with 204 and an <code class="docutils literal notranslate"><span class="pre">Allow</span></code> header, on paths without an <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> route.</p>
+</section>
+<section id="root-path">
+<h2>Root path<a class="headerlink" href="#root-path" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">root_path</span></code> comes from:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>App class</p></th>
+<th class="head"><p><code class="docutils literal notranslate"><span class="pre">root_path</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">fastapi.FastAPI</span></code>, <code class="docutils literal notranslate"><span class="pre">starlette.applications.Starlette</span></code>, <code class="docutils literal notranslate"><span class="pre">quart.Quart</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>, <code class="docutils literal notranslate"><span class="pre">litestar.Litestar</span></code>, <code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code></p></td>
+<td><p>the ASGI scope’s <code class="docutils literal notranslate"><span class="pre">root_path</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">flask.Flask</span></code>, <code class="docutils literal notranslate"><span class="pre">falcon.App</span></code>, <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code></p></td>
+<td><p>WSGI <code class="docutils literal notranslate"><span class="pre">SCRIPT_NAME</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">tornado.web.Application</span></code>, <code class="docutils literal notranslate"><span class="pre">aiohttp.web.Application</span></code>, <code class="docutils literal notranslate"><span class="pre">robyn.Robyn</span></code></p></td>
+<td><p>always <code class="docutils literal notranslate"><span class="pre">&quot;&quot;</span></code>; these frameworks have no equivalent</p></td>
+</tr>
+</tbody>
+</table>
+<p>On FastAPI and Starlette, <code class="docutils literal notranslate"><span class="pre">url</span></code> is built from the ASGI <code class="docutils literal notranslate"><span class="pre">path</span></code> alone, so it includes the root path only when the server puts it there: uvicorn adds the root path to the path it receives, and hypercorn passes the path on as received. Quart and Litestar add the root path to a <code class="docutils literal notranslate"><span class="pre">path</span></code> that does not start with it, and <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> always adds it.</p>
+<p>Routes are matched by the framework against the path after the root path. uvicorn includes the root path in the ASGI <code class="docutils literal notranslate"><span class="pre">path</span></code>, and every ASGI framework above removes it before matching except <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> (as of Falcon 4.4), which matches the whole <code class="docutils literal notranslate"><span class="pre">path</span></code>: under <code class="docutils literal notranslate"><span class="pre">uvicorn</span> <span class="pre">--root-path</span></code> its routes, its own and baseroute’s, answer 404 unless the root path is removed from <code class="docutils literal notranslate"><span class="pre">path</span></code> before the request reaches Falcon.</p>
+</section>
+<section id="websocket-handshakes">
+<h2>Websocket handshakes<a class="headerlink" href="#websocket-handshakes" title="Link to this heading">¶</a></h2>
+<p>Tornado and Robyn accept a websocket before baseroute runs any middleware or handler, so on a route with <code class="docutils literal notranslate"><span class="pre">accept=False</span></code> the handshake has already completed and <code class="docutils literal notranslate"><span class="pre">accept()</span></code> does nothing; a refusal closes the open connection. aiohttp accepts a refused connection before closing it, so the client receives the close code and reason. On the ASGI frameworks a connection refused before <code class="docutils literal notranslate"><span class="pre">accept()</span></code> fails the handshake, and servers such as uvicorn answer it with 403.</p>
+</section>
+<section id="per-framework-notes">
+<h2>Per-framework notes<a class="headerlink" href="#per-framework-notes" title="Link to this heading">¶</a></h2>
+<section id="flask">
+<h3>Flask<a class="headerlink" href="#flask" title="Link to this heading">¶</a></h3>
+<p>Websocket routes need <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code>, which the <code class="docutils literal notranslate"><span class="pre">flask</span></code> extra installs; without it, <code class="docutils literal notranslate"><span class="pre">apply</span></code> raises <code class="docutils literal notranslate"><span class="pre">ImportError</span></code> for a router with websocket routes. <code class="docutils literal notranslate"><span class="pre">flask-sock</span></code> works with some WSGI servers, such as the development server and gunicorn, but not with every one.</p>
+</section>
+<section id="quart">
+<h3>Quart<a class="headerlink" href="#quart" title="Link to this heading">¶</a></h3>
+<p>Quart cancels a websocket handler when the client disconnects, so <code class="docutils literal notranslate"><span class="pre">receive</span></code> does not raise <code class="docutils literal notranslate"><span class="pre">WebSocketDisconnect</span></code> and code after <code class="docutils literal notranslate"><span class="pre">async</span> <span class="pre">for</span> <span class="pre">message</span> <span class="pre">in</span> <span class="pre">ws</span></code> does not run. Cleanup in a <code class="docutils literal notranslate"><span class="pre">finally</span></code> block still runs.</p>
+</section>
+<section id="tornado">
+<h3>Tornado<a class="headerlink" href="#tornado" title="Link to this heading">¶</a></h3>
+<p>Tornado passes the body on as it arrives, up to its <code class="docutils literal notranslate"><span class="pre">max_body_size</span></code> (100 MB by default).</p>
+</section>
+<section id="robyn">
+<h3>Robyn<a class="headerlink" href="#robyn" title="Link to this heading">¶</a></h3>
+<p>Robyn’s Rust server reads the whole body before it calls Python, and Robyn’s <code class="docutils literal notranslate"><span class="pre">Request</span></code> (as of 0.88) exposes only the complete <code class="docutils literal notranslate"><span class="pre">body</span></code>, so <code class="docutils literal notranslate"><span class="pre">request.stream()</span></code> yields it as one chunk.</p>
+<p>Robyn parses multipart bodies itself: <code class="docutils literal notranslate"><span class="pre">FormData</span></code> keys uploaded files by filename instead of field name, with content type <code class="docutils literal notranslate"><span class="pre">application/octet-stream</span></code>. <code class="docutils literal notranslate"><span class="pre">form()</span></code> checks its limits against the form Robyn parsed, so a form over a limit gets the same 400 response as on other frameworks, but only after Robyn has read and parsed the whole body. Robyn keeps one value per field name, so repeated field names count once. Urlencoded bodies are parsed by baseroute on every framework.</p>
+<p>Robyn passes path parameters and query strings on without percent-decoding them (<a class="reference external" href="https://github.com/sparckles/Robyn/issues/1438">Robyn issue #1438</a>). baseroute decodes both, so handlers get the same values as on other frameworks.</p>
+<p>Websocket routes cannot have path parameters: <code class="docutils literal notranslate"><span class="pre">apply</span></code> raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for one. Robyn closes a websocket without sending a code or reason.</p>
+<p>Robyn (as of 0.88) does not report a failed send: sends to a client that has left do nothing, and Robyn cancels the handler five seconds after the client disconnects.</p>
+<p>Robyn sends every <code class="docutils literal notranslate"><span class="pre">StreamingResponse</span></code> chunked, without <code class="docutils literal notranslate"><span class="pre">content-length</span></code>, and adds its own <code class="docutils literal notranslate"><span class="pre">cache-control</span></code>, <code class="docutils literal notranslate"><span class="pre">pragma</span></code>, <code class="docutils literal notranslate"><span class="pre">expires</span></code>, and <code class="docutils literal notranslate"><span class="pre">x-accel-buffering</span></code> headers.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code>, Robyn encodes JSON results; see <a class="reference internal" href="#robyn-json-encoding"><span class="xref myst">Robyn JSON encoding</span></a>.</p>
+</section>
+<section id="falcon-asgi">
+<h3>Falcon (ASGI)<a class="headerlink" href="#falcon-asgi" title="Link to this heading">¶</a></h3>
+<p>Falcon ASGI checks for client disconnects only while sending its own <code class="docutils literal notranslate"><span class="pre">resp.sse</span></code> events, so on <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> a streaming response keeps pulling from its iterable after the client leaves, until the iterable ends.</p>
+</section>
+<section id="aiohttp">
+<h3>aiohttp<a class="headerlink" href="#aiohttp" title="Link to this heading">¶</a></h3>
+<p>aiohttp freezes an app’s router when the app starts, so <code class="docutils literal notranslate"><span class="pre">apply</span></code> must be called before <code class="docutils literal notranslate"><span class="pre">web.run_app(app)</span></code> or <code class="docutils literal notranslate"><span class="pre">AppRunner.setup()</span></code>; applying to a started app raises <code class="docutils literal notranslate"><span class="pre">RuntimeError</span></code>. aiohttp adds <code class="docutils literal notranslate"><span class="pre">content-type:</span> <span class="pre">application/octet-stream</span></code> to responses that have a body but no content type.</p>
+</section>
+</section>
+<section id="plain-asgi-and-wsgi-apps">
+<h2>Plain ASGI and WSGI apps<a class="headerlink" href="#plain-asgi-and-wsgi-apps" title="Link to this heading">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code> and <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code> route requests themselves:</p>
+<ul class="simple">
+<li><p>Paths are matched against routes in the order they were registered. A path value that does not convert, such as <code class="docutils literal notranslate"><span class="pre">x</span></code> for an <code class="docutils literal notranslate"><span class="pre">int</span></code> parameter, gets 404 without trying later routes.</p></li>
+<li><p>A path that matches no route gets 404. A path that matches a route without the request’s method gets 405, with an <code class="docutils literal notranslate"><span class="pre">allow</span></code> header listing the route’s methods.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">HEAD</span></code> is answered by the <code class="docutils literal notranslate"><span class="pre">GET</span></code> handler, with the headers of the <code class="docutils literal notranslate"><span class="pre">GET</span></code> response and no body.</p></li>
+<li><p>The path matched is the path after the root path. The ASGI app removes the scope’s <code class="docutils literal notranslate"><span class="pre">root_path</span></code> from <code class="docutils literal notranslate"><span class="pre">path</span></code> when <code class="docutils literal notranslate"><span class="pre">path</span></code> starts with it, as uvicorn sends it. The WSGI app matches <code class="docutils literal notranslate"><span class="pre">PATH_INFO</span></code>.</p></li>
+</ul>
+<p>The ASGI app:</p>
+<ul class="simple">
+<li><p>Answers <code class="docutils literal notranslate"><span class="pre">lifespan</span></code> startup and shutdown at once.</p></li>
+<li><p>Refuses a websocket connection to a path with no websocket route by closing it before accepting, which servers answer with 403.</p></li>
+<li><p>Stops a streaming response when the server reports that the client left, closing the handler’s generator.</p></li>
+<li><p>Sends a <code class="docutils literal notranslate"><span class="pre">FileResponse</span></code> with <code class="docutils literal notranslate"><span class="pre">http.response.pathsend</span></code> when the server offers it.</p></li>
+<li><p>Lets an exception not handled by baseroute reach the server, which answers 500 if the response has not started.</p></li>
+</ul>
+<p>The WSGI app:</p>
+<ul class="simple">
+<li><p>Reads at most <code class="docutils literal notranslate"><span class="pre">CONTENT_LENGTH</span></code> bytes of the body. Without <code class="docutils literal notranslate"><span class="pre">CONTENT_LENGTH</span></code>, it reads to the end of the input only if the server sets <code class="docutils literal notranslate"><span class="pre">wsgi.input_terminated</span></code>, as servers do for chunked bodies; otherwise the body is empty.</p></li>
+<li><p>Sends a <code class="docutils literal notranslate"><span class="pre">FileResponse</span></code> with the server’s <code class="docutils literal notranslate"><span class="pre">wsgi.file_wrapper</span></code> when there is one.</p></li>
+<li><p>Runs background tasks when the server closes the response.</p></li>
+<li><p>Runs handlers on the request’s thread with a pooled event loop, as on Flask and Falcon WSGI.</p></li>
+</ul>
+</section>
+<section id="robyn-json-encoding">
+<h2>Robyn JSON encoding<a class="headerlink" href="#robyn-json-encoding" title="Link to this heading">¶</a></h2>
+<p>With <code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">native_json=True)</span></code> on a Robyn app, a route without middleware hands its result to Robyn when the result is a <code class="docutils literal notranslate"><span class="pre">dict</span></code> or <code class="docutils literal notranslate"><span class="pre">list</span></code>, or a value its response model dumps to one, and the route sets no <code class="docutils literal notranslate"><span class="pre">status</span></code> and the handler returns no status or headers. Robyn encodes it with orjson and sends it with <code class="docutils literal notranslate"><span class="pre">content-type:</span> <span class="pre">application/json</span></code>. Other results and routes with middleware use baseroute’s encoding. Other frameworks ignore the option.</p>
+<p>Robyn’s encoding (as of 0.88) writes NaN, infinity, and small floats as xorjson does (see <a class="reference internal" href="responses.html#json-encoding"><span class="std std-ref">JSON encoding</span></a>), but differs from baseroute’s for these values:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Value</p></th>
+<th class="head"><p>baseroute</p></th>
+<th class="head"><p>Robyn with <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code></p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Integers below -2**63 or above 2**64 - 1</p></td>
+<td><p>encoded</p></td>
+<td><p>500 Internal Server Error</p></td>
+</tr>
+<tr class="row-odd"><td><p>Dict keys that are not strings</p></td>
+<td><p>converted to strings, as <code class="docutils literal notranslate"><span class="pre">json</span></code> does</p></td>
+<td><p>500 Internal Server Error</p></td>
+</tr>
+<tr class="row-even"><td><p>Instances of <code class="docutils literal notranslate"><span class="pre">float</span></code> subclasses</p></td>
+<td><p>encoded as the float</p></td>
+<td><p>500 Internal Server Error</p></td>
+</tr>
+</tbody>
+</table>
+<p><a class="reference external" href="https://github.com/sparckles/Robyn/issues/1458">Robyn issue #1458</a> reports publicly disclosed vulnerabilities in orjson without a fixed release (December 2026). Robyn installs it either way and uses it for its own handlers and <code class="docutils literal notranslate"><span class="pre">request.json()</span></code>; with <code class="docutils literal notranslate"><span class="pre">native_json=True</span></code>, baseroute’s results also pass through it.</p>
+</section>
+</section>
+
+
+      </div>
+<nav class="fd-pagination" aria-label="Pagination">
+  <a class="fd-pagination-card fd-pagination-prev" href="openapi.html" title="Previous: OpenAPI">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m15 18-6-6 6-6"/></svg>
+    <span class="fd-pagination-text">
+      <span class="fd-pagination-label">Previous</span>
+      <span class="fd-pagination-title">OpenAPI</span>
+    </span>
+  </a>
+  <a class="fd-pagination-card fd-pagination-next" href="../explanation.html" title="Next: About baseroute">
+    <span class="fd-pagination-text">
+      <span class="fd-pagination-label">Next</span>
+      <span class="fd-pagination-title">About baseroute</span>
+    </span>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m9 18 6-6-6-6"/></svg>
+  </a>
+</nav>
+<footer id="fd-footer">
+  <p class="fd-footer-meta"><span>&#169; the baseroute authors</span><span>Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> 8.2.3.</span>
+  </p>
+</footer>
+    </article>
+  </main>
+<nav id="fd-toc" aria-label="On this page">
+  <div class="fd-toc-header">
+    <p class="fd-toc-title"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>On this page</p>
+    <button type="button" class="fd-icon-button fd-toc-collapse" aria-label="Collapse page navigation" title="Collapse page navigation" aria-controls="fd-toc" aria-expanded="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
+  </div>
+  <div class="fd-toc-body"><svg class="fd-toc-rail" aria-hidden="true" preserveAspectRatio="none">
+      <path class="fd-toc-track" fill="none" />
+      <path class="fd-toc-thumb" fill="none" />
+    </svg><ul class="fd-toc-list">
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#supported-frameworks">Supported frameworks</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#features">Features</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#routing">Routing</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#root-path">Root path</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#websocket-handshakes">Websocket handshakes</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#per-framework-notes">Per-framework notes</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#flask">Flask</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#quart">Quart</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#tornado">Tornado</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#robyn">Robyn</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#falcon-asgi">Falcon (ASGI)</a>
+  </li>
+  <li class="fd-toc-item" data-depth="2">
+    <a href="#aiohttp">aiohttp</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#plain-asgi-and-wsgi-apps">Plain ASGI and WSGI apps</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#robyn-json-encoding">Robyn JSON encoding</a>
+  </li>
+</ul>
+
+  </div>
+  <div class="fd-toc-actions">
+    <a class="fd-toc-action" href="https://github.com/1kbgz/baseroute/edit/HEAD/docs/src/reference/frameworks.md" target="_blank" rel="noopener" title="Edit this page"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg><span>Edit this page</span></a>
+    <a class="fd-toc-action" href="../../../_sources/docs/src/reference/frameworks.md.txt" rel="nofollow" title="View source"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg><span>View source</span></a>
+  </div>
+</nav>
+<button type="button" id="fd-toc-restore" class="fd-icon-button" aria-label="Expand page navigation" title="Expand page navigation" aria-controls="fd-toc" aria-expanded="false"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
+</div>
+<dialog id="fd-search-dialog" aria-label="Search">
+  <form class="fd-search-panel" method="dialog" role="search">
+    <div class="fd-search-field">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input type="search" id="fd-search-input" autocomplete="off" spellcheck="false" placeholder="Search documentation..." aria-label="Search" />
+      <kbd class="fd-kbd">Esc</kbd>
+    </div>
+    <div id="fd-search-results" role="listbox" aria-label="Search results"></div>
+    <p id="fd-search-empty" class="fd-search-empty" hidden>No results found.</p>
+  </form>
+</dialog>
+  </body>
+</html>
