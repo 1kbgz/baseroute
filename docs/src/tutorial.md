@@ -143,4 +143,4 @@ Open <http://127.0.0.1:8001/docs>. The same two routes appear, this time on a pa
 
 We now have one `greetings.py` that runs unchanged on two frameworks. The handlers read path and query parameters by name and a validated body by type, the middleware wraps every route, and each app received the routes, and their API docs, through `router.apply`.
 
-From here, the [how-to guides](how-to.md) cover headers, forms, uploads, streaming, authentication, websockets, API docs, and the other frameworks. [About baseroute](explanation.md) describes what `apply` does with your routes.
+From here, the [how-to guides](how-to.md) cover headers, forms, uploads, streaming, authentication, websockets, API docs, and [the other frameworks](how-to/frameworks.md). [About baseroute](explanation.md) describes what `apply` does with your routes.

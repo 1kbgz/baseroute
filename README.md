@@ -59,13 +59,31 @@ fastapi_app = router.apply(FastAPI())
 flask_app = router.apply(Flask(__name__), openapi=OpenAPI(title="Items"))
 ```
 
-FastAPI lists the routes in its own `/docs`, and Litestar in its own `/schema` pages; on Flask, `openapi=` serves `/openapi.json`, `/docs`, and `/redoc`.
+FastAPI and Robyn list the routes in their own `/docs`, and Litestar in its own `/schema` pages; on Flask, `openapi=` serves `/openapi.json`, `/docs`, and `/redoc`.
 
 Install with the extras for the frameworks you use, plus `pydantic` or `msgspec` for model validation, for example `pip install "baseroute[fastapi,flask,pydantic]"`.
 
+## Supported frameworks
+
+| Framework                          | App passed to `apply`                    | Extra       |
+| ---------------------------------- | ---------------------------------------- | ----------- |
+| FastAPI                            | `fastapi.FastAPI`                        | `fastapi`   |
+| Starlette                          | `starlette.applications.Starlette`       | `starlette` |
+| Litestar                           | `litestar.Litestar`                      | `litestar`  |
+| Flask (websockets with flask-sock) | `flask.Flask`                            | `flask`     |
+| Quart                              | `quart.Quart`                            | `quart`     |
+| Tornado                            | `tornado.web.Application`                | `tornado`   |
+| Robyn                              | `robyn.Robyn`                            | `robyn`     |
+| Falcon (WSGI)                      | `falcon.App`                             | `falcon`    |
+| Falcon (ASGI)                      | `falcon.asgi.App`                        | `falcon`    |
+| aiohttp                            | `aiohttp.web.Application`                | `aiohttp`   |
+| No framework (ASGI or WSGI)        | none: `router.asgi()` or `router.wsgi()` | none        |
+
+[Running on each framework](docs/src/how-to/frameworks.md) has a complete example for each one, and [Framework support](docs/src/reference/frameworks.md) lists what each supports and where they differ.
+
 ## Documentation
 
-[Serve one router from FastAPI and Flask](docs/src/tutorial.md) walks through a first app. The [how-to guides](docs/src/how-to.md) cover parameters, headers, validated JSON and form bodies, uploads, cookies, files, streaming, server-sent events, errors, authentication, sessions and login, middleware, API docs, websockets, and each framework. The [API reference](docs/src/reference.md) lists every type and the differences between frameworks, and [About baseroute](docs/src/explanation.md) explains the design.
+[Serve one router from FastAPI and Flask](docs/src/tutorial.md) walks through a first app. The [how-to guides](docs/src/how-to.md) cover [reading requests](docs/src/how-to/requests.md), [sending responses](docs/src/how-to/responses.md), [errors](docs/src/how-to/errors.md), [authentication](docs/src/how-to/authentication.md), [sessions and login](docs/src/how-to/sessions.md), [middleware](docs/src/how-to/middleware.md), [websockets](docs/src/how-to/websockets.md), [organizing routes](docs/src/how-to/routing.md), [each framework](docs/src/how-to/frameworks.md), [API docs](docs/src/how-to/api-docs.md), and [benchmarks](docs/src/how-to/benchmarks.md). The [API reference](docs/src/reference.md) lists every type, and [About baseroute](docs/src/explanation.md) explains the design.
 
 > [!NOTE]
 > This library was generated using [copier](https://copier.readthedocs.io/en/stable/) from the [Base Python Project Template repository](https://github.com/python-project-templates/base).
