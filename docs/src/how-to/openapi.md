@@ -4,7 +4,7 @@ These guides show how to publish an OpenAPI document for your routes, serve Swag
 
 ## How to serve interactive API docs
 
-On FastAPI, Robyn, and Litestar there is nothing to do: `apply` adds the routes to the framework's own document, so they appear next to the app's native routes. FastAPI and Robyn serve it at `/docs` and `/openapi.json`, Litestar at `/schema` (Swagger UI at `/schema/swagger`, the document at `/schema/openapi.json`).
+On FastAPI, Robyn, and Litestar there is nothing to do: `apply` adds the routes to the framework's own document, so they appear next to the app's native routes. A component schema whose name the app already uses for a different definition is added under a numbered name, such as `Pet2`, so neither side's operations point at the wrong schema. FastAPI and Robyn serve it at `/docs` and `/openapi.json`, Litestar at `/schema` (Swagger UI at `/schema/swagger`, the document at `/schema/openapi.json`).
 
 On every other framework, pass an `OpenAPI` to `apply`:
 

@@ -269,8 +269,31 @@ def build_paths(routes: Sequence["CompiledRoute"]) -> dict[str, Any]:
     return out
 
 
+def _rename_refs(value: Any, renames: Mapping[str, str]) -> Any:
+    if isinstance(value, dict):
+        return {k: renames.get(v, v) if k == "$ref" and isinstance(v, str) else _rename_refs(v, renames) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_rename_refs(v, renames) for v in value]
+    return value
+
+
 def merge_schema(target: dict[str, Any], fragment: Mapping[str, Any]) -> dict[str, Any]:
-    """Merge paths, components, and tags from `fragment` into the OpenAPI document `target`."""
+    """Merge paths, components, and tags from `fragment` into the OpenAPI document `target`.
+
+    A schema whose name is taken in `target` by a different definition is added under a numbered name instead.
+    """
+    existing = target.get("components", {}).get("schemas", {})
+    incoming = fragment.get("components", {}).get("schemas", {})
+    renames: dict[str, str] = {}
+    for name, definition in incoming.items():
+        if name in existing and existing[name] != definition:
+            new = next(f"{name}{i}" for i in itertools.count(2) if f"{name}{i}" not in existing and f"{name}{i}" not in incoming)
+            renames[f"#/components/schemas/{name}"] = f"#/components/schemas/{new}"
+    if renames:
+        fragment = _rename_refs(dict(fragment), renames)
+        prefix = len("#/components/schemas/")
+        names = {old[prefix:]: new[prefix:] for old, new in renames.items()}
+        fragment["components"]["schemas"] = {names.get(k, k): v for k, v in fragment["components"]["schemas"].items()}
     for path, operations in fragment.get("paths", {}).items():
         target.setdefault("paths", {}).setdefault(path, {}).update(operations)
     for kind, entries in fragment.get("components", {}).items():

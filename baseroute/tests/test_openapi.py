@@ -110,6 +110,28 @@ def test_document_servers_tags_and_merge():
     assert call(router, "GET", "/pets").body == b"[]"
 
 
+def test_merge_renames_a_schema_whose_name_is_taken():
+    target = {"components": {"schemas": {"Pet": {"type": "string"}, "Owner": {"type": "object"}}}}
+    fragment = {
+        "paths": {"/pets": {"get": {"responses": {"200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pet"}}}}}}}},
+        "components": {
+            "schemas": {
+                "Pet": {"type": "object", "properties": {"owner": {"$ref": "#/components/schemas/Owner"}}},
+                "Owner": {"type": "object"},
+            }
+        },
+    }
+    merged = merge_schema(target, fragment)
+    schemas = merged["components"]["schemas"]
+    # the existing definitions are kept; an identical one is shared, a different one gets the next free name
+    assert schemas["Pet"] == {"type": "string"}
+    assert schemas["Pet2"]["properties"]["owner"] == {"$ref": "#/components/schemas/Owner"}
+    assert set(schemas) == {"Pet", "Pet2", "Owner"}
+    response = merged["paths"]["/pets"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert response == {"$ref": "#/components/schemas/Pet2"}
+    assert fragment["components"]["schemas"]["Pet"]["type"] == "object"
+
+
 def test_route_options():
     router = Router()
 
