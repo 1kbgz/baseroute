@@ -137,3 +137,12 @@ def apply(app: quart.Quart, routes: list[CompiledRoute], sockets: list[CompiledW
         app.add_url_rule(route.pattern.render("flask"), f"baseroute_{next(_ids)}", _http(route), methods=list(route.methods))
     for socket in sockets:
         app.add_websocket(socket.pattern.render("flask"), f"baseroute_{next(_ids)}", _websocket(socket))
+
+
+def on_shutdown(app: quart.Quart, hook) -> None:
+    """Run `hook` before the app's own shutdown functions."""
+
+    @app.while_serving
+    async def serving():
+        yield
+        await hook()

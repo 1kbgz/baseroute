@@ -1,9 +1,11 @@
 import asyncio
+import inspect
 from functools import cached_property
 from typing import Any
 from urllib.parse import unquote, unquote_plus, urlencode
 
 from robyn import Headers, Request as NativeRequest, Response as NativeResponse, Robyn, StreamingResponse as NativeStreamingResponse
+from robyn.events import Events
 from robyn.ws import WebSocketDisconnect as NativeDisconnect
 
 from ..baseroute import unquote_pairs
@@ -198,3 +200,17 @@ def apply(app: Robyn, routes: list[CompiledRoute], sockets: list[CompiledWebSock
         if socket.pattern.params:
             raise ValueError(f"Robyn websocket routes cannot have path parameters: {socket.pattern.template}")
         app.websocket(socket.pattern.template)(_websocket(socket))
+
+
+def on_shutdown(app: Robyn, hook) -> None:
+    """Run `hook` before the app's shutdown handler. Robyn keeps a single one, so one registered later replaces this."""
+    registered = app.event_handlers.get(Events.SHUTDOWN)
+
+    async def shutdown():
+        await hook()
+        if registered is not None:
+            result = registered.handler()
+            if inspect.isawaitable(result):
+                await result
+
+    app.shutdown_handler(shutdown)

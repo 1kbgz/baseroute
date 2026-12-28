@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from starlette.requests import Request as NativeRequest
 from starlette.responses import Response as NativeResponse, StreamingResponse as NativeStreamingResponse
 from starlette.routing import Mount, Route, WebSocketRoute
@@ -144,3 +146,18 @@ def apply(app, routes: list[CompiledRoute], sockets: list[CompiledWebSocket]) ->
         app.router.routes.append(Route(route.pattern.render("starlette"), _http(route), methods=list(route.methods), include_in_schema=False))
     for socket in sockets:
         app.router.routes.append(WebSocketRoute(socket.pattern.render("starlette"), _websocket(socket)))
+
+
+def on_shutdown(app, hook) -> None:
+    """Run `hook` before the cleanup in the app's own lifespan."""
+    lifespan = app.router.lifespan_context
+
+    @asynccontextmanager
+    async def wrapped(app):
+        async with lifespan(app) as state:
+            try:
+                yield state
+            finally:
+                await hook()
+
+    app.router.lifespan_context = wrapped

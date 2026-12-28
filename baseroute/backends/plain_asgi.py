@@ -78,17 +78,19 @@ async def _send_json(body: bytes, scope: Any, send: Any) -> None:
     await send({"type": "http.response.body", "body": b"" if scope["method"] == "HEAD" else body})
 
 
-async def _lifespan(receive: Any, send: Any) -> None:
+async def _lifespan(receive: Any, send: Any, on_shutdown: Any) -> None:
     while True:
         message = await receive()
         if message["type"] == "lifespan.startup":
             await send({"type": "lifespan.startup.complete"})
         elif message["type"] == "lifespan.shutdown":
+            if on_shutdown is not None:
+                await on_shutdown()
             await send({"type": "lifespan.shutdown.complete"})
             return
 
 
-def app(routes: list[CompiledRoute], sockets: list[CompiledWebSocket], mounts: list[CompiledMount]) -> ASGIApp:
+def app(routes: list[CompiledRoute], sockets: list[CompiledWebSocket], mounts: list[CompiledMount], on_shutdown: Any = None) -> ASGIApp:
     table = Routes(routes, sockets, _wrap, _respond, _json)
 
     async def asgi(scope: Any, receive: Any, send: Any) -> None:
@@ -111,6 +113,6 @@ def app(routes: list[CompiledRoute], sockets: list[CompiledWebSocket], mounts: l
             socket, path_params = match
             await socket.dispatch(PlainASGIWebSocket(scope, receive, send, path_params))
         elif kind == "lifespan":
-            await _lifespan(receive, send)
+            await _lifespan(receive, send, on_shutdown)
 
     return dispatch_mounts(mounts, asgi) if mounts else asgi
