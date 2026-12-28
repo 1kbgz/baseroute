@@ -7,6 +7,7 @@ from .connection import Connection, Identity
 from .datastructures import URL, Address, FormData, Headers, QueryParams, UploadFile
 from .exceptions import *
 from .login import OAuthLogin
+from .mcp import current_request
 from .middleware import CORS, MaxBodySize, Middleware
 from .openapi import OpenAPI
 from .params import Body, Cookie, File, Form, Header, Path, Query
