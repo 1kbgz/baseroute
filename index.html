@@ -137,6 +137,11 @@
     </a>
   </li>
   <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/how-to/mcp.html">
+      <span class="fd-link-text">MCP tools</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
     <a class="fd-link" href="docs/src/how-to/openapi.html">
       <span class="fd-link-text">OpenAPI and docs pages</span>
     </a>
@@ -197,6 +202,11 @@
   <li class="fd-tree-item">
     <a class="fd-link" href="docs/src/reference/openapi.html">
       <span class="fd-link-text">OpenAPI</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="docs/src/reference/mcp.html">
+      <span class="fd-link-text">MCP</span>
     </a>
   </li>
   <li class="fd-tree-item">
@@ -312,6 +322,7 @@
 </pre></div>
 </div>
 <p>FastAPI and Robyn list the routes in their own <code class="docutils literal notranslate"><span class="pre">/docs</span></code>, and Litestar in its own <code class="docutils literal notranslate"><span class="pre">/schema</span></code> pages; on Flask, <code class="docutils literal notranslate"><span class="pre">openapi=</span></code> serves <code class="docutils literal notranslate"><span class="pre">/openapi.json</span></code>, <code class="docutils literal notranslate"><span class="pre">/docs</span></code>, and <code class="docutils literal notranslate"><span class="pre">/redoc</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">router.mcp()</span></code> serves <a class="reference internal" href="docs/src/how-to/mcp.html"><span class="std std-doc">MCP tools</span></a> for AI assistants from the same router, on every framework.</p>
 <p>Install with the extras for the frameworks you use, plus <code class="docutils literal notranslate"><span class="pre">pydantic</span></code> or <code class="docutils literal notranslate"><span class="pre">msgspec</span></code> for model validation, for example <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;baseroute[fastapi,flask,pydantic]&quot;</span></code>.</p>
 </section>
 <section id="supported-frameworks">
@@ -374,7 +385,7 @@
 </section>
 <section id="documentation">
 <h2>Documentation<a class="headerlink" href="#documentation" title="Link to this heading">¶</a></h2>
-<p><a class="reference internal" href="docs/src/tutorial.html"><span class="std std-doc">Serve one router from FastAPI and Flask</span></a> walks through a first app. The <a class="reference internal" href="docs/src/how-to.html"><span class="std std-doc">how-to guides</span></a> cover <a class="reference internal" href="docs/src/how-to/requests.html"><span class="std std-doc">reading requests</span></a>, <a class="reference internal" href="docs/src/how-to/responses.html"><span class="std std-doc">sending responses</span></a>, <a class="reference internal" href="docs/src/how-to/errors.html"><span class="std std-doc">errors</span></a>, <a class="reference internal" href="docs/src/how-to/authentication.html"><span class="std std-doc">authentication</span></a>, <a class="reference internal" href="docs/src/how-to/sessions.html"><span class="std std-doc">sessions and login</span></a>, <a class="reference internal" href="docs/src/how-to/middleware.html"><span class="std std-doc">middleware</span></a>, <a class="reference internal" href="docs/src/how-to/websockets.html"><span class="std std-doc">websockets</span></a>, <a class="reference internal" href="docs/src/how-to/routing.html"><span class="std std-doc">organizing routes</span></a>, <a class="reference internal" href="docs/src/how-to/frameworks.html"><span class="std std-doc">each framework</span></a>, and <a class="reference internal" href="docs/src/how-to/openapi.html"><span class="std std-doc">OpenAPI and docs pages</span></a>. The <a class="reference internal" href="docs/src/reference.html"><span class="std std-doc">reference</span></a> lists every type and the <a class="reference internal" href="docs/src/reference/benchmarks.html"><span class="std std-doc">benchmark results</span></a>, and <a class="reference internal" href="docs/src/explanation.html"><span class="std std-doc">About baseroute</span></a> explains the design.</p>
+<p><a class="reference internal" href="docs/src/tutorial.html"><span class="std std-doc">Serve one router from FastAPI and Flask</span></a> walks through a first app. The <a class="reference internal" href="docs/src/how-to.html"><span class="std std-doc">how-to guides</span></a> cover <a class="reference internal" href="docs/src/how-to/requests.html"><span class="std std-doc">reading requests</span></a>, <a class="reference internal" href="docs/src/how-to/responses.html"><span class="std std-doc">sending responses</span></a>, <a class="reference internal" href="docs/src/how-to/errors.html"><span class="std std-doc">errors</span></a>, <a class="reference internal" href="docs/src/how-to/authentication.html"><span class="std std-doc">authentication</span></a>, <a class="reference internal" href="docs/src/how-to/sessions.html"><span class="std std-doc">sessions and login</span></a>, <a class="reference internal" href="docs/src/how-to/middleware.html"><span class="std std-doc">middleware</span></a>, <a class="reference internal" href="docs/src/how-to/websockets.html"><span class="std std-doc">websockets</span></a>, <a class="reference internal" href="docs/src/how-to/routing.html"><span class="std std-doc">organizing routes</span></a>, <a class="reference internal" href="docs/src/how-to/frameworks.html"><span class="std std-doc">each framework</span></a>, <a class="reference internal" href="docs/src/how-to/mcp.html"><span class="std std-doc">MCP tools</span></a>, and <a class="reference internal" href="docs/src/how-to/openapi.html"><span class="std std-doc">OpenAPI and docs pages</span></a>. The <a class="reference internal" href="docs/src/reference.html"><span class="std std-doc">reference</span></a> lists every type and the <a class="reference internal" href="docs/src/reference/benchmarks.html"><span class="std std-doc">benchmark results</span></a>, and <a class="reference internal" href="docs/src/explanation.html"><span class="std std-doc">About baseroute</span></a> explains the design.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>This library was generated using <a class="reference external" href="https://copier.readthedocs.io/en/stable/">copier</a> from the <a class="reference external" href="https://github.com/python-project-templates/base">Base Python Project Template repository</a>.</p>

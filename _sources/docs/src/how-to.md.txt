@@ -27,6 +27,7 @@ For every class and parameter mentioned in the guides, see the [reference](refer
 
 - [Organizing routes](how-to/routing.md): prefixes, one router in several apps, and mounting other ASGI apps behind your middleware.
 - [Running on each framework](how-to/frameworks.md): a complete example for every supported framework, running without a framework, Robyn's JSON encoding, and serving under a proxy path.
+- [MCP tools](how-to/mcp.md): let AI assistants call your functions, with authentication, OAuth login, and public hosts.
 - [OpenAPI and docs pages](how-to/openapi.md): Swagger UI and ReDoc pages, and describing routes and authentication in the OpenAPI document.
 
 ```{toctree}
@@ -43,5 +44,6 @@ how-to/sessions
 how-to/middleware
 how-to/routing
 how-to/frameworks
+how-to/mcp
 how-to/openapi
 ```

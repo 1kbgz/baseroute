@@ -19,7 +19,7 @@
 | No framework (ASGI) | not used: `router.asgi()`          | none                                            | an ASGI server |
 | No framework (WSGI) | not used: `router.wsgi()`          | none                                            | a WSGI server  |
 
-The `pydantic`, `msgspec`, and `oauth` extras work with every framework: `pydantic` and `msgspec` for [validation](handlers.md), and `oauth` for [`OAuthBearer`](authentication.md#oauthbearer) and [`OAuthLogin`](authentication.md#oauthlogin).
+The `pydantic`, `msgspec`, `oauth`, and `mcp` extras work with every framework: `pydantic` and `msgspec` for [validation](handlers.md), `oauth` for [`OAuthBearer`](authentication.md#oauthbearer) and [`OAuthLogin`](authentication.md#oauthlogin), and `mcp` for [`Router.mcp`](mcp.md).
 
 ## Features
 
@@ -49,6 +49,7 @@ Other differences are listed with the feature they affect:
 - when background tasks run: [Background tasks](responses.md#background-tasks);
 - how files are sent: [File responses](responses.md#file-responses);
 - the frameworks' own body size limits: [MaxBodySize](middleware.md#maxbodysize);
+- where MCP tools run, and when they are cancelled: [MCP](mcp.md#event-loop-and-lifespan);
 - how mounted apps are attached: [Mounted ASGI apps](router.md#mounted-asgi-apps).
 
 ## Routing

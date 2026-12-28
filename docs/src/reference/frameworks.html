@@ -28,7 +28,7 @@
     <link rel="index" title="Index" href="../../../genindex.html" />
     <link rel="search" title="Search" href="../../../search.html" />
     <link rel="next" title="Benchmark results" href="benchmarks.html" />
-    <link rel="prev" title="OpenAPI" href="openapi.html" />
+    <link rel="prev" title="MCP" href="mcp.html" />
     <script>
       (function () {
         var root = document.documentElement;
@@ -138,6 +138,11 @@
     </a>
   </li>
   <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/mcp.html">
+      <span class="fd-link-text">MCP tools</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
     <a class="fd-link" href="../how-to/openapi.html">
       <span class="fd-link-text">OpenAPI and docs pages</span>
     </a>
@@ -198,6 +203,11 @@
   <li class="fd-tree-item">
     <a class="fd-link" href="openapi.html">
       <span class="fd-link-text">OpenAPI</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="mcp.html">
+      <span class="fd-link-text">MCP</span>
     </a>
   </li>
   <li class="fd-tree-item">
@@ -373,7 +383,7 @@
 </tr>
 </tbody>
 </table>
-<p>The <code class="docutils literal notranslate"><span class="pre">pydantic</span></code>, <code class="docutils literal notranslate"><span class="pre">msgspec</span></code>, and <code class="docutils literal notranslate"><span class="pre">oauth</span></code> extras work with every framework: <code class="docutils literal notranslate"><span class="pre">pydantic</span></code> and <code class="docutils literal notranslate"><span class="pre">msgspec</span></code> for <a class="reference internal" href="handlers.html"><span class="std std-doc">validation</span></a>, and <code class="docutils literal notranslate"><span class="pre">oauth</span></code> for <a class="reference internal" href="authentication.html#oauthbearer"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code></span></a> and <a class="reference internal" href="authentication.html#oauthlogin"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">OAuthLogin</span></code></span></a>.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">pydantic</span></code>, <code class="docutils literal notranslate"><span class="pre">msgspec</span></code>, <code class="docutils literal notranslate"><span class="pre">oauth</span></code>, and <code class="docutils literal notranslate"><span class="pre">mcp</span></code> extras work with every framework: <code class="docutils literal notranslate"><span class="pre">pydantic</span></code> and <code class="docutils literal notranslate"><span class="pre">msgspec</span></code> for <a class="reference internal" href="handlers.html"><span class="std std-doc">validation</span></a>, <code class="docutils literal notranslate"><span class="pre">oauth</span></code> for <a class="reference internal" href="authentication.html#oauthbearer"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">OAuthBearer</span></code></span></a> and <a class="reference internal" href="authentication.html#oauthlogin"><span class="std std-ref"><code class="docutils literal notranslate"><span class="pre">OAuthLogin</span></code></span></a>, and <code class="docutils literal notranslate"><span class="pre">mcp</span></code> for <a class="reference internal" href="mcp.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">Router.mcp</span></code></span></a>.</p>
 </section>
 <section id="features">
 <h2>Features<a class="headerlink" href="#features" title="Link to this heading">¶</a></h2>
@@ -483,6 +493,7 @@
 <li><p>when background tasks run: <a class="reference internal" href="responses.html#background-tasks"><span class="std std-ref">Background tasks</span></a>;</p></li>
 <li><p>how files are sent: <a class="reference internal" href="responses.html#file-responses"><span class="std std-ref">File responses</span></a>;</p></li>
 <li><p>the frameworks’ own body size limits: <a class="reference internal" href="middleware.html#maxbodysize"><span class="std std-ref">MaxBodySize</span></a>;</p></li>
+<li><p>where MCP tools run, and when they are cancelled: <a class="reference internal" href="mcp.html#event-loop-and-lifespan"><span class="std std-ref">MCP</span></a>;</p></li>
 <li><p>how mounted apps are attached: <a class="reference internal" href="router.html#mounted-asgi-apps"><span class="std std-ref">Mounted ASGI apps</span></a>.</p></li>
 </ul>
 </section>
@@ -609,11 +620,11 @@
 
       </div>
 <nav class="fd-pagination" aria-label="Pagination">
-  <a class="fd-pagination-card fd-pagination-prev" href="openapi.html" title="Previous: OpenAPI">
+  <a class="fd-pagination-card fd-pagination-prev" href="mcp.html" title="Previous: MCP">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="fd-icon "><path d="m15 18-6-6 6-6"/></svg>
     <span class="fd-pagination-text">
       <span class="fd-pagination-label">Previous</span>
-      <span class="fd-pagination-title">OpenAPI</span>
+      <span class="fd-pagination-title">MCP</span>
     </span>
   </a>
   <a class="fd-pagination-card fd-pagination-next" href="benchmarks.html" title="Next: Benchmark results">

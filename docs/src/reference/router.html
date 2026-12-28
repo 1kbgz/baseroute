@@ -138,6 +138,11 @@
     </a>
   </li>
   <li class="fd-tree-item">
+    <a class="fd-link" href="../how-to/mcp.html">
+      <span class="fd-link-text">MCP tools</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
     <a class="fd-link" href="../how-to/openapi.html">
       <span class="fd-link-text">OpenAPI and docs pages</span>
     </a>
@@ -198,6 +203,11 @@
   <li class="fd-tree-item">
     <a class="fd-link" href="openapi.html">
       <span class="fd-link-text">OpenAPI</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
+    <a class="fd-link" href="mcp.html">
+      <span class="fd-link-text">MCP</span>
     </a>
   </li>
   <li class="fd-tree-item">
@@ -305,37 +315,40 @@
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">mount(path,</span> <span class="pre">app,</span> <span class="pre">*,</span> <span class="pre">middleware=())</span></code></p></td>
 <td><p>Serve the paths under <code class="docutils literal notranslate"><span class="pre">path</span></code> with the ASGI app <code class="docutils literal notranslate"><span class="pre">app</span></code>. See <a class="reference internal" href="#mounted-asgi-apps"><span class="xref myst">Mounted ASGI apps</span></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">add_middleware(mw,</span> <span class="pre">*,</span> <span class="pre">websocket=False)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">mcp(path=&quot;/mcp&quot;,</span> <span class="pre">*,</span> <span class="pre">allowed_hosts=(),</span> <span class="pre">**options)</span></code></p></td>
+<td><p>Serve a new FastMCP server at <code class="docutils literal notranslate"><span class="pre">path</span></code> and return it. See <a class="reference internal" href="mcp.html"><span class="std std-doc">MCP</span></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">add_middleware(mw,</span> <span class="pre">*,</span> <span class="pre">websocket=False)</span></code></p></td>
 <td><p>Non-decorator form of <code class="docutils literal notranslate"><span class="pre">middleware</span></code>; with <code class="docutils literal notranslate"><span class="pre">websocket=True</span></code>, a function is treated as websocket middleware.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">include(router,</span> <span class="pre">prefix=&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">tags=(),</span> <span class="pre">middleware=())</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">include(router,</span> <span class="pre">prefix=&quot;&quot;,</span> <span class="pre">*,</span> <span class="pre">tags=(),</span> <span class="pre">middleware=())</span></code></p></td>
 <td><p>Include another router’s entries under <code class="docutils literal notranslate"><span class="pre">prefix</span></code>. <code class="docutils literal notranslate"><span class="pre">tags</span></code> are added to its routes after this router’s tags; <code class="docutils literal notranslate"><span class="pre">middleware</span></code> runs around its routes, inside this router’s middleware.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">exception_handler(key)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">exception_handler(key)</span></code></p></td>
 <td><p>Decorate <code class="docutils literal notranslate"><span class="pre">handler(request,</span> <span class="pre">exc)</span></code>, sync or async, to answer exceptions from this router’s HTTP routes and those of routers included in it. See <a class="reference internal" href="errors.html#exception-handlers"><span class="std std-ref">Exception handlers</span></a>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">add_exception_handler(key,</span> <span class="pre">handler)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">add_exception_handler(key,</span> <span class="pre">handler)</span></code></p></td>
 <td><p>Non-decorator form of <code class="docutils literal notranslate"><span class="pre">exception_handler</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">url_path_for(name,</span> <span class="pre">/,</span> <span class="pre">**path_params)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">url_path_for(name,</span> <span class="pre">/,</span> <span class="pre">**path_params)</span></code></p></td>
 <td><p>The path of the route named <code class="docutils literal notranslate"><span class="pre">name</span></code>, with <code class="docutils literal notranslate"><span class="pre">path_params</span></code> filled in. See <a class="reference internal" href="#urls-for-routes"><span class="xref myst">URLs for routes</span></a>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">url_for(conn,</span> <span class="pre">name,</span> <span class="pre">/,</span> <span class="pre">**path_params)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">url_for(conn,</span> <span class="pre">name,</span> <span class="pre">/,</span> <span class="pre">**path_params)</span></code></p></td>
 <td><p>The absolute URL of the route named <code class="docutils literal notranslate"><span class="pre">name</span></code> for a request or websocket, as a <code class="docutils literal notranslate"><span class="pre">URL</span></code>. See <a class="reference internal" href="#urls-for-routes"><span class="xref myst">URLs for routes</span></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">compile()</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">compile()</span></code></p></td>
 <td><p>Resolve prefixes, middleware, and handler signatures. Returns <code class="docutils literal notranslate"><span class="pre">(list[CompiledRoute],</span> <span class="pre">list[CompiledWebSocket])</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">compile_mounts()</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">compile_mounts()</span></code></p></td>
 <td><p>Resolve prefixes and middleware for the mounted apps. Returns <code class="docutils literal notranslate"><span class="pre">list[CompiledMount]</span></code>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">*,</span> <span class="pre">openapi=None,</span> <span class="pre">native_json=False)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">apply(app,</span> <span class="pre">*,</span> <span class="pre">openapi=None,</span> <span class="pre">native_json=False)</span></code></p></td>
 <td><p>Register every route on <code class="docutils literal notranslate"><span class="pre">app</span></code> and return <code class="docutils literal notranslate"><span class="pre">app</span></code>. See <a class="reference internal" href="openapi.html"><span class="std std-doc">OpenAPI</span></a> for <code class="docutils literal notranslate"><span class="pre">openapi</span></code> and <a class="reference internal" href="frameworks.html#robyn-json-encoding"><span class="std std-ref">Robyn JSON encoding</span></a> for <code class="docutils literal notranslate"><span class="pre">native_json</span></code>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">asgi(*,</span> <span class="pre">openapi=None)</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">asgi(*,</span> <span class="pre">openapi=None)</span></code></p></td>
 <td><p>An ASGI app serving every route, websocket route, and mount, without a framework. See <a class="reference internal" href="frameworks.html#plain-asgi-and-wsgi-apps"><span class="std std-ref">Plain ASGI and WSGI apps</span></a>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">wsgi(*,</span> <span class="pre">openapi=None)</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">wsgi(*,</span> <span class="pre">openapi=None)</span></code></p></td>
 <td><p>A WSGI app serving every route, without a framework. See <a class="reference internal" href="frameworks.html#plain-asgi-and-wsgi-apps"><span class="std std-ref">Plain ASGI and WSGI apps</span></a>.</p></td>
 </tr>
 </tbody>

@@ -137,6 +137,11 @@
     </a>
   </li>
   <li class="fd-tree-item">
+    <a class="fd-link" href="how-to/mcp.html">
+      <span class="fd-link-text">MCP tools</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
     <a class="fd-link" href="how-to/openapi.html">
       <span class="fd-link-text">OpenAPI and docs pages</span>
     </a>
@@ -200,6 +205,11 @@
     </a>
   </li>
   <li class="fd-tree-item">
+    <a class="fd-link" href="reference/mcp.html">
+      <span class="fd-link-text">MCP</span>
+    </a>
+  </li>
+  <li class="fd-tree-item">
     <a class="fd-link" href="reference/frameworks.html">
       <span class="fd-link-text">Framework support</span>
     </a>
@@ -255,6 +265,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#sync-and-async">Sync and async</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#mcp-on-every-framework">MCP on every framework</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#where-frameworks-still-differ">Where frameworks still differ</a>
@@ -322,6 +335,12 @@
 <p>Running a kept loop still costs about 10 microseconds per request: the loop polls for I/O, takes a step of the request’s task, and runs again to see that the task finished. Most requests on a WSGI server never wait on anything, because the handler is sync, or async without an <code class="docutils literal notranslate"><span class="pre">await</span></code> that suspends, so baseroute does not run the loop for them. It creates the request’s task on the loop and takes the task’s first step itself, on the request’s thread, with the loop marked as running, which is the step the loop would have taken next. If that step produces the response and leaves nothing for the loop to do, the response is returned and the loop never runs. If the handler waits, on a sleep, a lock, a future, or another thread, or leaves work for the loop, such as a task it started, a callback, or the timer of an <code class="docutils literal notranslate"><span class="pre">asyncio.timeout</span></code> block, the loop runs until the task is done. Each chunk of a streaming response is pulled the same way. Because the first step belongs to a real task on a loop that reports itself as running, <code class="docutils literal notranslate"><span class="pre">asyncio.get_running_loop()</span></code>, <code class="docutils literal notranslate"><span class="pre">asyncio.current_task()</span></code>, <code class="docutils literal notranslate"><span class="pre">asyncio.timeout</span></code>, and <code class="docutils literal notranslate"><span class="pre">asyncio.TaskGroup</span></code> behave the same whether or not the handler waits. Calling the coroutine’s <code class="docutils literal notranslate"><span class="pre">send()</span></code> without a task would be a little cheaper, but <code class="docutils literal notranslate"><span class="pre">asyncio.timeout</span></code> and <code class="docutils literal notranslate"><span class="pre">TaskGroup</span></code> refuse to run outside a task. On Python 3.12 and later, baseroute creates the task with <code class="docutils literal notranslate"><span class="pre">eager_start=True</span></code>, which takes the first step as the task is created. Python 3.11 has no eager start, so there baseroute takes the first step from the loop’s queue.</p>
 <p>File responses use the fastest way each framework has to send a file without changing the response: <code class="docutils literal notranslate"><span class="pre">sendfile</span></code> on aiohttp, <code class="docutils literal notranslate"><span class="pre">wsgi.file_wrapper</span></code> on WSGI servers, and <code class="docutils literal notranslate"><span class="pre">http.response.pathsend</span></code> on ASGI servers that offer it. The frameworks’ own file response classes are not used. Several of them answer <code class="docutils literal notranslate"><span class="pre">Range</span></code> and conditional requests with 206, 304, or 416, and most add <code class="docutils literal notranslate"><span class="pre">etag</span></code>, <code class="docutils literal notranslate"><span class="pre">last-modified</span></code>, or <code class="docutils literal notranslate"><span class="pre">content-disposition</span></code> headers, each by its own rules, so using only the sending primitive keeps a <code class="docutils literal notranslate"><span class="pre">FileResponse</span></code> the same on every framework. Robyn’s file serving is not used either: it reads the whole file into memory while holding the GIL, which for an async handler means on the event loop. Elsewhere baseroute reads the file in a worker thread. A file that fits in one chunk is read in one step and sent as a plain response, which frameworks send with less work than a stream. Tornado has no non-blocking way to send a file. Its <code class="docutils literal notranslate"><span class="pre">StaticFileHandler</span></code> reads the file on the event loop, which is faster while the file is in the page cache but stalls every other connection whenever a read waits on the disk, so baseroute keeps the reads in a worker thread there.</p>
 <p>Middleware and websocket handlers must be async because they await <code class="docutils literal notranslate"><span class="pre">call_next</span></code> or the socket. Plain handlers can stay sync. Annotating a parameter as <code class="docutils literal notranslate"><span class="pre">bytes</span></code>, <code class="docutils literal notranslate"><span class="pre">dict</span></code>, <code class="docutils literal notranslate"><span class="pre">FormData</span></code>, or <code class="docutils literal notranslate"><span class="pre">UploadFile</span></code> lets a sync handler receive the body without awaiting it, because baseroute reads the body before calling the handler.</p>
+</section>
+<section id="mcp-on-every-framework">
+<h2>MCP on every framework<a class="headerlink" href="#mcp-on-every-framework" title="Link to this heading">¶</a></h2>
+<p>FastMCP provides its server as an ASGI app, and the usual way to add it to a web app is to mount it. That only works on ASGI frameworks, and the app also needs its lifespan started, which each framework does differently or not at all. baseroute registers an ordinary route instead. Its handler calls FastMCP’s app in process and turns the ASGI messages into a <code class="docutils literal notranslate"><span class="pre">Response</span></code>, so the MCP endpoint works wherever routes do. It also gets the router’s middleware, which means that the authentication protecting the routes protects the tools too. The lifespan is held open by a task that the first MCP request starts, so no startup hook is needed.</p>
+<p>WSGI needs one more step. The event loop a WSGI request runs on goes back to a pool when the request ends, and tasks still running on it are cancelled, so it cannot hold a lifespan open. MCP requests there are handed to a loop in a background thread, and the request’s own thread waits for the answer. Sync routes do not use that loop because of the cost of the hand-off, but tool calls are few and take longer.</p>
+<p>FastMCP implements the protocol instead of baseroute because MCP changes quickly. Revision 2026-07-28 removed sessions and the <code class="docutils literal notranslate"><span class="pre">GET</span></code> stream, and clients of the earlier revisions still have to be served.</p>
 </section>
 <section id="where-frameworks-still-differ">
 <h2>Where frameworks still differ<a class="headerlink" href="#where-frameworks-still-differ" title="Link to this heading">¶</a></h2>
@@ -407,6 +426,9 @@
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#sync-and-async">Sync and async</a>
+  </li>
+  <li class="fd-toc-item" data-depth="1">
+    <a href="#mcp-on-every-framework">MCP on every framework</a>
   </li>
   <li class="fd-toc-item" data-depth="1">
     <a href="#where-frameworks-still-differ">Where frameworks still differ</a>
