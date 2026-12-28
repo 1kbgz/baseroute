@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from functools import cached_property
 
 from aiohttp import WSMsgType, web
@@ -103,7 +103,13 @@ async def _respond(response: Response, native: web.Request) -> web.StreamRespons
     out = web.StreamResponse(status=response.status, headers=response.headers.multi_items())
     if not isinstance(response, StreamingResponse) and response.status >= 200 and response.status not in (204, 304):
         out.content_length = len(response.body)
-    await out.prepare(native)
+    try:
+        await out.prepare(native)
+    except ConnectionError:
+        # the client has left. aiohttp keeps the error, and with it the response, so the body is closed here
+        if isinstance(response, StreamingResponse) and isinstance(response.content, AsyncGenerator):
+            await response.content.aclose()
+        raise
     # aiohttp would send the body of a HEAD response written here
     if not must_be_empty_body(native.method, response.status):
         if isinstance(response, FileResponse):
