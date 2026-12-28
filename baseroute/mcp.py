@@ -3,14 +3,19 @@
 import asyncio
 import atexit
 import contextvars
+import functools
+import inspect
 import threading
+import typing
 from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from concurrent.futures import Future
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from ._threads import sync_inline
+from .connection import Identity
 from .requests import Request
 from .responses import Response, StreamingResponse
+from .signature import _optional_base, _unwrap
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
@@ -30,10 +35,45 @@ _DROPPED_HEADERS = {"content-length", "connection", "transfer-encoding"}
 def create_server(**options: Any) -> "FastMCP":
     try:
         from fastmcp import FastMCP
+        from fastmcp.tools import Tool
     except ImportError:
         raise ImportError("router.mcp() needs FastMCP: pip install baseroute[mcp]") from None
+
+    class Server(FastMCP):
+        """A FastMCP server that refuses tools whose `Identity` the client would send."""
+
+        def add_tool(self, tool: Any) -> Any:
+            fn = getattr(tool, "fn", None) if isinstance(tool, Tool) else tool
+            if fn is not None:
+                _check_identity(fn)
+            return super().add_tool(tool)
+
+        def tool(self, name_or_fn: Any = None, **options: Any) -> Any:
+            if name_or_fn is not None and not isinstance(name_or_fn, str):
+                _check_identity(name_or_fn)
+                return super().tool(name_or_fn, **options)
+            register: Any = super().tool(name_or_fn, **options)
+
+            def decorator(fn: Any) -> Any:
+                _check_identity(fn)
+                return register(fn)
+
+            return decorator
+
     options.setdefault("mask_error_details", True)
-    return FastMCP(**options)
+    return Server(**options)
+
+
+def _check_identity(fn: Callable[..., Any]) -> None:
+    from fastmcp.server.dependencies import without_injected_parameters
+
+    while isinstance(fn, functools.partial):
+        fn = fn.func
+    exposed = without_injected_parameters(fn if inspect.isroutine(fn) else fn.__call__)
+    hints = typing.get_type_hints(exposed, include_extras=True)
+    for name, annotation in hints.items():
+        if name != "return" and _optional_base(_unwrap(annotation)[0]) is Identity:
+            raise TypeError(f"MCP clients would choose {name!r} of {fn!r} themselves; read current_request().identity in the tool instead")
 
 
 def current_request() -> Request:

@@ -1,4 +1,5 @@
 import asyncio
+import functools
 import io
 import json
 import subprocess
@@ -7,10 +8,11 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 import pytest
 
-from baseroute import APIKey, OpenAPI, Router, current_request
+from baseroute import APIKey, Identity, OpenAPI, Router, current_request
 
 pytest.importorskip("fastmcp")
 httpx = pytest.importorskip("httpx")
@@ -18,6 +20,7 @@ httpx = pytest.importorskip("httpx")
 from apps import BACKENDS
 from fastmcp import Client, Context
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.dependencies import Depends
 from fastmcp.server.auth import RemoteAuthProvider, StaticTokenVerifier
 from pydantic import AnyHttpUrl
 from test_backends import ROOT_PATH_BACKENDS, _serve
@@ -227,6 +230,50 @@ def test_missing_fastmcp(monkeypatch):
 
 def test_import_without_fastmcp():
     subprocess.run([sys.executable, "-c", "import baseroute, sys; assert 'fastmcp' not in sys.modules"], check=True)
+
+
+def required(identity: Identity) -> str:
+    return str(identity.subject)
+
+
+def optional(who: Annotated[Identity | None, "caller"] = None) -> str:
+    return str(who and who.subject)
+
+
+class Caller:
+    def __call__(self, identity: Identity) -> str:
+        return required(identity)
+
+
+@pytest.mark.parametrize("handler", [required, optional, Caller(), functools.partial(required)], ids=["required", "optional", "instance", "partial"])
+@pytest.mark.parametrize("register", ["decorator", "named", "add_tool"])
+def test_identity_cannot_be_an_argument(handler, register):
+    # the client would fill it in, and so choose who it is
+    if isinstance(handler, Caller) and register != "add_tool":
+        pytest.skip("FastMCP's decorator takes functions only")
+    mcp = Router().mcp()
+    with pytest.raises(TypeError, match="current_request"):
+        if register == "decorator":
+            mcp.tool(handler)
+        elif register == "named":
+            mcp.tool("caller", description="Who called")(handler)
+        else:
+            mcp.add_tool(handler)
+    assert asyncio.run(mcp.list_tools()) == []
+
+
+def test_identity_from_a_dependency():
+    router = Router(prefix="/api", middleware=[APIKey({"k": "me"})])
+    mcp = router.mcp()
+
+    @mcp.tool
+    @router.get("/whoami")
+    def whoami(identity: Annotated[Identity, Depends(lambda: current_request().identity)]) -> str:
+        return str(identity.subject)
+
+    app = router.asgi()
+    assert send(app, "GET", "/api/whoami", headers={"x-api-key": "k"}).text == "me"
+    assert result(send(app, "POST", "/api/mcp", **tool("whoami", {"x-api-key": "k"}))) == "me"
 
 
 def recorded_lifespan(fail_first=False):
