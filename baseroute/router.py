@@ -12,6 +12,7 @@ from .baseroute import PathPattern, join
 from .connection import Connection
 from .datastructures import URL
 from .exceptions import HTTPException, MethodNotAllowed, NotFound, RequestValidationError, WebSocketDisconnect, WebSocketException
+from .mcp import create_server, routes as mcp_routes
 from .middleware import Middleware, as_middleware
 from .models import Adapter, adapter_for, is_model
 from .requests import Request
@@ -21,6 +22,8 @@ from .status import Method, WebSocketClose
 from .websocket import WebSocket
 
 if TYPE_CHECKING:
+    from fastmcp import FastMCP
+
     from .openapi import OpenAPI
 
 __all__ = ("CompiledMount", "CompiledRoute", "CompiledWebSocket", "Operation", "RouteInfo", "Router")
@@ -73,6 +76,14 @@ class _WebSocketRoute:
 class _Mount:
     path: str
     app: Any
+    middleware: tuple[Middleware, ...] = ()
+
+
+@dataclass(frozen=True)
+class _MCP:
+    path: str
+    server: Any
+    allowed_hosts: tuple[str, ...]
     middleware: tuple[Middleware, ...] = ()
 
 
@@ -410,7 +421,7 @@ class Router:
         self.prefix = prefix
         self.tags = tuple(tags)
         self.trailing_slash = trailing_slash
-        self._entries: list[_Route | _WebSocketRoute | _Mount | _Include] = []
+        self._entries: list[_Route | _WebSocketRoute | _Mount | _MCP | _Include] = []
         self._middleware: list[Middleware] = [as_middleware(m) for m in middleware]
         self._exception_handlers: dict[Any, Callable[..., Any]] = {}
         # route names to path patterns, as of the last compile
@@ -448,6 +459,17 @@ class Router:
         if PathPattern(path).params:
             raise ValueError(f"mount path {path!r} cannot have parameters")
         self._entries.append(_Mount(path.rstrip("/"), app, tuple(as_middleware(m) for m in middleware)))
+
+    def mcp(self, path: str = "/mcp", *, allowed_hosts: Sequence[str] = (), **options: Any) -> "FastMCP":
+        """Serve a new FastMCP server at `path`, behind the router's middleware, and return it to register tools on.
+
+        `options` go to `FastMCP()`. Requests must be for localhost or one of `allowed_hosts`. Needs the `mcp` extra.
+        """
+        if PathPattern(path).params:
+            raise ValueError(f"MCP path {path!r} cannot have parameters")
+        server = create_server(**options)
+        self._entries.append(_MCP(path, server, tuple(allowed_hosts)))
+        return server
 
     def add_middleware(self, middleware: Any, *, websocket: bool = False) -> None:
         """Add a Middleware instance, or an async function: `(request, call_next)`, or `(ws, call_next)` with `websocket=True`."""
@@ -541,12 +563,24 @@ class Router:
                 path = f"{prefix.rstrip('/')}/" if self.trailing_slash and entry.path == "/" else join(prefix, entry.path)
                 yield path, entry, (*middleware, *entry.middleware), handlers
 
+    def _resolved(self):
+        """The flattened entries, with each MCP server replaced by the routes that serve it."""
+        for path, entry, middleware, handlers in self._flatten("", (), (), {}):
+            if not isinstance(entry, _MCP):
+                yield path, entry, middleware, handlers
+                continue
+            if PathPattern(path).params:
+                raise ValueError(f"MCP path {path!r} cannot have parameters")
+            for route_path, methods, handler, public in mcp_routes(entry.server, path, entry.allowed_hosts):
+                route = _Route(route_path, methods, handler, info=RouteInfo(include_in_schema=False))
+                yield route_path, route, () if public else middleware, handlers
+
     def compile(self) -> tuple[list[CompiledRoute], list[CompiledWebSocket]]:
         """Resolve prefixes, middleware and handler signatures into framework-neutral endpoints."""
         groups: dict[str, tuple[PathPattern, dict[str, HTTPEndpoint], dict[str, Operation]]] = {}
         preflight: dict[str, tuple[tuple[Middleware, ...], Mapping[Any, Callable[..., Any]]]] = {}
         sockets: dict[str, CompiledWebSocket] = {}
-        for path, entry, middleware, handlers in self._flatten("", (), (), {}):
+        for path, entry, middleware, handlers in self._resolved():
             if isinstance(entry, _Mount):
                 continue
             pattern = PathPattern(path)

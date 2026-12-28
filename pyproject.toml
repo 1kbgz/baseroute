@@ -64,6 +64,7 @@ litestar = ["litestar"]
 pydantic = ["pydantic>=2"]
 msgspec = ["msgspec"]
 oauth = ["httpx2", "pyjwt[crypto]>=2.8"]
+mcp = ["fastmcp-slim[server]>=4.2.11"]
 develop = [
     "aiohttp",
     "benched",
@@ -74,6 +75,7 @@ develop = [
     "codespell",
     "falcon",
     "fastapi",
+    "fastmcp>=4.2.11",
     "flask",
     "flask-sock",
     "gunicorn",

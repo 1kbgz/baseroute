@@ -19,6 +19,7 @@ Everything listed here is importable from the top-level `baseroute` package. The
 ## Documents and frameworks
 
 - [OpenAPI](reference/openapi.md): `OpenAPI` and what the generated document contains.
+- [MCP](reference/mcp.md): `Router.mcp`, `current_request`, and how the MCP server runs on each framework.
 - [Framework support](reference/frameworks.md): every supported framework, what `apply` accepts, the extra to install, features and limits per framework, and the plain ASGI and WSGI apps.
 - [Benchmark results](reference/benchmarks.md): the time baseroute adds in process, and native against baseroute handlers over HTTP on every framework, measured on one machine.
 
@@ -36,6 +37,7 @@ reference/middleware
 reference/authentication
 reference/errors
 reference/openapi
+reference/mcp
 reference/frameworks
 reference/benchmarks
 ```

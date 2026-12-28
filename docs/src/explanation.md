@@ -68,6 +68,14 @@ File responses use the fastest way each framework has to send a file without cha
 
 Middleware and websocket handlers must be async because they await `call_next` or the socket. Plain handlers can stay sync. Annotating a parameter as `bytes`, `dict`, `FormData`, or `UploadFile` lets a sync handler receive the body without awaiting it, because baseroute reads the body before calling the handler.
 
+## MCP on every framework
+
+FastMCP provides its server as an ASGI app, and the usual way to add it to a web app is to mount it. That only works on ASGI frameworks, and the app also needs its lifespan started, which each framework does differently or not at all. baseroute registers an ordinary route instead. Its handler calls FastMCP's app in process and turns the ASGI messages into a `Response`, so the MCP endpoint works wherever routes do. It also gets the router's middleware, which means that the authentication protecting the routes protects the tools too. The lifespan is held open by a task that the first MCP request starts, so no startup hook is needed.
+
+WSGI needs one more step. The event loop a WSGI request runs on goes back to a pool when the request ends, and tasks still running on it are cancelled, so it cannot hold a lifespan open. MCP requests there are handed to a loop in a background thread, and the request's own thread waits for the answer. Sync routes do not use that loop because of the cost of the hand-off, but tool calls are few and take longer.
+
+FastMCP implements the protocol instead of baseroute because MCP changes quickly. Revision 2026-07-28 removed sessions and the `GET` stream, and clients of the earlier revisions still have to be served.
+
 ## Where frameworks still differ
 
 baseroute hides most differences, but it cannot add capabilities a framework does not expose:

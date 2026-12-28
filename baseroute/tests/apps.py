@@ -6,6 +6,7 @@ import contextlib
 import functools
 import gc
 import hashlib
+import importlib.util
 import io
 import json
 import sys
@@ -56,6 +57,7 @@ from baseroute import (
     WebSocket,
     WebSocketClose,
     WebSocketException,
+    current_request,
 )
 from baseroute.router import _Include, _Mount, _WebSocketRoute
 
@@ -820,9 +822,36 @@ def build_router() -> Router:
     return router
 
 
+def mcp_router() -> Router:
+    from fastmcp import Context
+
+    router = Router(prefix="/tools", middleware=[APIKey({"key-1": "service"})])
+    mcp = router.mcp()
+
+    @mcp.tool
+    def add(a: int, b: int) -> int:
+        return a + b
+
+    @mcp.tool
+    def whoami() -> str | None:
+        identity = current_request().identity
+        return identity.subject if identity else None
+
+    @mcp.tool
+    async def count(ctx: Context, to: int) -> int:
+        for i in range(to):
+            await ctx.report_progress(i + 1, to)
+            await asyncio.sleep(0.01)
+        return to
+
+    return router
+
+
 def make_app(backend: str, port: int = 0):
     router = build_router()
     router.include(auth_router(f"http://127.0.0.1:{port}/idp"))
+    if importlib.util.find_spec("fastmcp") is not None:
+        router.include(mcp_router())
     if backend == "fastapi":
         from fastapi import FastAPI
 
