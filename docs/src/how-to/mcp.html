@@ -373,7 +373,7 @@ fastmcp<span class="w"> </span>call<span class="w"> </span>http://127.0.0.1:8000
 <span class="n">auth</span> <span class="o">=</span> <span class="n">RemoteAuthProvider</span><span class="p">(</span><span class="n">token_verifier</span><span class="o">=</span><span class="n">verifier</span><span class="p">,</span> <span class="n">authorization_servers</span><span class="o">=</span><span class="p">[</span><span class="s2">"https://auth.example.com"</span><span class="p">],</span> <span class="n">base_url</span><span class="o">=</span><span class="s2">"https://api.example.com"</span><span class="p">)</span>
 
 <span class="n">account</span> <span class="o">=</span> <span class="n">Router</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"/account"</span><span class="p">)</span>
-<span class="n">account_mcp</span> <span class="o">=</span> <span class="n">account</span><span class="o">.</span><span class="n">mcp</span><span class="p">(</span><span class="n">auth</span><span class="o">=</span><span class="n">auth</span><span class="p">)</span>
+<span class="n">account_mcp</span> <span class="o">=</span> <span class="n">account</span><span class="o">.</span><span class="n">mcp</span><span class="p">(</span><span class="n">auth</span><span class="o">=</span><span class="n">auth</span><span class="p">,</span> <span class="n">allowed_hosts</span><span class="o">=</span><span class="p">[</span><span class="s2">"api.example.com"</span><span class="p">])</span>
 <span class="n">router</span><span class="o">.</span><span class="n">include</span><span class="p">(</span><span class="n">account</span><span class="p">)</span>
 </pre></div>
 </div>
@@ -387,6 +387,7 @@ fastmcp<span class="w"> </span>call<span class="w"> </span>http://127.0.0.1:8000
 </pre></div>
 </div>
 <p>Behind a proxy, list the host that the proxy sends to the app. To set the hosts at deployment, use the environment variable <code class="docutils literal notranslate"><span class="pre">FASTMCP_HTTP_ALLOWED_HOSTS='[&quot;api.example.com&quot;]'</span></code>.</p>
+<p>Clients that run in a browser also send an <code class="docutils literal notranslate"><span class="pre">Origin</span></code> header, and get 403 unless it matches the URL at which the app sees the request. Allow other origins with <code class="docutils literal notranslate"><span class="pre">FASTMCP_HTTP_ALLOWED_ORIGINS='[&quot;https://app.example.com&quot;]'</span></code>. This is needed for origins that <a class="reference internal" href="middleware.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">CORS</span></code></span></a> middleware allows, and for the app’s own <code class="docutils literal notranslate"><span class="pre">https</span></code> origin when a proxy passes requests to it over <code class="docutils literal notranslate"><span class="pre">http</span></code>.</p>
 </section>
 </section>
 

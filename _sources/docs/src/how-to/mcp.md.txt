@@ -108,7 +108,7 @@ verifier = JWTVerifier(jwks_uri="https://auth.example.com/jwks.json", issuer="ht
 auth = RemoteAuthProvider(token_verifier=verifier, authorization_servers=["https://auth.example.com"], base_url="https://api.example.com")
 
 account = Router(prefix="/account")
-account_mcp = account.mcp(auth=auth)
+account_mcp = account.mcp(auth=auth, allowed_hosts=["api.example.com"])
 router.include(account)
 ```
 
@@ -124,3 +124,5 @@ public_mcp = public.mcp(allowed_hosts=["api.example.com"])
 ```
 
 Behind a proxy, list the host that the proxy sends to the app. To set the hosts at deployment, use the environment variable `FASTMCP_HTTP_ALLOWED_HOSTS='["api.example.com"]'`.
+
+Clients that run in a browser also send an `Origin` header, and get 403 unless it matches the URL at which the app sees the request. Allow other origins with `FASTMCP_HTTP_ALLOWED_ORIGINS='["https://app.example.com"]'`. This is needed for origins that [`CORS`](middleware.md) middleware allows, and for the app's own `https` origin when a proxy passes requests to it over `http`.

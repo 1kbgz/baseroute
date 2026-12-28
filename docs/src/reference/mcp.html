@@ -317,7 +317,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">ImportError</span></code> when FastMCP is not installed.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for a path with parameters, from <code class="docutils literal notranslate"><span class="pre">mcp</span></code>, or from <code class="docutils literal notranslate"><span class="pre">compile</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code> when a prefix has them.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">ValueError</span></code> from <code class="docutils literal notranslate"><span class="pre">compile</span></code> and <code class="docutils literal notranslate"><span class="pre">apply</span></code> when a route has the same method and path as the server.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">TypeError</span></code> when a tool is registered with an <code class="docutils literal notranslate"><span class="pre">Identity</span></code> parameter that MCP clients would send.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">TypeError</span></code> when a tool or prompt is registered with an <code class="docutils literal notranslate"><span class="pre">Identity</span></code> parameter that MCP clients would send.</p></li>
 </ul>
 <p>Tools can be registered before or after <code class="docutils literal notranslate"><span class="pre">apply</span></code>.</p>
 </section>
@@ -374,17 +374,23 @@
 </tr>
 </tbody>
 </table>
-<p>FastMCP runs sync tools in worker threads on every framework.</p>
-<p>The server’s <code class="docutils literal notranslate"><span class="pre">lifespan</span></code> starts at the first MCP request. It ends when the event loop shuts down, or at interpreter exit on WSGI. If it raises on startup, that request fails and the next one starts it again.</p>
+<p>FastMCP runs sync tools in worker threads on every framework. A tool that calls <code class="docutils literal notranslate"><span class="pre">sys.exit()</span></code> gives an error result, and the server keeps running.</p>
+<p>The server’s <code class="docutils literal notranslate"><span class="pre">lifespan</span></code> starts at the first MCP request. If it raises on startup, that request fails and the next one starts it again. When the server stops:</p>
+<ul class="simple">
+<li><p>On async frameworks, the lifespan’s cleanup runs if the event loop is shut down in an orderly way, as <code class="docutils literal notranslate"><span class="pre">asyncio.run</span></code> does. uvicorn does this on <code class="docutils literal notranslate"><span class="pre">SIGINT</span></code> but not on <code class="docutils literal notranslate"><span class="pre">SIGTERM</span></code>, so the cleanup is skipped when a container or process manager stops it. Open resources that need cleanup in the framework’s own lifespan instead.</p></li>
+<li><p>On WSGI, the cleanup runs at interpreter exit. It cannot start threads then, so <code class="docutils literal notranslate"><span class="pre">asyncio.to_thread</span></code> fails in it.</p></li>
+</ul>
+<p>Event loops running at the same time in one process, such as those of an async and a WSGI app serving the same router, share one lifespan, which FastMCP starts and stops with the first of them. Use a separate router for each app when the server has a lifespan.</p>
 <p>On WSGI, a streamed answer occupies a server thread until it ends.</p>
 </section>
 <section id="when-the-client-leaves">
 <h2>When the client leaves<a class="headerlink" href="#when-the-client-leaves" title="Link to this heading">¶</a></h2>
-<p>A tool whose answer is being streamed is cancelled when the client leaves, except on two frameworks:</p>
+<p>A tool that streams its answer is cancelled when the server notices that the client has left. Flask, Falcon WSGI, <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code>, Tornado, and aiohttp notice when they next send something. For a tool that reports no progress, that is a keepalive, sent every 15 seconds, and it can take two of them. Two frameworks differ:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code> does not report it, so the tool runs to its end.</p></li>
 <li><p>Robyn stops reading the stream. The tool pauses at its next progress report and is cancelled when Python next collects garbage.</p></li>
 </ul>
+<p>A tool that does not stream its answer runs to its end.</p>
 </section>
 </section>
 
