@@ -2,6 +2,7 @@
 
 import asyncio
 import atexit
+import contextlib
 import contextvars
 import functools
 import inspect
@@ -35,45 +36,72 @@ _DROPPED_HEADERS = {"content-length", "connection", "transfer-encoding"}
 def create_server(**options: Any) -> "FastMCP":
     try:
         from fastmcp import FastMCP
-        from fastmcp.tools import Tool
+        from fastmcp.exceptions import ToolError
+        from fastmcp.server.middleware import Middleware
     except ImportError:
         raise ImportError("router.mcp() needs FastMCP: pip install baseroute[mcp]") from None
 
+    class NoExit(Middleware):
+        """Answers a tool that calls `sys.exit()` with an error. The exception would otherwise stop the event loop."""
+
+        async def on_call_tool(self, context: Any, call_next: Any) -> Any:
+            try:
+                return await call_next(context)
+            except SystemExit as e:
+                raise ToolError("The tool exited") from e
+
     class Server(FastMCP):
-        """A FastMCP server that refuses tools whose `Identity` the client would send."""
+        """A FastMCP server that refuses tools and prompts whose `Identity` the client would send."""
 
         def add_tool(self, tool: Any) -> Any:
-            fn = getattr(tool, "fn", None) if isinstance(tool, Tool) else tool
-            if fn is not None:
-                _check_identity(fn)
+            _check_identity(tool)
             return super().add_tool(tool)
 
+        def add_prompt(self, prompt: Any) -> Any:
+            _check_identity(prompt)
+            return super().add_prompt(prompt)
+
         def tool(self, name_or_fn: Any = None, **options: Any) -> Any:
-            if name_or_fn is not None and not isinstance(name_or_fn, str):
-                _check_identity(name_or_fn)
-                return super().tool(name_or_fn, **options)
-            register: Any = super().tool(name_or_fn, **options)
+            return _checked(super().tool, name_or_fn, options)
 
-            def decorator(fn: Any) -> Any:
-                _check_identity(fn)
-                return register(fn)
-
-            return decorator
+        def prompt(self, name_or_fn: Any = None, **options: Any) -> Any:
+            return _checked(super().prompt, name_or_fn, options)
 
     options.setdefault("mask_error_details", True)
-    return Server(**options)
+    server = Server(**options)
+    server.add_middleware(NoExit())
+    return server
 
 
-def _check_identity(fn: Callable[..., Any]) -> None:
+def _checked(register: Any, name_or_fn: Any, options: dict[str, Any]) -> Any:
+    """Call a FastMCP decorator, which takes a function or returns a decorator for one, with the function checked first."""
+    if name_or_fn is not None and not isinstance(name_or_fn, str):
+        _check_identity(name_or_fn)
+        return register(name_or_fn, **options)
+    decorate = register(name_or_fn, **options)
+
+    def decorator(fn: Any) -> Any:
+        _check_identity(fn)
+        return decorate(fn)
+
+    return decorator
+
+
+def _check_identity(component: Any) -> None:
+    """Raise if clients would send the `Identity` parameter of a function, or of a FastMCP tool or prompt made from one."""
     from fastmcp.server.dependencies import without_injected_parameters
+    from fastmcp.utilities.components import FastMCPComponent
 
+    fn = getattr(component, "fn", None) if isinstance(component, FastMCPComponent) else component
+    if fn is None:
+        return
     while isinstance(fn, functools.partial):
         fn = fn.func
     exposed = without_injected_parameters(fn if inspect.isroutine(fn) else fn.__call__)
     hints = typing.get_type_hints(exposed, include_extras=True)
     for name, annotation in hints.items():
         if name != "return" and _optional_base(_unwrap(annotation)[0]) is Identity:
-            raise TypeError(f"MCP clients would choose {name!r} of {fn!r} themselves; read current_request().identity in the tool instead")
+            raise TypeError(f"MCP clients would choose {name!r} of {fn!r} themselves; read current_request().identity in the function instead")
 
 
 def current_request() -> Request:
@@ -123,15 +151,17 @@ class _Background:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._loop: asyncio.AbstractEventLoop | None = None
+        self._running: tuple[threading.Thread, asyncio.AbstractEventLoop] | None = None
 
     def loop(self) -> asyncio.AbstractEventLoop:
         with self._lock:
-            if self._loop is None:
+            # the thread is gone in a process forked after the first MCP request
+            if self._running is None or not self._running[0].is_alive():
                 started: Future[asyncio.AbstractEventLoop] = Future()
-                threading.Thread(target=lambda: asyncio.run(self._main(started)), name="baseroute-mcp", daemon=True).start()
-                self._loop = started.result()
-            return self._loop
+                thread = threading.Thread(target=lambda: asyncio.run(self._main(started)), name="baseroute-mcp", daemon=True)
+                thread.start()
+                self._running = thread, started.result()
+            return self._running[1]
 
     async def _main(self, started: Future[asyncio.AbstractEventLoop]) -> None:
         loop, stop, thread = asyncio.get_running_loop(), asyncio.Event(), threading.current_thread()
@@ -234,8 +264,35 @@ async def _exchange(app: ASGIApp, scope: dict[str, Any], body: bytes) -> tuple[i
         raise RuntimeError("the MCP server returned without a response")
     headers = [(k.decode("latin-1").lower(), v.decode("latin-1")) for k, v in start.get("headers", ())]
     sized = start["status"] in (204, 304) or any(k == "content-length" for k, _ in headers)
-    content = b"".join([chunk async for chunk in chunks()]) if sized else chunks()
+    content = b"".join([chunk async for chunk in chunks()]) if sized else _Stream(chunks(), task)
     return start["status"], [(k, v) for k, v in headers if k not in _DROPPED_HEADERS], content
+
+
+class _Stream(AsyncGenerator[bytes, None]):
+    """The chunks of a streamed answer. Closing or dropping it cancels the task that sends them.
+
+    A plain generator would not do so before its first step, when its `finally` does not run yet.
+    """
+
+    def __init__(self, chunks: AsyncGenerator[bytes, None], task: asyncio.Task):
+        self._chunks = chunks
+        self._task = task
+        self._loop = asyncio.get_running_loop()
+
+    async def asend(self, value: None) -> bytes:
+        return await self._chunks.asend(value)
+
+    async def athrow(self, *args: Any) -> bytes:
+        return await self._chunks.athrow(*args)
+
+    async def aclose(self) -> None:
+        self._task.cancel()
+        await self._chunks.aclose()
+
+    def __del__(self) -> None:
+        # on whichever thread dropped it, possibly after the loop has closed
+        with contextlib.suppress(RuntimeError):
+            self._loop.call_soon_threadsafe(self._task.cancel)
 
 
 def _forward(host: _Host, path: str) -> Callable[[Request], Awaitable[Response]]:

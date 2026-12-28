@@ -2,9 +2,11 @@ import asyncio
 import functools
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,7 +14,8 @@ from typing import Annotated
 
 import pytest
 
-from baseroute import APIKey, Identity, OpenAPI, Router, current_request
+from baseroute import APIKey, Identity, OpenAPI, Response, Router, current_request
+from baseroute.mcp import _exchange
 
 pytest.importorskip("fastmcp")
 httpx = pytest.importorskip("httpx")
@@ -21,6 +24,7 @@ from apps import BACKENDS
 from fastmcp import Client, Context
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.dependencies import Depends
+from fastmcp.prompts import Prompt
 from fastmcp.server.auth import RemoteAuthProvider, StaticTokenVerifier
 from pydantic import AnyHttpUrl
 from test_backends import ROOT_PATH_BACKENDS, _serve
@@ -112,6 +116,51 @@ def test_tools_added_after_apply():
         return "late"
 
     assert result(send(app, "POST", "/api/mcp", **tool("late"))) == "late"
+
+
+def test_other_ways_to_register():
+    router, mcp = add_router()
+
+    @mcp.tool("named", description="A tool")
+    def by_name() -> str:
+        return "named"
+
+    @mcp.prompt("ask", description="A prompt")
+    def by_prompt_name(item: str) -> str:
+        return f"Is {item} in stock?"
+
+    def added() -> str:
+        return "added"
+
+    mcp.add_tool(added)
+    mcp.add_prompt(Prompt.from_function(by_prompt_name, name="ask_again"))
+    app = router.asgi()
+    assert result(send(app, "POST", "/api/mcp", **tool("named"))) == "named"
+    assert result(send(app, "POST", "/api/mcp", **tool("added"))) == "added"
+    for name in ("ask", "ask_again"):
+        response = send(app, "POST", "/api/mcp", **rpc("prompts/get", name=name, arguments={"item": "plumbus"}))
+        assert response.json()["result"]["messages"][0]["content"]["text"] == "Is plumbus in stock?"
+
+
+def test_app_errors():
+    async def silent(scope, receive, send):
+        pass
+
+    async def breaks(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"first", "more_body": True})
+        raise ValueError("broken")
+
+    async def main():
+        with pytest.raises(RuntimeError, match="without a response"):
+            await _exchange(silent, {}, b"")
+        _, _, body = await _exchange(breaks, {}, b"")
+        assert not isinstance(body, bytes)
+        assert await anext(body) == b"first"
+        with pytest.raises(ValueError, match="broken"):
+            await anext(body)
+
+    asyncio.run(main())
 
 
 def add_count(mcp):
@@ -362,6 +411,97 @@ def test_client_leaves_mid_stream():
     asyncio.run(main())
 
 
+def add_streaming(mcp, started, ended):
+    @mcp.tool
+    async def stream(ctx: Context) -> str:
+        started.append(1)
+        try:
+            while True:
+                await ctx.report_progress(1, 2)
+                await asyncio.sleep(0.01)
+        finally:
+            ended.append(1)
+
+
+async def until(condition):
+    async with asyncio.timeout(10):
+        while not condition():
+            await asyncio.sleep(0.01)
+
+
+def test_discarded_stream_is_cancelled():
+    async def discard(request, call_next):
+        await call_next(request)
+        return Response("replaced")
+
+    router = Router(prefix="/api", middleware=[discard])
+    started, ended = [], []
+    add_streaming(router.mcp(), started, ended)
+    app = router.asgi()
+
+    async def main():
+        assert (await request(app, "POST", "/api/mcp", **tool("stream"))).text == "replaced"
+        await until(lambda: ended)
+
+    asyncio.run(main())
+    assert (started, ended) == ([1], [1])
+
+
+@pytest.mark.parametrize("kind", ["sync", "async"])
+def test_tool_that_exits(kind):
+    router, mcp = add_router()
+    if kind == "sync":
+
+        @mcp.tool
+        def leave() -> str:
+            sys.exit(2)
+    else:
+
+        @mcp.tool
+        async def leave() -> str:
+            raise SystemExit(2)
+
+    app = router.wsgi()
+    response = wsgi_send(app, "POST", "/api/mcp", **tool("leave"))
+    assert response.json()["result"]["isError"] is True
+    assert result(wsgi_send(app, "POST", "/api/mcp", **tool("add", a=1, b=2))) == 3
+
+
+@pytest.mark.parametrize("register", ["decorator", "named", "add_prompt"])
+def test_identity_cannot_be_a_prompt_argument(register):
+    mcp = Router().mcp()
+    with pytest.raises(TypeError, match="current_request"):
+        if register == "decorator":
+            mcp.prompt(required)
+        elif register == "named":
+            mcp.prompt("caller")(required)
+        else:
+            mcp.add_prompt(Prompt.from_function(required))
+    assert asyncio.run(mcp.list_prompts()) == []
+
+
+FORKS = """
+import os, signal
+from test_mcp import add_router, result, tool, wsgi_send
+
+router, _ = add_router()
+app = router.wsgi()
+call = lambda: result(wsgi_send(app, "POST", "/api/mcp", **tool("add", a=1, b=2)))
+assert call() == 3
+pid = os.fork()
+if pid == 0:
+    signal.alarm(10)
+    os._exit(0 if call() == 3 else 1)
+assert os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
+"""
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="needs os.fork")
+def test_wsgi_after_fork():
+    done = subprocess.run([sys.executable, "-c", FORKS], check=False, cwd=Path(__file__).parent, capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+
+
 def test_body_limit():
     router, _ = add_router()
     call = tool("add", a=1, b=2)
@@ -529,7 +669,7 @@ def test_fastmcp_client(server):
 
     async def main():
         async with Client(StreamableHttpTransport(f"http://127.0.0.1:{port}/tools/mcp", headers=KEY)) as client:
-            assert sorted(t.name for t in await client.list_tools()) == ["add", "count", "whoami"]
+            assert sorted(t.name for t in await client.list_tools()) == ["add", "count", "late_progress", "whoami"]
             assert (await client.call_tool("add", {"a": 1, "b": 2})).data == 3
             assert (await client.call_tool("whoami")).data == "service"
             assert (await client.call_tool("count", {"to": 3}, progress_handler=on_progress)).data == 3
@@ -551,6 +691,41 @@ def test_wire(server):
     assert message["result"]["protocolVersion"] == "2025-06-18"
 
 
+def test_client_leaves_before_the_first_event(server):
+    backend, _, client = server
+    if backend == "falcon-asgi":
+        pytest.skip("falcon.asgi.App does not report that the client left")
+    started = client.get("/tools/late", headers=KEY).json()["started"]
+    with pytest.raises(httpx.ReadTimeout):
+        client.post("/tools/mcp", timeout=0.2, **tool("late_progress", KEY))
+    if backend.startswith("robyn"):
+        # freed once Python collects garbage, which further requests bring about
+        assert _poll(lambda: client.get("/tools/late", headers=KEY).json()["running"] == 0, 0)
+    else:
+        time.sleep(2)
+        assert client.get("/tools/late", headers=KEY).json() == {"started": started + 1, "running": 0}
+
+
+def _poll(condition, interval):
+    deadline = time.monotonic() + 7
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(interval)
+    return False
+
+
 def test_root_path(proxied):
     _, _, client = proxied
     assert result(client.post("/tools/mcp", **tool("add", KEY, a=1, b=2))) == 3
+
+
+def test_wsgi_discarded_stream_is_cancelled():
+    router, mcp = add_router()
+    started, ended = [], []
+    add_streaming(mcp, started, ended)
+    body = wsgi_stream(router.wsgi(), tool("stream"))
+    body.close()
+    del body
+    asyncio.run(until(lambda: ended))
+    assert (started, ended) == ([1], [1])

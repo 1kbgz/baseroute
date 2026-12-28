@@ -844,6 +844,25 @@ def mcp_router() -> Router:
             await asyncio.sleep(0.01)
         return to
 
+    late = {"started": 0, "running": 0}
+
+    @mcp.tool
+    async def late_progress(ctx: Context) -> str:
+        late["started"] += 1
+        late["running"] += 1
+        try:
+            await asyncio.sleep(0.5)
+            for i in range(400):
+                await ctx.report_progress(i, 400)
+                await asyncio.sleep(0.02)
+            return "done"
+        finally:
+            late["running"] -= 1
+
+    @router.get("/late")
+    def late_state():
+        return late
+
     return router
 
 
