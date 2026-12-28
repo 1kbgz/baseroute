@@ -1,8 +1,12 @@
 import asyncio
+import io
 import json
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
 
@@ -311,3 +315,104 @@ def test_body_limit():
     call = tool("add", a=1, b=2)
     response = send(router.asgi(), "POST", "/api/mcp", content=b" " * (4 * 1024 * 1024 + 1), headers=call["headers"])
     assert response.status_code == 413
+
+
+def wsgi_send(app, method, path, **kwargs):
+    with httpx.Client(transport=httpx.WSGITransport(app=app), base_url="http://localhost") as client:
+        return client.request(method, path, **kwargs)
+
+
+def wsgi_stream(app, call):
+    """Call `app` as a server would, and return the iterable it sends the body from."""
+    sent = httpx.Request("POST", "http://localhost/api/mcp", **call)
+    environ = {
+        "REQUEST_METHOD": "POST",
+        "SCRIPT_NAME": "",
+        "PATH_INFO": "/api/mcp",
+        "QUERY_STRING": "",
+        "SERVER_NAME": "localhost",
+        "SERVER_PORT": "80",
+        "SERVER_PROTOCOL": "HTTP/1.1",
+        "CONTENT_TYPE": "application/json",
+        "CONTENT_LENGTH": str(len(sent.content)),
+        "wsgi.url_scheme": "http",
+        "wsgi.input": io.BytesIO(sent.content),
+        **{f"HTTP_{k.upper().replace('-', '_')}": v for k, v in sent.headers.items() if k not in ("content-type", "content-length")},
+    }
+    return app(environ, lambda status, headers, exc_info=None: None)
+
+
+def test_wsgi_call_tool():
+    router, _ = add_router()
+    assert result(wsgi_send(router.wsgi(), "POST", "/api/mcp", **tool("add", a=1, b=2))) == 3
+
+
+def test_wsgi_streams_progress():
+    router, mcp = add_router()
+    release = threading.Event()
+
+    @mcp.tool
+    async def wait(ctx: Context) -> str:
+        await ctx.report_progress(1, 2)
+        await asyncio.to_thread(release.wait, 10)
+        return "done" if release.is_set() else "timed out"
+
+    body = wsgi_stream(router.wsgi(), tool("wait"))
+    chunks = iter(body)
+    (progress,) = events(next(chunks).decode())
+    assert progress["method"] == "notifications/progress"
+    release.set()
+    (last,) = events(b"".join(chunks).decode())
+    assert last["result"]["structuredContent"] == {"result": "done"}
+
+
+def test_wsgi_threads_share_one_loop():
+    lifespan, seen = recorded_lifespan()
+    router, mcp = add_router(lifespan=lifespan)
+
+    @mcp.tool
+    async def loop_id(i: int) -> list[int]:
+        await asyncio.sleep(0.001)
+        return [i, id(asyncio.get_running_loop())]
+
+    app = router.wsgi()
+    with ThreadPoolExecutor(16) as pool:
+        results = list(pool.map(lambda i: result(wsgi_send(app, "POST", "/api/mcp", **tool("loop_id", i=i))), range(200)))
+    assert [i for i, _ in results] == list(range(200))
+    assert len({loop for _, loop in results}) == 1
+    assert seen == ["start"]
+
+
+def test_wsgi_client_leaves_mid_stream():
+    router, mcp = add_router()
+    finished = threading.Event()
+    add_waiting(mcp, finished)
+    body = wsgi_stream(router.wsgi(), tool("wait"))
+    assert b"notifications/progress" in next(iter(body))
+    body.close()
+    assert finished.wait(10)
+
+
+def test_wsgi_current_request():
+    app = whoami_router().wsgi()
+    assert wsgi_send(app, "POST", "/api/mcp", **tool("whoami")).status_code == 401
+    assert result(wsgi_send(app, "POST", "/api/mcp", **tool("whoami", {"x-api-key": "k"}))) == "me"
+
+
+EXITS = """
+from contextlib import asynccontextmanager
+from test_mcp import add_router, result, tool, wsgi_send
+
+@asynccontextmanager
+async def lifespan(server):
+    yield {}
+    print("stop")
+
+router, _ = add_router(lifespan=lifespan)
+print(result(wsgi_send(router.wsgi(), "POST", "/api/mcp", **tool("add", a=1, b=2))))
+"""
+
+
+def test_wsgi_lifespan_stops_at_exit():
+    done = subprocess.run([sys.executable, "-c", EXITS], check=False, cwd=Path(__file__).parent, capture_output=True, text=True, timeout=20)
+    assert (done.returncode, done.stdout.split()) == (0, ["3", "stop"]), done.stderr

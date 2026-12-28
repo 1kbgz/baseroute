@@ -1,10 +1,14 @@
 """Serve a FastMCP server from an ordinary route, by calling its ASGI app in process."""
 
 import asyncio
+import atexit
 import contextvars
-from collections.abc import AsyncGenerator, Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+import threading
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
+from concurrent.futures import Future
+from typing import TYPE_CHECKING, Any, TypeVar
 
+from ._threads import sync_inline
 from .requests import Request
 from .responses import Response, StreamingResponse
 
@@ -13,6 +17,7 @@ if TYPE_CHECKING:
 
 __all__ = ("current_request",)
 
+T = TypeVar("T")
 ASGIApp = Callable[[Any, Any, Any], Awaitable[None]]
 MCPRoute = tuple[str, tuple[str, ...], Callable[[Request], Awaitable[Response]], bool]
 """A path, its methods, its handler, and whether it is served without the router's middleware."""
@@ -71,6 +76,51 @@ class _Host:
             ready.set_exception(e)
         finally:
             del self._apps[loop]
+
+
+class _Background:
+    """An event loop in a thread, for WSGI, where a request's own loop does not outlast the request."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._loop: asyncio.AbstractEventLoop | None = None
+
+    def loop(self) -> asyncio.AbstractEventLoop:
+        with self._lock:
+            if self._loop is None:
+                started: Future[asyncio.AbstractEventLoop] = Future()
+                threading.Thread(target=lambda: asyncio.run(self._main(started)), name="baseroute-mcp", daemon=True).start()
+                self._loop = started.result()
+            return self._loop
+
+    async def _main(self, started: Future[asyncio.AbstractEventLoop]) -> None:
+        loop, stop, thread = asyncio.get_running_loop(), asyncio.Event(), threading.current_thread()
+
+        def close() -> None:
+            # returning from here has asyncio.run cancel the tasks that hold lifespans open, which runs their cleanup
+            loop.call_soon_threadsafe(stop.set)
+            thread.join(5)
+
+        atexit.register(close)
+        started.set_result(loop)
+        await stop.wait()
+
+    def run(self, coro: Coroutine[Any, Any, T]) -> T:
+        """Run `coro` on the loop and block until it is done, which on WSGI only blocks the request's own thread."""
+        return asyncio.run_coroutine_threadsafe(coro, self.loop()).result()
+
+    async def iterate(self, chunks: AsyncGenerator[bytes, None]) -> AsyncGenerator[bytes, None]:
+        async def step() -> bytes | None:
+            return await anext(chunks, None)
+
+        try:
+            while (chunk := self.run(step())) is not None:
+                yield chunk
+        finally:
+            self.run(chunks.aclose())
+
+
+_background = _Background()
 
 
 def _scope(request: Request, path: str) -> dict[str, Any]:
@@ -155,7 +205,17 @@ def _forward(host: _Host, path: str) -> Callable[[Request], Awaitable[Response]]
         if request.max_body_size is None:
             request.max_body_size = DEFAULT_MAX_REQUEST_BODY_SIZE
         body = await request.body()
-        status, headers, content = await _exchange(await host.app(), _scope(request, path), body)
+        scope = _scope(request, path)
+
+        async def call() -> tuple[int, list[tuple[str, str]], bytes | AsyncGenerator[bytes, None]]:
+            return await _exchange(await host.app(), scope, body)
+
+        if sync_inline.get():
+            status, headers, content = _background.run(call())
+            if not isinstance(content, bytes):
+                content = _background.iterate(content)
+        else:
+            status, headers, content = await call()
         return Response(content, status, headers) if isinstance(content, bytes) else StreamingResponse(content, status, headers)
 
     return forward
