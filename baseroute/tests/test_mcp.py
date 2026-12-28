@@ -15,8 +15,12 @@ from baseroute import APIKey, OpenAPI, Router, current_request
 pytest.importorskip("fastmcp")
 httpx = pytest.importorskip("httpx")
 
-from fastmcp import Context
+from apps import BACKENDS
+from fastmcp import Client, Context
+from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.auth import RemoteAuthProvider, StaticTokenVerifier
+from pydantic import AnyHttpUrl
+from test_backends import ROOT_PATH_BACKENDS, _serve
 
 VERSION = "2026-07-28"
 
@@ -421,7 +425,7 @@ def test_wsgi_lifespan_stops_at_exit():
 
 def fastmcp_auth():
     verifier = StaticTokenVerifier(tokens={"t": {"client_id": "c", "scopes": []}})
-    return RemoteAuthProvider(token_verifier=verifier, authorization_servers=["https://idp.example"], base_url="https://api.example.com")
+    return RemoteAuthProvider(token_verifier=verifier, authorization_servers=[AnyHttpUrl("https://idp.example")], base_url="https://api.example.com")
 
 
 @pytest.mark.parametrize("kind", ["asgi", "wsgi"])
@@ -454,3 +458,52 @@ def test_custom_routes_are_not_served():
     app = router.asgi()
     assert send(app, "GET", "/health").status_code == 404
     assert send(app, "GET", "/api/health").status_code == 404
+
+
+KEY = {"x-api-key": "key-1"}
+
+
+@pytest.fixture(scope="module", params=BACKENDS)
+def server(request):
+    yield from _serve(request.param)
+
+
+@pytest.fixture(scope="module", params=ROOT_PATH_BACKENDS)
+def proxied(request):
+    yield from _serve(request.param, "/proxy")
+
+
+def test_fastmcp_client(server):
+    _, port, _ = server
+    steps = []
+
+    async def on_progress(progress, total, message):
+        steps.append((progress, total))
+
+    async def main():
+        async with Client(StreamableHttpTransport(f"http://127.0.0.1:{port}/tools/mcp", headers=KEY)) as client:
+            assert sorted(t.name for t in await client.list_tools()) == ["add", "count", "whoami"]
+            assert (await client.call_tool("add", {"a": 1, "b": 2})).data == 3
+            assert (await client.call_tool("whoami")).data == "service"
+            assert (await client.call_tool("count", {"to": 3}, progress_handler=on_progress)).data == 3
+
+    asyncio.run(asyncio.wait_for(main(), 30))
+    assert steps == [(1, 3), (2, 3), (3, 3)]
+
+
+def test_wire(server):
+    _, _, client = server
+    assert client.post("/tools/mcp", **tool("add", a=1, b=2)).status_code == 401
+    assert client.get("/tools/mcp", headers={"accept": "text/event-stream", **KEY}).status_code == 405
+    response = client.post("/tools/mcp", **tool("add", KEY, a=1, b=2))
+    assert result(response) == 3
+    assert len(response.headers.get_list("content-length")) <= 1
+    assert response.headers.get_list("content-type") == ["application/json"]
+    handshake = client.post("/tools/mcp", json=HANDSHAKE["json"], headers={**HANDSHAKE["headers"], **KEY})
+    (message,) = events(handshake.text)
+    assert message["result"]["protocolVersion"] == "2025-06-18"
+
+
+def test_root_path(proxied):
+    _, _, client = proxied
+    assert result(client.post("/tools/mcp", **tool("add", KEY, a=1, b=2))) == 3
