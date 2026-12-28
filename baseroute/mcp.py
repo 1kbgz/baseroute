@@ -229,5 +229,10 @@ def routes(server: "FastMCP", path: str, allowed_hosts: tuple[str, ...]) -> list
         hosts = [*(settings.http_allowed_hosts or ()), *allowed_hosts]
         return server.http_app(path=path, stateless_http=True, host_origin_protection=True, allowed_hosts=hosts)
 
+    host = _Host(build)
     # FastMCP answers GET with 405 itself, since not every framework does for a method that is not registered
-    return [(path, ("GET", "POST", "DELETE"), _forward(_Host(build), path), False)]
+    out: list[MCPRoute] = [(path, ("GET", "POST", "DELETE"), _forward(host, path), False)]
+    # clients read the auth provider's routes to find out how to log in, so they cannot be behind the router's own authentication
+    for route in server.auth.get_routes(mcp_path=path) if server.auth else ():
+        out.append((route.path, tuple(sorted((route.methods or {"GET"}) - {"HEAD"})), _forward(host, route.path), True))
+    return out

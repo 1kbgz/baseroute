@@ -16,6 +16,7 @@ pytest.importorskip("fastmcp")
 httpx = pytest.importorskip("httpx")
 
 from fastmcp import Context
+from fastmcp.server.auth import RemoteAuthProvider, StaticTokenVerifier
 
 VERSION = "2026-07-28"
 
@@ -416,3 +417,40 @@ print(result(wsgi_send(router.wsgi(), "POST", "/api/mcp", **tool("add", a=1, b=2
 def test_wsgi_lifespan_stops_at_exit():
     done = subprocess.run([sys.executable, "-c", EXITS], check=False, cwd=Path(__file__).parent, capture_output=True, text=True, timeout=20)
     assert (done.returncode, done.stdout.split()) == (0, ["3", "stop"]), done.stderr
+
+
+def fastmcp_auth():
+    verifier = StaticTokenVerifier(tokens={"t": {"client_id": "c", "scopes": []}})
+    return RemoteAuthProvider(token_verifier=verifier, authorization_servers=["https://idp.example"], base_url="https://api.example.com")
+
+
+@pytest.mark.parametrize("kind", ["asgi", "wsgi"])
+def test_fastmcp_auth(kind):
+    router, _ = add_router(auth=fastmcp_auth())
+    app, post = (router.asgi(), send) if kind == "asgi" else (router.wsgi(), wsgi_send)
+    denied = post(app, "POST", "/api/mcp", **tool("add", a=1, b=2))
+    assert denied.status_code == 401
+    assert 'resource_metadata="https://api.example.com/.well-known/oauth-protected-resource/api/mcp"' in denied.headers["www-authenticate"]
+    assert result(post(app, "POST", "/api/mcp", **tool("add", {"authorization": "Bearer t"}, a=1, b=2))) == 3
+
+
+def test_auth_discovery_is_public():
+    router = Router(prefix="/api", middleware=[APIKey({"k": "me"})])
+    router.mcp(auth=fastmcp_auth())
+    app = router.asgi()
+    response = send(app, "GET", "/.well-known/oauth-protected-resource/api/mcp")
+    assert response.status_code == 200
+    assert response.json()["resource"] == "https://api.example.com/api/mcp"
+    assert send(app, "POST", "/api/mcp", **tool("add")).status_code == 401
+
+
+def test_custom_routes_are_not_served():
+    router, mcp = add_router(auth=fastmcp_auth())
+
+    @mcp.custom_route("/health", methods=["GET"])
+    async def health(request):
+        raise AssertionError("not served")
+
+    app = router.asgi()
+    assert send(app, "GET", "/health").status_code == 404
+    assert send(app, "GET", "/api/health").status_code == 404
