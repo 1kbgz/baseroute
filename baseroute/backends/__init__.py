@@ -1,6 +1,8 @@
 import importlib
 from typing import TYPE_CHECKING, Any
 
+from ..mcp import shutdown_hook
+
 if TYPE_CHECKING:
     from ..openapi import OpenAPI
     from ..router import Router
@@ -48,6 +50,9 @@ def apply(router: "Router", app: Any, openapi: "OpenAPI | None" = None, *, nativ
         module.apply(app, routes, sockets, native_json=True)
     else:
         module.apply(app, routes, sockets)
+    # Tornado has no shutdown hook, and on WSGI the MCP servers stop at interpreter exit
+    if (hook := shutdown_hook(routes)) is not None and hasattr(module, "on_shutdown"):
+        module.on_shutdown(app, hook)
     return app
 
 
@@ -62,7 +67,7 @@ def asgi(router: "Router", openapi: "OpenAPI | None" = None) -> Any:
     from .plain_asgi import app
 
     routes, sockets = _with_docs(router, openapi)
-    return app(routes, sockets, router.compile_mounts())
+    return app(routes, sockets, router.compile_mounts(), shutdown_hook(routes))
 
 
 def wsgi(router: "Router", openapi: "OpenAPI | None" = None) -> Any:

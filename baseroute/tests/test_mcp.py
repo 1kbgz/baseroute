@@ -3,6 +3,8 @@ import functools
 import io
 import json
 import os
+import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -27,7 +29,7 @@ from fastmcp.dependencies import Depends
 from fastmcp.prompts import Prompt
 from fastmcp.server.auth import RemoteAuthProvider, StaticTokenVerifier
 from pydantic import AnyHttpUrl
-from test_backends import ROOT_PATH_BACKENDS, _serve
+from test_backends import ROOT_PATH_BACKENDS, _free_port, _serve
 
 VERSION = "2026-07-28"
 
@@ -504,9 +506,157 @@ def test_wsgi_after_fork():
 
 def test_body_limit():
     router, _ = add_router()
-    call = tool("add", a=1, b=2)
-    response = send(router.asgi(), "POST", "/api/mcp", content=b" " * (4 * 1024 * 1024 + 1), headers=call["headers"])
+    read = 0
+
+    async def body():
+        nonlocal read
+        for _ in range(64):
+            read += 1
+            yield b" " * 1024 * 1024
+
+    response = send(router.asgi(), "POST", "/api/mcp", content=body(), headers=tool("add")["headers"])
     assert response.status_code == 413
+    # reading stops at the first chunk past 4 MiB
+    assert read == 5
+
+
+def test_lifespan_cancelled_on_startup():
+    @asynccontextmanager
+    async def lifespan(server):
+        raise asyncio.CancelledError
+        yield
+
+    router, _ = add_router(lifespan=lifespan)
+
+    async def main():
+        with pytest.raises(RuntimeError, match="lifespan"):
+            await asyncio.wait_for(request(router.asgi(), "POST", "/api/mcp", **tool("add", a=1, b=2)), 5)
+
+    asyncio.run(main())
+
+
+@asynccontextmanager
+async def served_asgi(app):
+    """`app` between the lifespan startup and shutdown events of a server."""
+    received, sent = asyncio.Queue(), asyncio.Queue()
+    scope = {"type": "lifespan", "asgi": {"version": "3.0", "spec_version": "2.3"}, "state": {}}
+    task = asyncio.create_task(app(scope, received.get, sent.put))
+    await received.put({"type": "lifespan.startup"})
+    assert (await sent.get())["type"] == "lifespan.startup.complete"
+    yield lambda **kwargs: request(app, "POST", "/api/mcp", **kwargs)
+    await received.put({"type": "lifespan.shutdown"})
+    assert (await sent.get())["type"] == "lifespan.shutdown.complete"
+    await task
+
+
+@asynccontextmanager
+async def served_aiohttp(app):
+    from aiohttp.test_utils import TestServer
+
+    async with TestServer(app) as running, httpx.AsyncClient(base_url=str(running.make_url("/"))) as client:
+        yield lambda **kwargs: client.post("/api/mcp", **kwargs)
+
+
+def app_with_lifespan(framework, seen):
+    @asynccontextmanager
+    async def lifespan(app):
+        seen.append("app start")
+        yield
+        seen.append("app stop")
+
+    if framework == "fastapi":
+        return pytest.importorskip("fastapi").FastAPI(lifespan=lifespan)
+    if framework == "starlette":
+        return pytest.importorskip("starlette.applications").Starlette(lifespan=lifespan)
+    if framework == "litestar":
+        return pytest.importorskip("litestar").Litestar(lifespan=[lifespan])
+    if framework == "quart":
+        app = pytest.importorskip("quart").Quart(__name__)
+
+        @app.while_serving
+        async def serving():
+            async with lifespan(app):
+                yield
+
+        return app
+    if framework == "aiohttp":
+        app = pytest.importorskip("aiohttp.web").Application()
+        app.cleanup_ctx.append(lifespan)
+        return app
+    app = pytest.importorskip("falcon.asgi").App()
+
+    class Lifespan:
+        async def process_startup(self, scope, event):
+            seen.append("app start")
+
+        async def process_shutdown(self, scope, event):
+            seen.append("app stop")
+
+    app.add_middleware(Lifespan())
+    return app
+
+
+@pytest.mark.parametrize("framework", ["fastapi", "starlette", "litestar", "quart", "falcon-asgi", "aiohttp"])
+def test_lifespan_stops_before_the_apps_own(framework):
+    seen = []
+
+    @asynccontextmanager
+    async def lifespan(server):
+        seen.append("mcp start")
+        yield {}
+        seen.append("mcp stop")
+
+    router, _ = add_router(lifespan=lifespan)
+    app = router.apply(app_with_lifespan(framework, seen))
+    served = served_aiohttp if framework == "aiohttp" else served_asgi
+
+    async def main():
+        async with served(app) as post:
+            assert result(await post(**tool("add", a=1, b=2))) == 3
+        assert seen == ["app start", "mcp start", "mcp stop", "app stop"]
+
+    asyncio.run(main())
+
+
+def test_lifespan_stops_with_a_plain_asgi_app():
+    lifespan, seen = recorded_lifespan()
+    router, _ = add_router(lifespan=lifespan)
+
+    async def main():
+        app = router.asgi()
+        async with served_asgi(app) as post:
+            assert result(await post(**tool("add", a=1, b=2))) == 3
+        assert seen == ["start", "stop"]
+        async with served_asgi(app):
+            pass
+        assert seen == ["start", "stop"]
+
+    asyncio.run(main())
+
+
+def test_failing_lifespan_cleanup_is_reported():
+    @asynccontextmanager
+    async def lifespan(server):
+        yield {}
+        raise ValueError("cannot close")
+
+    router, _ = add_router(lifespan=lifespan)
+    app = router.asgi()
+    messages = [{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}]
+
+    async def main():
+        assert result(await request(app, "POST", "/api/mcp", **tool("add", a=1, b=2))) == 3
+
+        async def receive():
+            return messages.pop(0)
+
+        async def ignore(message):
+            pass
+
+        with pytest.raises(ValueError, match="cannot close"):
+            await app({"type": "lifespan"}, receive, ignore)
+
+    asyncio.run(main())
 
 
 def wsgi_send(app, method, path, **kwargs):
@@ -713,6 +863,69 @@ def _poll(condition, interval):
             return True
         time.sleep(interval)
     return False
+
+
+def test_header_text_outside_latin_1(server):
+    _, _, client = server
+    call = tool("add", KEY, a=1, b=2)
+    call["headers"]["x-name"] = "日本".encode()
+    assert result(client.post("/tools/mcp", **call)) == 3
+
+
+STOPS = """
+import asyncio, sys
+from contextlib import asynccontextmanager
+from test_mcp import add_router
+
+@asynccontextmanager
+async def lifespan(server):
+    yield {}
+    print("mcp stop", flush=True)
+
+router, _ = add_router(lifespan=lifespan)
+kind, port = sys.argv[1], int(sys.argv[2])
+if kind == "robyn":
+    from robyn import Robyn
+
+    app = Robyn(__file__)
+
+    async def stop():
+        print("app stop", flush=True)
+
+    app.shutdown_handler(stop)
+    router.apply(app).start(host="127.0.0.1", port=port)
+else:
+    import uvicorn
+
+    uvicorn.run(router.asgi(), host="127.0.0.1", port=port, log_level="error")
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs POSIX signals")
+@pytest.mark.parametrize("kind, number, expected", [("uvicorn", signal.SIGTERM, ["mcp stop"]), ("robyn", signal.SIGINT, ["mcp stop", "app stop"])])
+def test_lifespan_stops_on_signals(tmp_path, kind, number, expected):
+    pytest.importorskip(kind)
+    script = tmp_path / "app.py"
+    script.write_text(STOPS)
+    port = _free_port()
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).parent)}
+    with subprocess.Popen([sys.executable, str(script), kind, str(port)], env=env, stdout=subprocess.PIPE, text=True) as process:
+        try:
+            assert _poll(lambda: _listening(port), 0.1)
+            assert result(httpx.post(f"http://127.0.0.1:{port}/api/mcp", **tool("add", a=1, b=2))) == 3
+            process.send_signal(number)
+            output, _ = process.communicate(timeout=10)
+        finally:
+            process.kill()
+    assert [line for line in output.splitlines() if line.endswith("stop")] == expected
+
+
+def _listening(port):
+    try:
+        socket.create_connection(("127.0.0.1", port), 0.2).close()
+    except OSError:
+        return False
+    return True
 
 
 def test_root_path(proxied):

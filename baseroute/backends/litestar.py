@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from litestar import Litestar, Request as NativeRequest, WebSocket as NativeWebSocket
 from litestar.enums import HttpMethod
 from litestar.handlers import HTTPRouteHandler, WebsocketRouteHandler
@@ -196,3 +198,17 @@ def apply(app: Litestar, routes: list[CompiledRoute], sockets: list[CompiledWebS
         app.register(handler(_http(route)))
     for socket in sockets:
         app.register(WebsocketRouteHandler(socket.pattern.render("litestar"))(_websocket(socket)))
+
+
+def on_shutdown(app: Litestar, hook) -> None:
+    """Run `hook` before the app's own shutdown functions and the cleanup in its lifespan managers."""
+
+    @asynccontextmanager
+    async def lifespan(app: Litestar):
+        try:
+            yield
+        finally:
+            await hook()
+
+    # managers exit in reverse order, so the last one added is the first to clean up
+    app._lifespan_managers.append(lifespan)

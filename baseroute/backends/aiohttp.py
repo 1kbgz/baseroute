@@ -165,3 +165,13 @@ def apply(app: web.Application, routes: list[CompiledRoute], sockets: list[Compi
             resource.add_route(method, handler)
     for socket in sockets:
         app.router.add_get(socket.pattern.render("aiohttp"), _websocket(socket), allow_head=False)
+
+
+def on_shutdown(app: web.Application, hook) -> None:
+    """Run `hook` before the app's own cleanup."""
+
+    async def serving(app: web.Application):
+        yield
+        await hook()
+
+    app.cleanup_ctx.append(serving)

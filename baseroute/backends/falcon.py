@@ -222,3 +222,15 @@ def apply(app: falcon.App, routes: list[CompiledRoute], sockets: list[CompiledWe
         app.add_route(path, type("BaserouteResource", (), methods)())
     if not is_asgi:
         _run_background(app)
+
+
+def on_shutdown(app: falcon.App, hook) -> None:
+    """Run `hook` before the shutdown methods of the app's own middleware. WSGI has no shutdown event."""
+    if not isinstance(app, falcon.asgi.App):
+        return
+
+    class Shutdown:
+        async def process_shutdown(self, scope, event) -> None:
+            await hook()
+
+    app.add_middleware(Shutdown())

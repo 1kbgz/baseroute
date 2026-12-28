@@ -8,9 +8,10 @@ import functools
 import inspect
 import threading
 import typing
-from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine, Sequence
 from concurrent.futures import Future
 from typing import TYPE_CHECKING, Any, TypeVar
+from weakref import WeakKeyDictionary
 
 from ._threads import sync_inline
 from .connection import Identity
@@ -20,6 +21,8 @@ from .signature import _optional_base, _unwrap
 
 if TYPE_CHECKING:
     from fastmcp import FastMCP
+
+    from .router import CompiledRoute
 
 __all__ = ("current_request",)
 
@@ -115,7 +118,7 @@ def current_request() -> Request:
 
 
 class _Host:
-    """FastMCP's ASGI app, one per event loop, each with its lifespan held open by a task until the loop shuts down.
+    """FastMCP's ASGI app, one per event loop, each with its lifespan held open by a task until `close` or the loop's end.
 
     Frameworks do not all have startup hooks, so the lifespan starts with the first request.
     """
@@ -144,6 +147,37 @@ class _Host:
             ready.set_exception(e)
         finally:
             del self._apps[loop]
+            if not ready.done():
+                ready.set_exception(RuntimeError("the MCP server's lifespan was cancelled before it started"))
+
+    async def close(self) -> None:
+        """Run the cleanup of the lifespan on this event loop, if it has started. Another request would start it again."""
+        if (running := self._apps.get(asyncio.get_running_loop())) is None:
+            return
+        _, task = running
+        task.cancel()
+        await asyncio.wait((task,))
+        if not task.cancelled():
+            # raises what the cleanup raised
+            task.result()
+
+
+# the host behind each handler made by `_forward`, so that backends can close it
+_hosts: WeakKeyDictionary[Callable[..., Any], _Host] = WeakKeyDictionary()
+
+
+def shutdown_hook(routes: "Sequence[CompiledRoute]") -> Callable[[], Coroutine[Any, Any, None]] | None:
+    """A function that ends the lifespans of the MCP servers in `routes`, or None when there are none."""
+    handlers = (operation.handler for route in routes for operation in route.operations.values())
+    hosts = list(dict.fromkeys(_hosts[handler] for handler in handlers if handler in _hosts))
+    if not hosts:
+        return None
+
+    async def close() -> None:
+        for host in hosts:
+            await host.close()
+
+    return close
 
 
 class _Background:
@@ -193,6 +227,14 @@ class _Background:
 _background = _Background()
 
 
+def _encode(value: str) -> bytes:
+    try:
+        return value.encode("latin-1")
+    except UnicodeEncodeError:
+        # aiohttp decodes headers as UTF-8
+        return value.encode("utf-8", "surrogateescape")
+
+
 def _scope(request: Request, path: str) -> dict[str, Any]:
     url, root_path, client = request.url, request.root_path, request.client
     return {
@@ -205,7 +247,7 @@ def _scope(request: Request, path: str) -> dict[str, Any]:
         "raw_path": (root_path + path).encode(),
         "root_path": root_path,
         "query_string": url.query.encode(),
-        "headers": [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in request.headers.multi_items()],
+        "headers": [(k.lower().encode("latin-1"), _encode(v)) for k, v in request.headers.multi_items()],
         "client": tuple(client) if client else None,
         "server": None,
         _REQUEST_KEY: request,
@@ -315,6 +357,7 @@ def _forward(host: _Host, path: str) -> Callable[[Request], Awaitable[Response]]
             status, headers, content = await call()
         return Response(content, status, headers) if isinstance(content, bytes) else StreamingResponse(content, status, headers)
 
+    _hosts[forward] = host
     return forward
 
 
