@@ -375,11 +375,32 @@
 </tbody>
 </table>
 <p>FastMCP runs sync tools in worker threads on every framework. A tool that calls <code class="docutils literal notranslate"><span class="pre">sys.exit()</span></code> gives an error result, and the server keeps running.</p>
-<p>The server’s <code class="docutils literal notranslate"><span class="pre">lifespan</span></code> starts at the first MCP request. If it raises on startup, that request fails and the next one starts it again. When the server stops:</p>
-<ul class="simple">
-<li><p>On async frameworks, the lifespan’s cleanup runs if the event loop is shut down in an orderly way, as <code class="docutils literal notranslate"><span class="pre">asyncio.run</span></code> does. uvicorn does this on <code class="docutils literal notranslate"><span class="pre">SIGINT</span></code> but not on <code class="docutils literal notranslate"><span class="pre">SIGTERM</span></code>, so the cleanup is skipped when a container or process manager stops it. Open resources that need cleanup in the framework’s own lifespan instead.</p></li>
-<li><p>On WSGI, the cleanup runs at interpreter exit. It cannot start threads then, so <code class="docutils literal notranslate"><span class="pre">asyncio.to_thread</span></code> fails in it.</p></li>
-</ul>
+<p>The server’s <code class="docutils literal notranslate"><span class="pre">lifespan</span></code> starts at the first MCP request. If it raises on startup, that request fails and the next one starts it again. Its cleanup runs when the app shuts down:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>App</p></th>
+<th class="head"><p>When the cleanup runs</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>FastAPI, Starlette, Quart, Litestar, <code class="docutils literal notranslate"><span class="pre">falcon.asgi.App</span></code>, and aiohttp</p></td>
+<td><p>on the app’s shutdown event, before the app’s own cleanup</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">router.asgi()</span></code></p></td>
+<td><p>on the ASGI <code class="docutils literal notranslate"><span class="pre">lifespan.shutdown</span></code> event</p></td>
+</tr>
+<tr class="row-even"><td><p>Robyn</p></td>
+<td><p>when Robyn runs its shutdown handler, which it does on <code class="docutils literal notranslate"><span class="pre">SIGINT</span></code> but not on <code class="docutils literal notranslate"><span class="pre">SIGTERM</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Tornado</p></td>
+<td><p>when <code class="docutils literal notranslate"><span class="pre">asyncio.run</span></code> ends, so not when a signal kills the process</p></td>
+</tr>
+<tr class="row-even"><td><p>Flask, Falcon WSGI, and <code class="docutils literal notranslate"><span class="pre">router.wsgi()</span></code></p></td>
+<td><p>at interpreter exit, when threads cannot be started, so <code class="docutils literal notranslate"><span class="pre">asyncio.to_thread</span></code> fails in it</p></td>
+</tr>
+</tbody>
+</table>
+<p>The app’s own cleanup is that of functions registered before <code class="docutils literal notranslate"><span class="pre">apply</span></code>. Robyn keeps one shutdown handler: <code class="docutils literal notranslate"><span class="pre">apply</span></code> runs a handler registered before it, and one registered after it replaces the cleanup. An app mounted in another app gets no shutdown event, so there the cleanup runs when <code class="docutils literal notranslate"><span class="pre">asyncio.run</span></code> ends, which uvicorn skips on <code class="docutils literal notranslate"><span class="pre">SIGTERM</span></code>.</p>
 <p>Event loops running at the same time in one process, such as those of an async and a WSGI app serving the same router, share one lifespan, which FastMCP starts and stops with the first of them. Use a separate router for each app when the server has a lifespan.</p>
 <p>On WSGI, a streamed answer occupies a server thread until it ends.</p>
 </section>

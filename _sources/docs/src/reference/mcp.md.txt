@@ -55,10 +55,17 @@ Routes added with FastMCP's `@mcp.custom_route` are not served.
 
 FastMCP runs sync tools in worker threads on every framework. A tool that calls `sys.exit()` gives an error result, and the server keeps running.
 
-The server's `lifespan` starts at the first MCP request. If it raises on startup, that request fails and the next one starts it again. When the server stops:
+The server's `lifespan` starts at the first MCP request. If it raises on startup, that request fails and the next one starts it again. Its cleanup runs when the app shuts down:
 
-- On async frameworks, the lifespan's cleanup runs if the event loop is shut down in an orderly way, as `asyncio.run` does. uvicorn does this on `SIGINT` but not on `SIGTERM`, so the cleanup is skipped when a container or process manager stops it. Open resources that need cleanup in the framework's own lifespan instead.
-- On WSGI, the cleanup runs at interpreter exit. It cannot start threads then, so `asyncio.to_thread` fails in it.
+| App                                                                 | When the cleanup runs                                                                   |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| FastAPI, Starlette, Quart, Litestar, `falcon.asgi.App`, and aiohttp | on the app's shutdown event, before the app's own cleanup                               |
+| `router.asgi()`                                                     | on the ASGI `lifespan.shutdown` event                                                   |
+| Robyn                                                               | when Robyn runs its shutdown handler, which it does on `SIGINT` but not on `SIGTERM`    |
+| Tornado                                                             | when `asyncio.run` ends, so not when a signal kills the process                         |
+| Flask, Falcon WSGI, and `router.wsgi()`                             | at interpreter exit, when threads cannot be started, so `asyncio.to_thread` fails in it |
+
+The app's own cleanup is that of functions registered before `apply`. Robyn keeps one shutdown handler: `apply` runs a handler registered before it, and one registered after it replaces the cleanup. An app mounted in another app gets no shutdown event, so there the cleanup runs when `asyncio.run` ends, which uvicorn skips on `SIGTERM`.
 
 Event loops running at the same time in one process, such as those of an async and a WSGI app serving the same router, share one lifespan, which FastMCP starts and stops with the first of them. Use a separate router for each app when the server has a lifespan.
 
