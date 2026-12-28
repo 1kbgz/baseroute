@@ -113,7 +113,15 @@ def test_document_servers_tags_and_merge():
 def test_merge_renames_a_schema_whose_name_is_taken():
     target = {"components": {"schemas": {"Pet": {"type": "string"}, "Owner": {"type": "object"}}}}
     fragment = {
-        "paths": {"/pets": {"get": {"responses": {"200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Pet"}}}}}}}},
+        "paths": {
+            "/pets": {
+                "get": {
+                    "responses": {
+                        "200": {"content": {"application/json": {"schema": {"anyOf": [{"$ref": "#/components/schemas/Pet"}, {"type": "null"}]}}}}
+                    }
+                }
+            }
+        },
         "components": {
             "schemas": {
                 "Pet": {"type": "object", "properties": {"owner": {"$ref": "#/components/schemas/Owner"}}},
@@ -128,7 +136,7 @@ def test_merge_renames_a_schema_whose_name_is_taken():
     assert schemas["Pet2"]["properties"]["owner"] == {"$ref": "#/components/schemas/Owner"}
     assert set(schemas) == {"Pet", "Pet2", "Owner"}
     response = merged["paths"]["/pets"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
-    assert response == {"$ref": "#/components/schemas/Pet2"}
+    assert response == {"anyOf": [{"$ref": "#/components/schemas/Pet2"}, {"type": "null"}]}
     assert fragment["components"]["schemas"]["Pet"]["type"] == "object"
 
 
