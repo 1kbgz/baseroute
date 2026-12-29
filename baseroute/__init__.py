@@ -1,4 +1,4 @@
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 from .auth import APIKey, BasicAuth, OAuthBearer, requires_scopes
 from .background import BackgroundTasks

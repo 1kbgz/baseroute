@@ -13,7 +13,7 @@ authors = [
 description = "Write request handlers, websocket handlers, and middleware once, then apply them to any Python web framework"
 readme = "README.md"
 license = { text = "Apache-2.0" }
-version = "0.1.1"
+version = "0.1.2"
 requires-python = ">=3.11"
 keywords = [
     "aiohttp",
@@ -118,7 +118,7 @@ benchmark_paths = ["benchmarks"]
 results_dir = "benchmarks/results"
 
 [tool.bumpversion]
-current_version = "0.1.1"
+current_version = "0.1.2"
 commit = true
 tag = true
 commit_args = "-s"
